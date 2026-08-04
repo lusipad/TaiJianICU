@@ -10,6 +10,12 @@ TaiJianICU 是一个面向中文长篇创作者的 Revival 可信评审工作台
 - 桌面版：下载 Release 里的 Windows / macOS zip，双击打开同一套 Studio 工作台。
 - CLI：开发者可以直接用 `taijianicu run`、`inspect`、`benchmark`、`benchmark-multi` 跑兼容续写和验证链路。
 
+## 示例输出
+
+- [《红楼梦》第81至120回独立续写](examples/hongloumeng_81_120_gpt56_sol_medium/README.md)：使用 `gpt-5.6-sol`、`medium` 推理强度生成的40回长篇实验样例。
+
+该文件用于展示长篇续写与章节连续性能力，不是曹雪芹原作，也不是通行本后40回。
+
 ## 桌面版下载
 
 最新 Release 提供 Windows 和 macOS 桌面版：
