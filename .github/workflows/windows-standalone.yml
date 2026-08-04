@@ -27,6 +27,9 @@ jobs:
       - name: Build standalone executable
         run: python scripts/build_standalone.py --python python
 
+      - name: Smoke standalone runtime dependencies
+        run: python -c "import subprocess; subprocess.run(['dist/TaiJianICU.exe', 'standalone', '--self-check'], check=True)"
+
       - name: Upload standalone artifact
         uses: actions/upload-artifact@v4
         with:

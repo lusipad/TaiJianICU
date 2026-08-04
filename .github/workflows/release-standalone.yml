@@ -21,15 +21,12 @@ jobs:
           - runner: windows-latest
             asset_name: TaiJianICU-windows-x64
             executable_path: dist/TaiJianICU.exe
-            smoke_command: dist/TaiJianICU.exe --help
           - runner: macos-15
             asset_name: TaiJianICU-macos-arm64
             executable_path: dist/TaiJianICU
-            smoke_command: dist/TaiJianICU --help
           - runner: macos-15-intel
             asset_name: TaiJianICU-macos-x64
             executable_path: dist/TaiJianICU
-            smoke_command: dist/TaiJianICU --help
 
     steps:
       - name: Checkout
@@ -45,8 +42,7 @@ jobs:
         run: python scripts/build_standalone.py --python python
 
       - name: Smoke standalone executable
-        shell: bash
-        run: ${{ matrix.smoke_command }}
+        run: python -c "import subprocess; subprocess.run(['${{ matrix.executable_path }}', 'standalone', '--self-check'], check=True)"
 
       - name: Create release folder
         shell: bash

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "taijianicu"
-version = "0.1.0"
+version = "0.1.1"
 description = "用多阶段 Agent 流水线续写被腰斩网络小说的 CLI 工具"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"

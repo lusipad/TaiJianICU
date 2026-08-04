@@ -7,6 +7,45 @@ from cli.main import app
 from config.settings import AppSettings
 
 
+def test_standalone_runtime_self_check_loads_o200k_encoding(monkeypatch) -> None:
+    captured: list[str] = []
+
+    class FakeEncoding:
+        name = "o200k_base"
+
+        @staticmethod
+        def encode(text: str) -> list[int]:
+            assert text == "TaiJianICU desktop self-check"
+            return [1, 2, 3]
+
+    def fake_get_encoding(name: str) -> FakeEncoding:
+        captured.append(name)
+        return FakeEncoding()
+
+    monkeypatch.setattr(cli.standalone_cmd.tiktoken, "get_encoding", fake_get_encoding)
+
+    assert cli.standalone_cmd._verify_standalone_runtime() == "o200k_base"
+    assert captured == ["o200k_base"]
+
+
+def test_standalone_self_check_exits_without_starting_app(monkeypatch) -> None:
+    monkeypatch.setattr(
+        cli.standalone_cmd,
+        "_verify_standalone_runtime",
+        lambda: "o200k_base",
+    )
+    monkeypatch.setattr(
+        cli.standalone_cmd,
+        "get_settings",
+        lambda: (_ for _ in ()).throw(AssertionError("settings should not load")),
+    )
+
+    result = CliRunner().invoke(app, ["standalone", "--self-check"])
+
+    assert result.exit_code == 0
+    assert "o200k_base" in result.stdout
+
+
 def test_serve_web_uses_windowed_safe_uvicorn_logging(monkeypatch) -> None:
     captured: dict[str, object] = {}
 

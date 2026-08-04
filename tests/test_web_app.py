@@ -595,6 +595,9 @@ def test_standalone_release_workflow_builds_windows_and_macos_assets() -> None:
     workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "release-standalone.yml").read_text(
         encoding="utf-8"
     )
+    windows_workflow = (
+        Path(__file__).resolve().parents[1] / ".github" / "workflows" / "windows-standalone.yml"
+    ).read_text(encoding="utf-8")
     build_script = (Path(__file__).resolve().parents[1] / "scripts" / "build_standalone.py").read_text(encoding="utf-8")
 
     assert "windows-latest" in workflow
@@ -612,6 +615,13 @@ def test_standalone_release_workflow_builds_windows_and_macos_assets() -> None:
     assert 'sys.platform == "win32"' in build_script
     assert 'else ":"' in build_script
     assert "PyInstaller" in build_script
+    assert '"tiktoken"' in build_script
+    assert '"--collect-submodules"' in build_script
+    assert '"tiktoken_ext"' in build_script
+    assert "'standalone', '--self-check'" in workflow
+    assert "'standalone', '--self-check'" in windows_workflow
+    assert "subprocess.run" in workflow
+    assert "subprocess.run" in windows_workflow
 
 
 def test_desktop_release_doc_points_to_release_assets() -> None:

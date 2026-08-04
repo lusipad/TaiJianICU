@@ -6,6 +6,7 @@ import time
 import traceback
 import urllib.request
 
+import tiktoken
 import typer
 import uvicorn
 from PySide6.QtCore import QTimer, QUrl
@@ -16,6 +17,12 @@ from config.settings import get_settings
 
 
 app = typer.Typer(help="启动单机 Web 工作台")
+
+
+def _verify_standalone_runtime() -> str:
+    encoding = tiktoken.get_encoding("o200k_base")
+    encoding.encode("TaiJianICU desktop self-check")
+    return encoding.name
 
 
 def _append_standalone_log(message: str) -> None:
@@ -151,7 +158,13 @@ def standalone_command(
     host: str | None = typer.Option(None, "--host"),
     port: int | None = typer.Option(None, "--port"),
     server_only: bool = typer.Option(False, "--server-only"),
+    self_check: bool = typer.Option(False, "--self-check"),
 ) -> None:
+    if self_check:
+        encoding_name = _verify_standalone_runtime()
+        typer.echo(f"TaiJianICU standalone self-check passed: {encoding_name}")
+        return
+
     settings = get_settings()
     resolved_host = host or settings.web_host
     resolved_port = _resolve_standalone_port(resolved_host, settings.web_port, port)

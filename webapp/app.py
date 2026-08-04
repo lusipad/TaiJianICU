@@ -162,7 +162,7 @@ def create_app(
 
     app = FastAPI(
         title="TaiJianICU Web",
-        version="0.1.0",
+        version="0.1.1",
         docs_url="/api/docs",
         redoc_url="/api/redoc",
         openapi_url="/api/openapi.json",
