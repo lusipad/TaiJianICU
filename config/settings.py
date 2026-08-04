@@ -79,6 +79,9 @@ class AppSettings(BaseSettings):
     runtime_api_base_url: str | None = None
     runtime_api_key: str | None = None
     runtime_wire_api: Literal["chat", "responses"] = "chat"
+    runtime_reasoning_effort: (
+        Literal["none", "minimal", "low", "medium", "high", "xhigh"] | None
+    ) = Field(default=None, alias="TAIJIAN_REASONING_EFFORT")
 
     work_dir: Path = APP_DIR / "data"
     input_dir: Path = APP_DIR / "data" / "input"

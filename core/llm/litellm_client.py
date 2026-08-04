@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, TypeVar
 
 import instructor
-from litellm import acompletion, aresponses, completion_cost
+from litellm import acompletion, aresponses, completion_cost, stream_chunk_builder
 from pydantic import BaseModel, Field
 
 from config.settings import AppSettings
@@ -24,6 +24,7 @@ _TRANSIENT_ERROR_TYPES = {
     "ServerDisconnectedError",
     "ServiceUnavailableError",
     "Timeout",
+    "TimeoutError",
 }
 _TRANSIENT_ERROR_KEYWORDS = (
     "connection aborted",
@@ -106,11 +107,19 @@ class LiteLLMService:
         return runtime_kwargs
 
     def _request_kwargs(self, model: str) -> dict[str, Any]:
-        return {
+        kwargs = {
             "timeout": self.settings.tuning.llm_request_timeout_seconds,
             "num_retries": 0,
             **self._provider_kwargs(model),
         }
+        if self.settings.runtime_reasoning_effort:
+            kwargs["reasoning_effort"] = self.settings.runtime_reasoning_effort
+        return kwargs
+
+    def _sampling_kwargs(self, temperature: float) -> dict[str, Any]:
+        if self.settings.runtime_reasoning_effort:
+            return {}
+        return {"temperature": temperature}
 
     def _responses_request_kwargs(self, model: str) -> dict[str, Any]:
         kwargs = {
@@ -121,6 +130,8 @@ class LiteLLMService:
         if base_url:
             kwargs["api_base"] = base_url
         kwargs.setdefault("custom_llm_provider", "openai")
+        if self.settings.runtime_reasoning_effort:
+            kwargs["reasoning"] = {"effort": self.settings.runtime_reasoning_effort}
         return kwargs
 
     @staticmethod
@@ -156,6 +167,32 @@ class LiteLLMService:
                 await asyncio.sleep(delay * attempt if delay else 0.0)
         assert last_error is not None
         raise last_error
+
+    async def _complete_text_stream(
+        self,
+        *,
+        model: str,
+        messages: list[Message],
+        max_tokens: int,
+        temperature: float,
+        kwargs: dict[str, Any],
+    ) -> Any:
+        async with asyncio.timeout(self.settings.tuning.llm_request_timeout_seconds):
+            stream = await acompletion(
+                model=model,
+                messages=messages,
+                max_tokens=max_tokens,
+                stream=True,
+                stream_options={"include_usage": True},
+                **self._sampling_kwargs(temperature),
+                **self._request_kwargs(model),
+                **kwargs,
+            )
+            chunks = [chunk async for chunk in stream]
+        response = stream_chunk_builder(chunks=chunks, messages=messages)
+        if response is None:
+            raise ValueError("流式模型响应为空。")
+        return response
 
     @staticmethod
     def _extract_usage(response: Any) -> LLMUsage:
@@ -258,8 +295,8 @@ class LiteLLMService:
                 call=lambda: aresponses(
                     model=model,
                     input=self._responses_input(messages),
-                    temperature=temperature,
                     max_output_tokens=max_tokens or self.settings.models.max_tokens,
+                    **self._sampling_kwargs(temperature),
                     **self._responses_request_kwargs(model),
                     **kwargs,
                 )
@@ -275,16 +312,27 @@ class LiteLLMService:
                 cost_usd=cost,
             )
 
-        response = await self._retry_async(
-            call=lambda: acompletion(
-                model=model,
-                messages=messages,
-                temperature=temperature,
-                max_tokens=max_tokens or self.settings.models.max_tokens,
-                **self._request_kwargs(model),
-                **kwargs,
+        if self.settings.runtime_reasoning_effort:
+            response = await self._retry_async(
+                call=lambda: self._complete_text_stream(
+                    model=model,
+                    messages=messages,
+                    max_tokens=max_tokens or self.settings.models.max_tokens,
+                    temperature=temperature,
+                    kwargs=kwargs,
+                )
             )
-        )
+        else:
+            response = await self._retry_async(
+                call=lambda: acompletion(
+                    model=model,
+                    messages=messages,
+                    max_tokens=max_tokens or self.settings.models.max_tokens,
+                    **self._sampling_kwargs(temperature),
+                    **self._request_kwargs(model),
+                    **kwargs,
+                )
+            )
         content = response.choices[0].message.content or ""
         usage, cost = self._record_response(
             operation=operation,
@@ -309,9 +357,9 @@ class LiteLLMService:
                 call=lambda: aresponses(
                     model=model,
                     input=self._responses_input(messages),
-                    temperature=temperature,
                     max_output_tokens=max_tokens or self.settings.models.max_tokens,
                     text_format=response_model,
+                    **self._sampling_kwargs(temperature),
                     **self._responses_request_kwargs(model),
                     **kwargs,
                 )
@@ -325,9 +373,9 @@ class LiteLLMService:
                     model=model,
                     messages=messages,
                     response_model=response_model,
-                    temperature=temperature,
                     max_tokens=max_tokens or self.settings.models.max_tokens,
                     max_retries=2,
+                    **self._sampling_kwargs(temperature),
                     **self._request_kwargs(model),
                     **kwargs,
                 )

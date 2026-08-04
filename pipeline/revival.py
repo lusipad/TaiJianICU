@@ -111,6 +111,8 @@ def _chinese_numeral_to_int(value: str) -> int | None:
         "九": 9,
     }
     units = {"十": 10, "百": 100, "千": 1000, "万": 10000}
+    if value and all(char in digits for char in value):
+        return int("".join(str(digits[char]) for char in value))
     total = 0
     section = 0
     number = 0

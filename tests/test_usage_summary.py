@@ -1,3 +1,4 @@
+import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -71,6 +72,75 @@ async def test_complete_text_retries_transient_errors(monkeypatch: pytest.Monkey
 
 
 @pytest.mark.asyncio
+async def test_complete_text_uses_configured_reasoning_effort(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = {}
+    chunks = [object(), object()]
+
+    async def fake_acompletion(**kwargs):
+        captured.update(kwargs)
+        async def stream():
+            for chunk in chunks:
+                yield chunk
+
+        return stream()
+
+    def fake_stream_chunk_builder(**kwargs):
+        assert kwargs == {
+            "chunks": chunks,
+            "messages": [{"role": "user", "content": "test"}],
+        }
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="OK"))],
+            usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1, total_tokens=2),
+        )
+
+    monkeypatch.setattr(litellm_client, "acompletion", fake_acompletion)
+    monkeypatch.setattr(litellm_client, "stream_chunk_builder", fake_stream_chunk_builder)
+    service = LiteLLMService(AppSettings(TAIJIAN_REASONING_EFFORT="medium"))
+
+    response = await service.complete_text(
+        model="openai/gpt-5.6-sol",
+        messages=[{"role": "user", "content": "test"}],
+    )
+
+    assert response.text == "OK"
+    assert captured["reasoning_effort"] == "medium"
+    assert captured["stream"] is True
+    assert captured["stream_options"] == {"include_usage": True}
+    assert "temperature" not in captured
+
+
+@pytest.mark.asyncio
+async def test_reasoning_stream_has_total_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fake_acompletion(**kwargs):
+        async def stream():
+            await asyncio.sleep(1)
+            yield object()
+
+        return stream()
+
+    monkeypatch.setattr(litellm_client, "acompletion", fake_acompletion)
+    service = LiteLLMService(
+        AppSettings(
+            TAIJIAN_REASONING_EFFORT="medium",
+            tuning=RuntimeTuning(
+                llm_request_timeout_seconds=0.01,
+                llm_retry_attempts=1,
+                llm_retry_backoff_seconds=0,
+            ),
+        )
+    )
+
+    with pytest.raises(TimeoutError):
+        await service.complete_text(
+            model="openai/gpt-5.6-sol",
+            messages=[{"role": "user", "content": "test"}],
+        )
+
+
+@pytest.mark.asyncio
 async def test_complete_text_uses_responses_wire_api(monkeypatch: pytest.MonkeyPatch) -> None:
     captured = {}
 
@@ -87,6 +157,7 @@ async def test_complete_text_uses_responses_wire_api(monkeypatch: pytest.MonkeyP
             runtime_api_base_url="https://api.clawto.link",
             runtime_api_key="sk-test",
             runtime_wire_api="responses",
+            TAIJIAN_REASONING_EFFORT="medium",
         )
     )
 
@@ -99,6 +170,8 @@ async def test_complete_text_uses_responses_wire_api(monkeypatch: pytest.MonkeyP
     assert captured["api_base"] == "https://api.clawto.link"
     assert captured["api_key"] == "sk-test"
     assert captured["custom_llm_provider"] == "openai"
+    assert captured["reasoning"] == {"effort": "medium"}
+    assert "temperature" not in captured
     assert "base_url" not in captured
     assert response.usage.prompt_tokens == 7
     assert response.usage.completion_tokens == 2

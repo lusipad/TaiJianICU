@@ -318,6 +318,17 @@ def test_chapter_splitter_detects_hui_headings() -> None:
     assert chapters[1].start_char > chapters[0].start_char
 
 
+def test_chapter_splitter_supports_digit_sequence_chinese_numbers() -> None:
+    text = (
+        "第一零零回 旧事归真\n话说宝玉归来。\n"
+        "第一二零回 石头记毕\n只见白茫茫一片。"
+    )
+
+    chapters = ChapterSplitter().split(text)
+
+    assert [chapter.chapter_number for chapter in chapters] == [100, 120]
+
+
 def test_chapter_splitter_falls_back_to_single_chapter() -> None:
     chapters = ChapterSplitter().split("沈照站在雨里。")
 
