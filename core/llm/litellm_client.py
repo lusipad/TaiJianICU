@@ -93,17 +93,15 @@ class LiteLLMService:
         return {}
 
     def _provider_kwargs(self, model: str) -> dict[str, Any]:
-        default_kwargs = self._default_provider_kwargs(model)
         runtime_base_url = (self.settings.runtime_api_base_url or "").strip()
         runtime_api_key = (self.settings.runtime_api_key or "").strip()
-        if not runtime_base_url and not runtime_api_key:
-            return default_kwargs
-
-        runtime_kwargs = dict(default_kwargs)
+        if runtime_base_url:
+            # An explicit token also prevents the SDK from reading a cloud key
+            # from the environment when a local model accepts anonymous requests.
+            return {"base_url": runtime_base_url, "api_key": runtime_api_key or "not-required"}
+        runtime_kwargs = self._default_provider_kwargs(model)
         if runtime_api_key:
             runtime_kwargs["api_key"] = runtime_api_key
-        if runtime_base_url:
-            runtime_kwargs["base_url"] = runtime_base_url
         return runtime_kwargs
 
     def _request_kwargs(self, model: str) -> dict[str, Any]:

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>本机稿本 · TaiJianICU Studio</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./manuscript.css" />
+    <script src="./manuscript-transfer.js" defer></script>
+    <script src="./manuscript.js" defer></script>
+  </head>
+  <body>
+    <header class="masthead">
+      <a href="/studio" class="brand"><span aria-hidden="true">笔</span> TaiJianICU Studio</a>
+      <a href="/studio">返回工作台 ↗</a>
+    </header>
+    <main>
+      <header class="book-head">
+        <div>
+          <h1>本机稿本</h1>
+          <p>在此浏览器保存原稿、续章和评审笔记。共用设备上的其他使用者也能打开此稿。</p>
+        </div>
+        <span id="offline-state" role="status">正在准备离线页面…</span>
+      </header>
+      <section class="book" aria-label="稿本编辑器">
+        <aside>
+          <label for="title">作品名称</label>
+          <input id="title" placeholder="未命名作品" autocomplete="off" disabled />
+          <nav aria-label="稿本目录">
+            <button type="button" data-page="source" aria-pressed="true">原稿</button>
+            <button type="button" data-page="draft" aria-pressed="false">续写下一章</button>
+            <button type="button" data-page="notes" aria-pressed="false">评审笔记</button>
+          </nav>
+        </aside>
+        <div class="paper">
+          <section data-sheet="source">
+            <h2><label for="source">原稿</label></h2>
+            <textarea id="source" disabled placeholder="粘贴原稿，从这里写起，或从 TXT 文件导入。"></textarea>
+          </section>
+          <section data-sheet="draft" hidden>
+            <h2><label for="draft">续写下一章</label></h2>
+            <details id="source-ending" hidden>
+              <summary>原文断点</summary>
+              <p></p>
+            </details>
+            <textarea id="draft" disabled placeholder="接着上一章的最后一句，写下新的一段。"></textarea>
+          </section>
+          <section data-sheet="notes" hidden>
+            <h2><label for="notes">评审笔记</label></h2>
+            <textarea id="notes" disabled placeholder="记下要修改的段落、人物声口或还没回收的伏笔。"></textarea>
+            <button id="export-notes" type="button" disabled>导出笔记 TXT</button>
+          </section>
+          <footer>
+            <span id="count">0 字</span>
+            <span id="save-state" role="status">正在读取本机稿本…</span>
+          </footer>
+          <p class="notice" role="status" id="notice"></p>
+        </div>
+        <div class="file-actions">
+          <input id="file" type="file" accept=".txt,text/plain" hidden />
+          <button id="import" type="button" disabled>导入 TXT</button>
+          <button id="export" type="button" disabled>导出正文 TXT</button>
+          <button id="transfer" type="button" disabled>带入在线任务 ↗</button>
+        </div>
+      </section>
+      <noscript>请开启 JavaScript 以保存、导入和导出稿本。</noscript>
+    </main>
+  </body>
+</html>

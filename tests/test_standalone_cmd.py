@@ -1,10 +1,35 @@
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 import cli.standalone_cmd
+import config.settings
 from cli.main import app
 from config.settings import AppSettings
+
+
+def test_macos_bundle_finds_portable_config_and_existing_manuscripts(tmp_path, monkeypatch):
+    binary = tmp_path / "TaiJianICU.app" / "Contents" / "MacOS" / "TaiJianICU"
+    binary.parent.mkdir(parents=True)
+    sidecar = tmp_path / ".env"
+    sidecar.touch()
+    monkeypatch.setattr(config.settings.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(config.settings.sys, "platform", "darwin")
+    monkeypatch.setattr(config.settings.sys, "executable", str(binary))
+    assert config.settings._runtime_paths() == (tmp_path, sidecar)
+    (binary.parent / "data").mkdir()
+    assert config.settings._runtime_paths() == (binary.parent, sidecar)
+
+
+def test_installed_macos_bundle_uses_user_application_support(tmp_path, monkeypatch):
+    binary = tmp_path / "Applications" / "TaiJianICU.app" / "Contents" / "MacOS" / "TaiJianICU"
+    monkeypatch.setattr(config.settings.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(config.settings.sys, "platform", "darwin")
+    monkeypatch.setattr(config.settings.sys, "executable", str(binary))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    expected = tmp_path / "Library" / "Application Support" / "TaiJianICU"
+    assert config.settings._runtime_paths() == (expected, expected / ".env")
 
 
 def test_standalone_runtime_self_check_loads_o200k_encoding(monkeypatch) -> None:
@@ -181,7 +206,7 @@ def test_standalone_command_uses_free_port_when_default_is_busy(
         captured["window"] = (url, health_url)
 
     monkeypatch.setattr(cli.standalone_cmd, "get_settings", lambda: settings)
-    monkeypatch.setattr(cli.standalone_cmd, "_is_port_available", lambda host, port: False)
+    monkeypatch.setattr(cli.standalone_cmd, "_is_port_available", lambda host, port: port != 9125)
     monkeypatch.setattr(cli.standalone_cmd, "_find_available_port", lambda host: 19125)
     monkeypatch.setattr(cli.standalone_cmd, "_serve_web", fake_serve)
     monkeypatch.setattr(cli.standalone_cmd, "_run_desktop_window", fake_window)
@@ -195,3 +220,10 @@ def test_standalone_command_uses_free_port_when_default_is_busy(
         "http://127.0.0.1:19125/studio",
         "http://127.0.0.1:19125/health",
     )
+    monkeypatch.setattr(cli.standalone_cmd, "_is_port_available", lambda host, port: True)
+    reopened = CliRunner().invoke(app, ["standalone"])
+    assert reopened.exit_code == 0
+    assert captured["served"] == ("127.0.0.1", 19125)
+    monkeypatch.setattr(cli.standalone_cmd, "_is_port_available", lambda host, port: port != 19125)
+    with pytest.raises(OSError, match="19125"):
+        cli.standalone_cmd._desktop_port("127.0.0.1", 9125, settings.work_dir)

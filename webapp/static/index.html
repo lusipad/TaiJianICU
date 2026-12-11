@@ -4,26 +4,23 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>TaiJianICU Studio · 续写工作台</title>
+    <script src="/static/offline-entry.js" defer></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Serif+SC:wght@400;600;700;900&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="/static/styles.css?v=studio-workflow-v6" />
+    <link rel="stylesheet" href="/static/styles.css?v=studio-workflow-v7" />
   </head>
   <body class="studio-body">
+    <a class="studio-skip-link" href="#studio-page-title">跳到工作区</a>
     <div class="studio-app-shell">
       <aside class="studio-sidebar">
         <a class="studio-sidebar-brand" href="/">
-          <span>TaiJianICU Studio</span>
+          <span class="studio-brand-mark" aria-hidden="true">笔</span><span>TaiJianICU Studio</span>
         </a>
         <nav class="studio-menu" aria-label="Studio 主导航">
           <div class="studio-nav-group">
             <p class="studio-nav-heading">工作流</p>
             <a class="is-active" href="/studio" data-nav-icon="⌂" data-studio-page-link="overview">工作台</a>
-            <a href="/studio/start" data-nav-icon="＋" data-studio-page-link="start">开始任务</a>
+            <a href="/static/manuscript.html" data-nav-icon="✎">本机稿本</a>
+            <a href="/studio/start" data-nav-icon="＋" data-studio-page-link="start">在线续写</a>
             <a href="/studio/director" data-nav-icon="◇" data-studio-page-link="director">导演计划</a>
             <a href="/studio/chapters" data-nav-icon="▦" data-studio-page-link="chapters">章节队列</a>
             <a href="/studio/review" data-nav-icon="◉" data-studio-page-link="review">单章评审</a>
@@ -41,22 +38,21 @@
             <a href="/studio/settings" data-nav-icon="⚙" data-studio-page-link="settings">设置</a>
           </div>
         </nav>
-        <div class="sidebar-quote">
-          <p>“不是替你写，而是陪你把故事走得更远。”</p>
-          <span>羽</span>
-        </div>
       </aside>
 
       <main class="studio-workspace">
         <header class="studio-project-head">
           <div>
-            <h1 id="studio-page-title">工作台</h1>
+            <h1 id="studio-page-title" tabindex="-1">工作台</h1>
           </div>
           <div class="studio-project-actions">
-            <a class="utility-button studio-top-action" href="/">← 返回首页</a>
-            <a id="studio-context-action" class="utility-button studio-top-action upload-top-action" href="/studio/start">开始任务</a>
+            <a id="studio-context-action" class="utility-button studio-top-action" href="/studio/artifacts">历史任务</a>
           </div>
         </header>
+        <p id="form-status" class="studio-status hint" role="status" aria-live="polite"></p>
+        <aside id="reconnect-notice" class="studio-status hint hidden" role="status">
+          当前任务使用自定义模型连接。请在<a class="studio-text-link" href="/studio/settings#bring-your-own-api">模型设置</a>中保留原有 Endpoint、Key 和协议。刷新后需重新填写。
+        </aside>
 
         <section
           id="empty-state"
@@ -65,25 +61,24 @@
           aria-label="工作台首页"
         >
           <article class="workbench-hero" data-workbench-panel="start">
-            <p id="empty-state-kicker" class="section-kicker">开始新任务</p>
-            <h2 id="empty-state-title">先跑一轮，再决定怎么续写</h2>
-            <p id="empty-state-copy">第一次用？先免费试看，再决定要不要真跑。确认效果后，再导入自己的 `.txt` 原稿。</p>
+            <p id="empty-state-kicker" class="section-kicker">本机稿本</p>
+            <h2 id="empty-state-title">从上一章，接着写。</h2>
+            <p id="empty-state-copy">打开原稿，写下一章，留下修订笔记。稿件保存在这台设备上，随时可以导出。</p>
             <div class="empty-state-actions dual-action-row">
-              <button id="empty-example-button" type="button">快速试看原创样例</button>
-              <a class="utility-button" href="/studio/start">导入原稿</a>
+              <a class="workbench-primary-action" href="/static/manuscript.html">打开本机稿本 <span aria-hidden="true">↗</span></a>
             </div>
           </article>
           <article class="workbench-card" data-workbench-panel="continue">
-            <p id="empty-state-next-label" class="label">继续当前任务</p>
-            <strong id="empty-state-next-title">还没有选中任务</strong>
-            <span id="empty-state-next-copy">加载样例或导入原稿后，这里会显示当前状态和下一步动作。</span>
-            <button id="empty-fill-example-button" class="utility-button" type="button">按当前配置试跑样例</button>
+            <p class="label">在线续写</p>
+            <strong>带上原稿，规划新章节</strong>
+            <span>让模型分析人物与伏笔。选定走向后，逐章对照原文评审。</span>
+            <a class="utility-button" href="/studio/start">导入原稿 <span aria-hidden="true">→</span></a>
           </article>
           <article class="workbench-card" data-workbench-panel="review">
-            <p id="empty-state-result-label" class="label">检查最新结果</p>
-            <strong id="empty-state-result-title">等待生成章节</strong>
-            <span id="empty-state-result-copy">生成完成后再进入单章评审、资料库或产物页，避免一开始就被细节淹没。</span>
-            <a class="utility-button" href="/studio/settings#bring-your-own-api">查看 API 连接状态</a>
+            <p class="label">原创样例</p>
+            <strong>读一段原创续写</strong>
+            <span>对照原稿和随附的续写节选，再读样例评语。无需配置模型。</span>
+            <button id="empty-example-button" class="utility-button" type="button">打开样例评审</button>
           </article>
         </section>
 
@@ -97,11 +92,11 @@
           <section class="workbench-home workbench-home-active" data-tab-panel="overview" aria-label="当前任务工作台">
             <article class="workbench-hero" data-workbench-panel="start">
               <p class="section-kicker">当前任务</p>
-              <h2 id="workbench-current-title">正在读取任务</h2>
-              <p id="workbench-current-summary">加载最近任务后，这里会只显示当前状态和下一步动作。</p>
+              <h2 id="workbench-current-title">正在读取作品</h2>
+              <p id="workbench-current-summary"></p>
               <div class="workbench-primary-actions">
                 <a id="workbench-primary-action" class="utility-button workbench-primary-action" href="/studio/director">查看导演计划</a>
-                <a class="utility-button" href="/studio/start">开始新任务</a>
+                <a class="utility-button" href="/static/manuscript.html">打开本机稿本</a>
               </div>
             </article>
             <article class="workbench-card" data-workbench-panel="continue">
@@ -124,8 +119,8 @@
               <span id="workbench-latest-detail">-</span>
               <div class="workbench-compact-metrics">
                 <span><b id="metric-chapters">0 / 0</b>章节</span>
-                <span><b id="metric-tokens">0</b>字</span>
-                <span><b id="metric-time">约 0</b>分钟</span>
+                <span><b id="metric-tokens">0</b>Token</span>
+                <span>最近一章 <b id="metric-time">—</b></span>
                 <span><b id="run-status">-</b><small id="progress-count">0/0</small></span>
               </div>
             </article>
@@ -163,9 +158,9 @@
               <div class="story-panel-head">
                 <div>
                   <h2 id="source-preview-label">原稿片段</h2>
-                  <p id="source-preview-meta">当前正在处理第 3 章</p>
+                  <p id="source-preview-meta"></p>
                 </div>
-                <div class="story-preview-tabs" role="tablist" aria-label="原文视图切换">
+                <div class="story-preview-tabs" role="group" aria-label="原文视图切换">
                   <button
                     id="source-tab-excerpt"
                     type="button"
@@ -179,7 +174,6 @@
               </div>
               <article id="source-preview" class="markdown-preview markdown-preview-source">-</article>
               <footer>
-                <span>来源：月夜之诗 · 第 3 章</span>
                 <button id="source-full-button" type="button" class="utility-button">查看原稿</button>
               </footer>
             </article>
@@ -188,25 +182,22 @@
               <div class="story-panel-head">
                 <div>
                   <h2 id="output-preview-label">续写预览</h2>
-                  <p id="output-preview-meta">AI 生成的续写章节 · 约 800 字</p>
+                  <p id="output-preview-meta">AI 生成的续写章节</p>
                 </div>
                 <span class="preview-state">正文预览</span>
               </div>
               <span id="output-path" class="workspace-path">-</span>
-              <div class="story-preview-tabs" role="tablist" aria-label="续写视图切换">
+              <div class="story-preview-tabs" role="group" aria-label="续写视图切换">
                 <button type="button" class="story-preview-tab" data-output-tab-target="chapter">续写章节</button>
                 <button type="button" class="story-preview-tab is-active" data-output-tab-target="combined">拼接预览</button>
               </div>
               <div id="output-preview" class="story-output-preview">-</div>
-              <footer>
-                <span class="preview-action-note">当前页只做预览与评估；确认采用后请以产物文件为准。</span>
-              </footer>
             </article>
           </section>
 
           <div class="accept-row" data-tab-panel="review">
-            <p>提示：当前版本不在浏览器内直接改写原稿，避免把未确认内容误写回源文本。</p>
-            <span class="preview-integration-note">已生成内容会保存在运行产物中</span>
+            <p id="transfer-description">将原稿和最新续章带入本机稿本，继续修订、批注或导出。</p>
+            <button id="open-manuscript-button" type="button" disabled>在本机修订</button>
           </div>
 
           <section class="workspace-block workspace-block-primary meta-panel" data-tab-panel="stats">
@@ -544,8 +535,12 @@
             <div class="panel-head">
               <p class="section-kicker">创作区</p>
               <h2>单章评审</h2>
-              <p class="panel-copy">单章评审是放大镜：判断这一章是否执行导演意图，并把问题反馈到后续章节。</p>
+              <p class="panel-copy" id="review-description">对照章节目标，检查人物、伏笔和行文中的偏差。</p>
             </div>
+            <article class="result-card hidden" id="sample-evaluation">
+              <p class="label">随附评语</p>
+              <p id="sample-evaluation-copy"></p>
+            </article>
             <div class="result-grid">
               <article class="result-card result-card-feature">
                 <p class="label">可信报告</p>
@@ -614,36 +609,19 @@
 
           <form id="run-form" class="config-panel page-section" data-page-section="start settings">
             <div class="panel-head page-section" data-page-section="start">
-              <p class="section-kicker">开始任务</p>
-              <h2>开始任务</h2>
-              <p class="panel-copy">先快速试看确认效果；准备真实续写时，上传 `.txt` 原稿并设定本轮目标。</p>
+              <h2>为你的原稿续写</h2>
+              <p class="panel-copy">选好原稿后，先分析人物与伏笔，再决定下一章的走向。离线写作可直接<a class="studio-text-link" href="/static/manuscript.html">打开本机稿本</a>。</p>
             </div>
 
             <div class="panel-head page-section" data-page-section="settings">
-              <p class="section-kicker">运行配置</p>
-              <h2>设置</h2>
-              <p class="panel-copy">这里只配置 API、模型路由、预算和索引复用；开始新任务请回到“开始任务”。</p>
+              <h2>模型连接与运行参数</h2>
+              <p class="panel-copy">以下设置用于当前页面内发起的在线任务。刷新页面后恢复部署默认值。</p>
             </div>
-
-            <section
-              id="quickstart-sample"
-              class="quickstart-panel quickstart-panel-primary anchor-target page-section"
-              data-page-section="start"
-            >
-              <p class="label">免费试看</p>
-              <strong>第一次用？先免费试看，再决定要不要真跑</strong>
-              <p id="example-description" class="hint">正在加载示例信息...</p>
-              <div class="dual-action-row">
-                <button id="try-example-button" type="button">快速试看原创样例</button>
-                <button id="load-example-button" class="utility-button" type="button">按当前配置试跑样例</button>
-              </div>
-            </section>
 
             <section class="start-task-panel page-section" data-page-section="start">
               <div class="quickstart-panel-head">
                 <div>
-                  <p class="label">开始任务</p>
-                  <strong>上传原稿并设定本轮续写目标</strong>
+                  <strong>上传原稿并设定续写目标</strong>
                 </div>
               </div>
 
@@ -652,19 +630,15 @@
                 <div class="upload-box">
                   <div class="upload-file-action" aria-hidden="true">
                     <span class="upload-trigger">选择文件</span>
-                    <span class="upload-inline-note">点击选择 `.txt`，或先用内置样例</span>
+                    <span class="upload-inline-note">选择 TXT 原稿</span>
                   </div>
                   <input id="file-input" name="file" type="file" accept=".txt,text/plain" required />
-                  <strong id="selected-file-name">选择一个 `.txt` 文件</strong>
+                  <strong id="selected-file-name">尚未选择文件</strong>
                   <small>支持 UTF-8 / UTF-8-SIG / GB18030 / GBK，上传后统一转为 UTF-8。</small>
                 </div>
               </label>
 
-              <div class="field-grid">
-                <label class="field">
-                  <span>续写章节数</span>
-                  <input name="chapters" type="number" min="1" max="20" value="1" required />
-                </label>
+              <div class="field-grid model-grid">
                 <label class="field">
                   <span>起始章节</span>
                   <input name="start_chapter" type="number" min="1" max="9999" value="1" required />
@@ -684,12 +658,12 @@
               <div class="quickstart-panel-head">
                 <div>
                   <p class="label">API 配置</p>
-                  <strong>使用自己的 Key，或者直接用本地版本</strong>
+                  <strong>连接到模型服务</strong>
                 </div>
                 <button id="clear-api-config-button" class="utility-button" type="button">清空当前 API</button>
               </div>
               <p class="field-note">
-                桌面版仍会把原稿片段和提示发送到你配置的模型 API；临时 API Key 只用于本次运行，不写回全局配置。上传文本、运行记录、索引和输出保存在应用旁的 data/ 目录。本轮不提供一键删除控件。
+                在线任务将原稿上传至 Studio 服务，所用模型会收到原稿片段和提示。临时 Key 仅用于本页发起的请求。使用桌面版时，运行记录保存在应用旁的 data/ 目录。
               </p>
               <div class="field-grid model-grid">
                 <label class="field">
@@ -819,13 +793,30 @@
 
             <div class="action-row page-section" data-page-section="start">
               <button id="submit-button" type="submit">开始分析并续写</button>
-              <p id="form-status" class="hint">提交后会自动轮询任务进度。</p>
             </div>
+            <section
+              id="quickstart-sample"
+              class="quickstart-panel quickstart-panel-primary anchor-target page-section"
+              data-page-section="start"
+            >
+              <p class="label">免费试看</p>
+              <strong>先读一段原创样例</strong>
+              <p id="example-description" class="hint">正在加载示例信息...</p>
+              <div class="dual-action-row">
+                <button id="try-example-button" type="button">快速试看原创样例</button>
+                <button id="load-example-button" class="utility-button" type="button">按当前配置试跑样例</button>
+              </div>
+              <label class="field">
+                <span>重新生成样例时的章节数</span>
+                <input name="chapters" type="number" min="1" max="20" value="1" />
+              </label>
+            </section>
           </form>
         </section>
       </main>
     </div>
 
-    <script src="/static/app.js?v=studio-workflow-v6" defer></script>
+    <script src="/static/manuscript-transfer.js" defer></script>
+    <script src="/static/app.js?v=studio-workflow-v7" defer></script>
   </body>
 </html>

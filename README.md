@@ -1,8 +1,23 @@
 # TaiJianICU
 
-TaiJianICU 是一个面向中文长篇创作者的 Revival 可信评审工作台。它不是简单补一段文字，而是把原稿拆成可追踪的创作上下文：世界观、人物状态、伏笔、章节推进、导演内部化约束、盲测和可信报告，帮助你判断下一章是否真的像原作者。
+TaiJianICU 帮助中文长篇作者接着原稿写下一章。你可以在本机稿本里写作，也可以让模型分析原著、按指定的人物走向生成候选章节，再对照原文评审和修订。
 
 当前核心体验是 Studio 工作台：它可以作为网站运行，也可以打包成 Windows / macOS 桌面应用。README 只保留用户上手、配置和开发入口；实现细节、验证记录和路线图放在 `docs/`。
+
+## 第一次使用
+
+打开 Studio 后，在**原创样例**卡片选择阅读即可对照阅读《雨夜追魂》的原稿和续写节选，无需模型 Key。要写自己的作品，打开**本机稿本**，导入 TXT 或直接输入文字。
+
+| 写作环节 | 本机稿本 | Studio 模型任务 |
+| --- | --- | --- |
+| 打开作品 | 导入 TXT，或恢复本浏览器上次保存的稿本 | 导入原稿、打开历史任务或试看内置样例 |
+| 写下一章 | 自己写续章，自动保存 | 分析原著，选定人物走向与导演约束，生成章节 |
+| 评审 | 对照原稿、修订续章、记录评语 | 查看章节候选、可信报告和盲测，按修订意见重新生成 |
+| 带走作品 | 导出正文或评审笔记 TXT | 从单章评审把原稿和最新章带入本机稿本 |
+
+本机稿本一次保存一部作品。在支持离线缓存的浏览器中，首次打开网站首页或 Studio 时会准备稿本页面。进入稿本看到「本页可断网重开」后，断网再打开首页、Studio 或稿本地址都会回到稿本。清理站点数据、换浏览器或换设备前，请先导出 TXT。启用整站认证的网站可以在已打开的页内写作，重新打开仍需连接服务器。
+
+联网后可将本机正文带入「在线续写」。确认提交后才会创建模型任务。在线任务保存在运行 Studio 的服务器，本机稿本保存在当前设备。
 
 ## 使用方式
 
@@ -31,23 +46,21 @@ TaiJianICU 是一个面向中文长篇创作者的 Revival 可信评审工作台
 ## 桌面版快速开始
 
 1. 下载并解压对应平台的 zip。
-2. 把解压目录里的 `.env.example` 复制成 `.env`。
-3. 在 `.env` 里填写模型 Key，至少需要：
+2. Windows 双击 `TaiJianICU.exe`，macOS 双击 `TaiJianICU.app`。
+3. 打开本机稿本开始写作，或在 Studio 试看内置作品。
+4. 要使用云模型生成章节时，再把 `.env.example` 复制成 `.env`，填写模型 Key 后重启。例如使用 DeepSeek 时填写
 
 ```env
 DEEPSEEK_API_KEY=your_deepseek_api_key
 ```
 
-4. Windows 双击 `TaiJianICU.exe`，macOS 双击 `TaiJianICU.app`。
-5. 进入 Studio 后，可以先点「快速试看」，也可以导入自己的原稿开始新任务。
-
-桌面版仍然需要联网访问你配置的模型 API。用户上传的文本、会话、索引、导演约束、可信报告和输出会写在应用旁边的 `data/` 目录。本轮只做清晰说明，暂不提供一键删除本地数据控件。macOS 当前未做签名和公证，首次打开可能需要在系统安全设置里允许运行。
+桌面 Studio 将上传的原稿、任务和生成结果写入应用的 `data/` 目录。macOS 版本尚未签名和公证，首次打开可能需要在系统安全设置中允许运行。
 
 ## Studio 工作流
 
 Studio 的主线已经收束为 Revival 工作流，旧普通续写入口保留 CLI/API 兼容但不作为 Studio 第一入口展示：
 
-1. `开始任务`：导入原稿并发起 Revival 原著分析。
+1. `在线续写`：导入原稿并发起 Revival 原著分析。
 2. `工作台`：查看当前任务可信状态、下一步动作和最近结果。
 3. `导演计划`：查看作者声纹/人物/伏笔，选择人物走向，编辑“现代意图 → 作品动作”的内部化约束。
 4. `章节队列`：查看提纲候选、正文候选和章节产物。
@@ -59,7 +72,7 @@ Studio 的主线已经收束为 Revival 工作流，旧普通续写入口保留 
 
 ## API 配置
 
-最小配置是 `DEEPSEEK_API_KEY`。默认模型路由使用 DeepSeek：
+默认云端路由使用 DeepSeek。使用该路由时填写 `DEEPSEEK_API_KEY`。
 
 ```env
 TAIJIAN_PLOT_MODEL=deepseek/deepseek-v4-flash
@@ -70,6 +83,22 @@ TAIJIAN_EMBEDDING_BACKEND=local-hash
 ```
 
 在 Studio 的「设置」页可以检查连接状态，也可以为单次任务覆盖 API Endpoint、Key 和模型配置。页面输入的 Key 用于当前运行，不会写回服务器全局配置。
+
+### 使用本机模型
+
+先在运行 Studio 的电脑上安装模型权重，并启动兼容 OpenAI Chat Completions 的服务。把下列设置加入应用的 `.env`，将端口和 `my-model` 换成本机服务实际提供的值，再重启工作台。模型需要支持流水线使用的结构化输出。使用托管网站时，`127.0.0.1` 指向网站服务器。
+
+```env
+RUNTIME_API_BASE_URL=http://127.0.0.1:11434/v1
+TAIJIAN_PLOT_MODEL=openai/my-model
+TAIJIAN_DRAFT_MODEL=openai/my-model
+TAIJIAN_STYLE_MODEL=openai/my-model
+TAIJIAN_QUALITY_MODEL=openai/my-model
+TAIJIAN_LIGHTRAG_MODEL=my-model
+TAIJIAN_EMBEDDING_BACKEND=local-hash
+```
+
+如果模型服务要求认证，在 `.env` 填写 `RUNTIME_API_KEY`。在 Studio 设置中测试连接后，可用同一套导演和评审流程处理自己的原稿。
 
 如果要把 Web 版放到公网，建议额外设置：
 
@@ -134,6 +163,6 @@ taijianicu benchmark --dataset sanguo --prefix-chapters 50 --target-chapter 51
 
 - TaiJianICU 仍处于快速实验阶段，当前成功标准是 Revival 可信评审，不应把输出直接当成最终稿。
 - 旧 V2 世界/规划/参考能力是辅助层，不是当前成功标准。
-- 真实续写需要可用的模型 API Key；桌面版不是离线大模型。
+- AI 续写需要可用的模型服务，桌面包不含模型权重。手工写作、导出和内置样例无需模型服务。
 - 公开部署适合演示，不适合长期保存用户作品。
 - 详细验证命令、质量门结果和已知缺口请看 [当前验证状态](docs/engineering/revival-validation-status.md)。

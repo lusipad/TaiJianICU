@@ -1,168 +1,52 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>TaiJianICU · 让故事，自然继续</title>
-    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Serif+SC:wght@400;600;700;900&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="/static/styles.css" />
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>让故事，自然继续 · TaiJianICU</title>
+    <script src="/static/offline-entry.js" defer></script>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    <link rel="stylesheet" href="/static/base.css">
+    <link rel="stylesheet" href="/static/landing.css">
   </head>
   <body class="landing-body">
-    <div class="landing-frame">
-      <nav id="landing-nav" class="landing-nav">
-        <a class="landing-nav-brand" href="/">
-          <span class="landing-nav-logo">笔</span>
-          <span>TaiJianICU</span>
-        </a>
-        <div class="landing-nav-links" aria-label="主导航">
-          <a class="landing-nav-link" href="/product">产品</a>
-          <a class="landing-nav-link" href="/showcase">案例</a>
-          <a class="landing-nav-link" href="/docs">文档</a>
-          <a class="landing-nav-link" href="/about">关于</a>
-        </div>
-        <div class="landing-nav-actions">
-          <a class="landing-login" href="/studio">登录</a>
-          <a class="landing-button landing-button-primary" href="/studio/start#quickstart-sample">开始创作</a>
-        </div>
+    <a class="skip-link" href="#main">跳到正文</a>
+    <header class="site-header">
+      <a class="site-brand" href="/"><span class="brand-mark" aria-hidden="true">笔</span>TaiJianICU</a>
+      <nav aria-label="主导航">
+        <a href="/product">产品</a>
+        <a href="/showcase">案例</a>
+        <a href="/docs">指南</a>
+        <a href="/about">关于</a>
       </nav>
-
-      <main class="landing-page">
-        <section class="landing-hero">
-          <div class="hero-copy">
-            <h1 class="hero-title">
-              让<span>故事</span>，<br />
-              自然继续。
-            </h1>
-            <p class="hero-sub">
-              为长篇创作者定制的续写工作台，保留你的原著风格，支持深度创作与世界观管理。
-            </p>
-            <div class="hero-actions">
-              <a class="landing-button landing-button-primary" href="/studio/start#quickstart-sample">开始免费试用</a>
-              <a
-                class="landing-button landing-button-secondary"
-                href="https://github.com/lusipad/TaiJianICU/releases/latest/download/TaiJianICU-windows-x64.zip"
-                >下载 Windows 版</a>
-              <a
-                class="landing-button landing-button-secondary"
-                href="https://github.com/lusipad/TaiJianICU/releases/latest/download/TaiJianICU-macos-arm64.zip"
-                >下载 Mac 版</a>
-            </div>
+      <a class="site-studio" href="/studio">工作台 <span aria-hidden="true">↗</span></a>
+    </header>
+    <main id="main" class="home">
+      <section class="cover" aria-labelledby="cover-title">
+        <div class="cover-copy">
+          <h1 id="cover-title">让<span>故事</span>，<br>自然继续。</h1>
+          <p>为中文长篇创作者准备的续写工作台。翻开原稿，决定人物的下一步，再把新章逐段读回来。</p>
+          <div class="actions">
+            <a class="button primary" href="/studio">进入工作台 <span aria-hidden="true">→</span></a>
+            <a class="button secondary" href="/static/manuscript.html">打开本机稿本</a>
           </div>
-          <div class="hero-visual" aria-hidden="true"></div>
-        </section>
-
-        <section class="studio-preview" aria-label="TaiJianICU Studio 预览">
-          <aside class="studio-preview-side">
-            <strong>TaiJianICU Studio</strong>
-            <span class="is-active">运行面板</span>
-            <span>作品库</span>
-            <span>世界观设定</span>
-            <span>人物设定</span>
-            <span>统计</span>
-            <span>设置</span>
-          </aside>
-          <div class="studio-preview-main">
-            <p class="section-kicker">运行中</p>
-            <div class="studio-preview-head">
-              <div>
-                <h2>月夜之诗 · 示例项目</h2>
-                <p>在破碎的世界中，一群追梦者寻找被遗忘的真相。</p>
-              </div>
-              <div class="preview-tags">
-                <span>长篇连载</span>
-                <span>奇幻</span>
-                <span>多 POV</span>
-              </div>
-            </div>
-            <div class="preview-metrics">
-              <span>
-                章节进度
-                <strong>3 / 6</strong>
-              </span>
-              <span>
-                总字数
-                <strong>12 万</strong>
-              </span>
-              <span>
-                总 TOKEN 数
-                <strong>122,026</strong>
-              </span>
-              <a class="landing-button landing-button-primary" href="/studio">继续创作</a>
-            </div>
-          </div>
-        </section>
-
-        <section class="creation-flow" aria-label="创作流程">
-          <h2>创作流程</h2>
-          <div class="flow-steps">
-            <article>
-              <span class="flow-icon">◎</span>
-              <strong>上传原著</strong>
-              <p>导入已写内容</p>
-            </article>
-            <article>
-              <span class="flow-arrow">→</span>
-              <span class="flow-icon">▣</span>
-              <strong>理解与记忆</strong>
-              <p>构建深度语义记忆</p>
-            </article>
-            <article>
-              <span class="flow-arrow">→</span>
-              <span class="flow-icon">✧</span>
-              <strong>自由创作</strong>
-              <p>续写你的故事</p>
-            </article>
-            <article>
-              <span class="flow-arrow">→</span>
-              <span class="flow-icon">☷</span>
-              <strong>反复打磨</strong>
-              <p>对比优化，持续精进</p>
-            </article>
-          </div>
-        </section>
-
-        <section class="standalone-callout" aria-label="桌面版下载">
-          <div>
-            <p class="section-kicker">桌面版下载</p>
-            <h2>Windows 和 Mac 都可以直接下载桌面版。</h2>
-            <p>
-              最新 Release 会提供 `TaiJianICU-windows-x64.zip`、`TaiJianICU-macos-arm64.zip` 和
-              `TaiJianICU-macos-x64.zip`。解压后把 `.env.example` 复制成 `.env` 并填入模型 Key，
-              Windows 双击 `TaiJianICU.exe`，Mac 双击 `TaiJianICU.app` 就会打开桌面工作台。
-            </p>
-          </div>
-          <div class="standalone-download-actions">
-            <a
-              class="landing-button landing-button-primary"
-              href="https://github.com/lusipad/TaiJianICU/releases/latest/download/TaiJianICU-windows-x64.zip"
-              >Windows x64</a>
-            <a
-              class="landing-button landing-button-secondary"
-              href="https://github.com/lusipad/TaiJianICU/releases/latest/download/TaiJianICU-macos-arm64.zip"
-              >macOS Apple Silicon</a>
-            <a
-              class="landing-button landing-button-secondary"
-              href="https://github.com/lusipad/TaiJianICU/releases/latest"
-              >更多版本</a>
-          </div>
-        </section>
-      </main>
-    </div>
-
-    <footer class="landing-footer">
-      <span>© 2026 TaiJianICU</span>
-      <span>
-        <a href="/studio">Studio</a>
-        <a href="/showcase">Showcase</a>
-      </span>
-    </footer>
-
-    <script src="/static/landing.js" defer></script>
+        </div>
+      </section>
+      <section class="home-spread" aria-label="从样例开始">
+        <div class="excerpt">
+          <p class="eyebrow">内置原稿节选</p><h2>雨夜追魂</h2>
+          <blockquote>青石城的夜雨落得很细，像是谁在高天之上缓慢磨刀。沈照拎着一盏旧灯，独自站在城南义庄门口，灯火在风里晃了三次，最终还是稳住了。</blockquote>
+        </div>
+        <div class="sample-invite"><h2>读读它的下一章</h2><p>打开随应用提供的续写节选，对照原文，判断沈照还是不是你刚认识的那个人。</p>
+          <a class="text-link" href="/studio/start#quickstart-sample">试看原创样例 <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+      <section class="download-strip"><div><h2>在桌面上创作</h2><p>解压后打开 TaiJianICU.exe 或 TaiJianICU.app 即可开始。</p></div><div class="download-links" aria-label="下载桌面版">
+          <a href="https://github.com/lusipad/TaiJianICU/releases/latest/download/TaiJianICU-windows-x64.zip">Windows x64</a>
+          <a href="https://github.com/lusipad/TaiJianICU/releases/latest/download/TaiJianICU-macos-arm64.zip">macOS Apple Silicon</a>
+          <a href="https://github.com/lusipad/TaiJianICU/releases/latest/download/TaiJianICU-macos-x64.zip">macOS Intel</a>
+        </div></section>
+    </main>
+    <footer class="site-footer"><span>TaiJianICU</span><a href="/docs#standalone-download">桌面版下载</a></footer>
   </body>
 </html>

@@ -23,8 +23,8 @@
   --radius-md: 16px;
   --radius-lg: 26px;
   --radius-xl: 36px;
-  --font-display: "Noto Serif SC", "Songti SC", serif;
-  --font-body: "DM Sans", "Microsoft YaHei UI", sans-serif;
+  --font-display: "Noto Serif SC", "Songti SC", SimSun, serif;
+  --font-body: "DM Sans", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", monospace;
   --text-2xs: 11px;
   --text-xs: 12px;
@@ -73,6 +73,11 @@ body::before {
 a {
   color: inherit;
   text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid #efbe91;
+  outline-offset: 3px;
 }
 
 button,
@@ -166,15 +171,12 @@ pre {
   color: var(--text-secondary);
 }
 
-[data-reveal] {
-  opacity: 0;
-  transform: translateY(24px);
-  transition: opacity 720ms ease, transform 720ms ease;
-}
-
-[data-reveal].is-visible {
-  opacity: 1;
-  transform: translateY(0);
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @media (max-width: 640px) {

@@ -41,7 +41,11 @@ jobs:
       - name: Build standalone executable
         run: python scripts/build_standalone.py --python python
 
-      - name: Smoke standalone executable
+      - name: Smoke standalone executable without network
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: localhost,127.0.0.1
         run: python -c "import subprocess; subprocess.run(['${{ matrix.executable_path }}', 'standalone', '--self-check'], check=True)"
 
       - name: Create release folder

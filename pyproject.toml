@@ -39,6 +39,11 @@ taijian = "cli.main:app"
 
 [tool.setuptools]
 include-package-data = true
+py-modules = ["intervention", "orchestrator"]
+
+[tool.setuptools.package-data]
+config = ["prompts/*/*.txt", "references/*.json"]
+webapp = ["static/*", "static/design/*"]
 
 [tool.setuptools.packages.find]
 include = ["cli*", "config*", "core*", "pipeline*", "webapp*"]

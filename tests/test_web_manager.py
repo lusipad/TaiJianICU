@@ -1324,6 +1324,27 @@ def test_web_run_manager_loads_precomputed_example_preview_run(tmp_path: Path) -
     assert "雨停了" in (detail.latest_output_preview or "")
     assert detail.latest_chapter_brief["chapter_goal"] == "先推进冲突"
 
+    full_text = "雨落青石。\n" * 1500
+    output_path.write_text(full_text, encoding="utf-8")
+    assert manager.get_run_latest_output_text(summary.id) == full_text
+
+
+def test_bundled_preview_opens_without_a_session_or_model_key(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+    from webapp.app import create_app
+
+    settings = build_settings(tmp_path)
+    client = TestClient(create_app(settings, WebRunManager(settings)))
+    opened = client.post("/api/examples/sample_novel/preview-run")
+    assert opened.status_code == 201
+    run_id = opened.json()["id"]
+    assert "沈照" in client.get(f"/api/runs/{run_id}/source-text").json()["text_content"]
+    excerpt = client.get(f"/api/runs/{run_id}/latest-output-text").json()["text_content"]
+    assert "旧货栈" in excerpt
+    assert client.get(f"/api/runs/{run_id}").json()["trust_report"] is None
+    assert client.post("/api/examples/sample_novel/preview-run").json()["id"] == run_id
+    assert WebRunManager(settings).get_run_latest_output_text(run_id) == excerpt
+
 
 def test_web_run_manager_preserves_explicit_example_session_name(tmp_path: Path) -> None:
     settings = build_settings(tmp_path)

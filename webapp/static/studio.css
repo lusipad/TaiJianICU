@@ -10,7 +10,7 @@
 .studio-app-shell {
   height: 100vh;
   display: grid;
-  grid-template-columns: 278px minmax(0, 1fr);
+  grid-template-columns: 236px minmax(0, 1fr);
 }
 
 .studio-sidebar {
@@ -18,9 +18,9 @@
   top: 0;
   height: 100vh;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 22px;
-  padding: 34px 18px 30px;
+  padding: 28px 16px;
   border-right: 1px solid rgba(207, 151, 104, 0.28);
   background:
     linear-gradient(180deg, rgba(10, 11, 13, 0.82), rgba(10, 11, 13, 0.9)),
@@ -28,12 +28,26 @@
 }
 
 .studio-sidebar-brand {
-  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 4px;
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.05em;
   white-space: nowrap;
+}
+
+.studio-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  color: var(--accent-light);
+  font-size: 18px;
 }
 
 .studio-menu {
@@ -46,7 +60,7 @@
 
 .studio-nav-group {
   display: grid;
-  gap: 10px;
+  gap: 3px;
 }
 
 .studio-nav-heading {
@@ -98,20 +112,9 @@
   opacity: 0.72;
 }
 
-.sidebar-quote {
-  display: grid;
-  gap: 18px;
-  padding: 0 28px;
-  color: rgba(220, 190, 163, 0.72);
-  font-family: var(--font-display);
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.sidebar-quote span {
-  color: #d4a079;
-  font-size: 24px;
-  text-align: right;
+.studio-menu a:hover {
+  background-color: var(--bg-soft);
+  color: var(--text-primary);
 }
 
 .studio-workspace {
@@ -145,6 +148,8 @@
 .studio-project-head {
   justify-content: space-between;
   gap: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border-medium);
 }
 
 .studio-project-head h1 {
@@ -167,8 +172,44 @@
   font-weight: 700;
 }
 
-.upload-top-action {
-  cursor: pointer;
+.studio-skip-link {
+  position: fixed;
+  inset: 8px auto auto 8px;
+  z-index: 35;
+  padding: 8px 16px;
+  transform: translateY(-160%);
+  background: var(--text-primary);
+  color: var(--bg-deep);
+}
+
+.studio-skip-link:focus {
+  transform: none;
+}
+
+.studio-body :is(a, button, summary, input, textarea, select):focus-visible {
+  outline: 2px solid var(--accent-light);
+  outline-offset: 3px;
+}
+
+.studio-status:not(:empty) {
+  position: sticky;
+  top: 6px;
+  z-index: 5;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-left: 2px solid var(--accent);
+  background: var(--bg-card);
+}
+
+.studio-status.tone-error {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.studio-text-link {
+  color: var(--accent-light);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .progress-stage {
@@ -343,7 +384,7 @@
 
 .workbench-home {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.82fr) minmax(260px, 0.82fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
   margin-top: 24px;
 }
@@ -366,17 +407,56 @@
 }
 
 .workbench-hero {
-  border-color: rgba(212, 160, 121, 0.22);
+  grid-column: 1 / -1;
+  align-content: center;
+  min-height: clamp(250px, 26vw, 360px);
+  padding: clamp(26px, 4.5vw, 68px);
+  border-color: var(--border-strong);
   background:
-    linear-gradient(135deg, rgba(212, 160, 121, 0.12), rgba(255, 255, 255, 0.026)),
-    rgba(0, 0, 0, 0.12);
+    linear-gradient(90deg, rgba(12, 12, 14, 0.92) 2%, rgba(12, 12, 14, 0.72) 48%, transparent 84%),
+    url("/static/design/hero-books.png") right 60% / cover no-repeat,
+    var(--bg-card);
 }
 
 .workbench-hero h2 {
   margin: 0;
   color: #f1dfcf;
-  font-size: clamp(27px, 2.8vw, 38px);
+  font-size: clamp(28px, 3.7vw, 55px);
   line-height: 1.18;
+  max-width: 21ch;
+  overflow-wrap: anywhere;
+}
+
+.workbench-hero > p {
+  max-width: 37em;
+}
+
+.workbench-hero .section-kicker {
+  color: var(--accent-light);
+}
+
+.workbench-card {
+  align-content: stretch;
+  grid-template-rows: auto auto 1fr auto;
+}
+
+.workbench-card > .utility-button,
+.workbench-hero a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  justify-self: start;
+  min-height: 42px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.empty-state-actions.dual-action-row {
+  display: flex;
+  margin-top: 6px;
 }
 
 .workbench-hero p,
@@ -402,9 +482,14 @@
 }
 
 .workbench-primary-action {
-  border-color: rgba(212, 160, 121, 0.42);
-  background: rgba(212, 160, 121, 0.18);
-  color: #f4d7bd;
+  border: 1px solid var(--accent-light);
+  background: var(--accent-light);
+  color: #25170f;
+}
+
+.workbench-primary-action:hover {
+  background: #f2c9a5;
+  color: #25170f;
 }
 
 .workbench-progress {
@@ -437,6 +522,13 @@
 .workbench-compact-metrics small {
   color: rgba(226, 213, 201, 0.52);
   font-size: 11px;
+}
+
+.bundled-excerpt .workbench-compact-metrics,
+.bundled-excerpt .workbench-progress,
+.bundled-excerpt #review > .result-grid,
+.bundled-excerpt #review > .logs-card {
+  display: none;
 }
 
 .run-view {
@@ -1280,6 +1372,8 @@
 
 .run-item {
   cursor: pointer;
+  color: var(--text-secondary);
+  text-align: left;
 }
 
 .run-item:hover,
@@ -1414,8 +1508,7 @@
   border-color: rgba(212, 160, 121, 0.22);
   background:
     radial-gradient(circle at 92% 10%, rgba(214, 157, 111, 0.16), transparent 34%),
-    linear-gradient(180deg, rgba(212, 160, 121, 0.1), rgba(255, 255, 255, 0.018)),
-    url("/static/design/sidebar-books.png") left bottom / 260px auto no-repeat;
+    linear-gradient(180deg, rgba(212, 160, 121, 0.1), rgba(255, 255, 255, 0.018));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 22px 60px rgba(0, 0, 0, 0.3);
 }
 
@@ -1576,8 +1669,6 @@
 }
 
 .action-row button,
-#empty-example-button,
-#empty-fill-example-button,
 #try-example-button,
 #load-example-button {
   width: 100%;
@@ -1700,11 +1791,6 @@
     margin-right: 8px;
   }
 
-  .sidebar-quote {
-    display: none;
-  }
-
-  .studio-project-head,
   .progress-stage,
   .accept-row,
   .story-panel-head,
@@ -1772,8 +1858,21 @@
     grid-template-columns: 1fr;
   }
 
+  .workbench-hero {
+    background-position: center, 70% center;
+    min-height: 260px;
+  }
+
   .studio-menu,
   .dual-action-row {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-body *, .studio-workspace {
+    scroll-behavior: auto !important;
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
   }
 }

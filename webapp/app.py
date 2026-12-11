@@ -209,6 +209,10 @@ def create_app(
     async def get_run_source_text(run_id: str) -> WebRunSourceText:
         return app.state.run_manager.get_run_source_text(run_id)
 
+    @app.get("/api/runs/{run_id}/latest-output-text")
+    async def get_run_latest_output_text(run_id: str) -> dict[str, str]:
+        return {"text_content": app.state.run_manager.get_run_latest_output_text(run_id)}
+
     @app.get("/api/runs/{run_id}/director-plan", response_model=WebDirectorPlan)
     async def get_director_plan(run_id: str) -> WebDirectorPlan:
         return app.state.run_manager.get_director_plan(run_id)
@@ -486,6 +490,13 @@ def create_app(
     @app.get("/", include_in_schema=False)
     async def index() -> FileResponse:
         return FileResponse(static_dir / "landing.html")
+
+    @app.get("/studio-worker.js", include_in_schema=False)
+    async def studio_worker() -> FileResponse:
+        return FileResponse(
+            static_dir / "studio-worker.js", media_type="text/javascript",
+            headers={"Cache-Control": "no-cache"},
+        )
 
     @app.get("/product", include_in_schema=False)
     async def product() -> FileResponse:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,17 @@ def main() -> None:
     repo_root = Path(__file__).resolve().parent.parent
     subprocess.run([args.python, "-m", "pip", "install", "-e", ".", "pyinstaller"], cwd=repo_root, check=True)
 
+    tokenizer_dir = repo_root / "build" / "desktop-tokenizers"
+    subprocess.run(
+        [
+            args.python,
+            "-c",
+            "import tiktoken\nfor name in ('o200k_base', 'cl100k_base'):\n    tiktoken.get_encoding(name)",
+        ],
+        env={**os.environ, "TIKTOKEN_CACHE_DIR": str(tokenizer_dir)},
+        cwd=repo_root,
+        check=True,
+    )
     command = [
         args.python,
         "-m",
@@ -36,6 +48,8 @@ def main() -> None:
         _data_arg("config/prompts", "config/prompts"),
         "--add-data",
         _data_arg("config/references", "config/references"),
+        "--add-data",
+        _data_arg(str(tokenizer_dir), "desktop-tokenizers"),
         "--collect-all",
         "lightrag",
         "--collect-all",

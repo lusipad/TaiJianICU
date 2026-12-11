@@ -7,6 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
+from dotenv import dotenv_values
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -17,16 +18,32 @@ def _resource_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-def _app_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
-    return _resource_dir()
+def _runtime_paths() -> tuple[Path, Path]:
+    if not getattr(sys, "frozen", False):
+        root = _resource_dir()
+        return root, root / ".env"
+    binary_dir = Path(sys.executable).resolve().parent
+    bundle = binary_dir.parent.parent
+    if sys.platform != "darwin" or bundle.suffix != ".app" or binary_dir.name != "MacOS":
+        return binary_dir, binary_dir / ".env"
+
+    portable_dir = bundle.parent
+    app_dir = portable_dir
+    if portable_dir.name == "Applications" or not os.access(portable_dir, os.W_OK):
+        app_dir = Path.home() / "Library" / "Application Support" / "TaiJianICU"
+    # Existing bundles may already contain manuscripts and settings.
+    legacy_data = binary_dir / "data"
+    if not (app_dir / "data").exists() and legacy_data.is_dir() and os.access(legacy_data, os.W_OK):
+        app_dir = binary_dir
+    for location in (app_dir, portable_dir, binary_dir):
+        if (location / ".env").is_file():
+            return app_dir, location / ".env"
+    return app_dir, app_dir / ".env"
 
 
 RESOURCE_DIR = _resource_dir()
-APP_DIR = _app_dir()
+APP_DIR, DOTENV_PATH = _runtime_paths()
 ROOT_DIR = RESOURCE_DIR
-DOTENV_PATH = APP_DIR / ".env" if getattr(sys, "frozen", False) else ROOT_DIR / ".env"
 
 
 class ModelRoutes(BaseModel):
@@ -71,6 +88,7 @@ class AppSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=DOTENV_PATH,
         env_file_encoding="utf-8",
+        env_ignore_empty=True,
         extra="ignore",
     )
 
@@ -134,93 +152,94 @@ class AppSettings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> AppSettings:
-    settings = AppSettings()
-    settings.models.plot_model = os.getenv("TAIJIAN_PLOT_MODEL", settings.models.plot_model)
-    settings.models.draft_model = os.getenv("TAIJIAN_DRAFT_MODEL", settings.models.draft_model)
-    settings.models.style_model = os.getenv("TAIJIAN_STYLE_MODEL", settings.models.style_model)
-    settings.models.quality_model = os.getenv("TAIJIAN_QUALITY_MODEL", settings.models.quality_model)
-    settings.models.lightrag_model_name = os.getenv(
+    settings = AppSettings(_env_file=DOTENV_PATH)
+    getenv = {**dotenv_values(DOTENV_PATH), **os.environ}.get
+    settings.models.plot_model = getenv("TAIJIAN_PLOT_MODEL", settings.models.plot_model)
+    settings.models.draft_model = getenv("TAIJIAN_DRAFT_MODEL", settings.models.draft_model)
+    settings.models.style_model = getenv("TAIJIAN_STYLE_MODEL", settings.models.style_model)
+    settings.models.quality_model = getenv("TAIJIAN_QUALITY_MODEL", settings.models.quality_model)
+    settings.models.lightrag_model_name = getenv(
         "TAIJIAN_LIGHTRAG_MODEL",
         settings.models.lightrag_model_name,
     )
-    settings.models.deepseek_base_url = os.getenv(
+    settings.models.deepseek_base_url = getenv(
         "DEEPSEEK_BASE_URL",
         settings.models.deepseek_base_url,
     )
-    settings.runtime_wire_api = os.getenv(
+    settings.runtime_wire_api = getenv(
         "TAIJIAN_WIRE_API",
         settings.runtime_wire_api,
     )
-    settings.web_host = os.getenv("TAIJIAN_WEB_HOST", settings.web_host)
-    settings.web_port = int(os.getenv("TAIJIAN_WEB_PORT", str(settings.web_port)))
-    settings.web_username = os.getenv("TAIJIAN_WEB_USERNAME", settings.web_username)
-    settings.web_model_options = os.getenv(
+    settings.web_host = getenv("TAIJIAN_WEB_HOST", settings.web_host)
+    settings.web_port = int(getenv("TAIJIAN_WEB_PORT", str(settings.web_port)))
+    settings.web_username = getenv("TAIJIAN_WEB_USERNAME", settings.web_username)
+    settings.web_model_options = getenv(
         "TAIJIAN_WEB_MODEL_OPTIONS",
         settings.web_model_options,
     )
-    settings.web_allowed_origins = os.getenv(
+    settings.web_allowed_origins = getenv(
         "TAIJIAN_WEB_ALLOWED_ORIGINS",
         settings.web_allowed_origins,
     )
-    settings.tuning.embedding_backend = os.getenv(
+    settings.tuning.embedding_backend = getenv(
         "TAIJIAN_EMBEDDING_BACKEND",
         settings.tuning.embedding_backend,
     )
-    settings.tuning.embedding_model = os.getenv(
+    settings.tuning.embedding_model = getenv(
         "TAIJIAN_EMBEDDING_MODEL",
         settings.tuning.embedding_model,
     )
     settings.tuning.recent_story_excerpt_chars = int(
-        os.getenv(
+        getenv(
             "TAIJIAN_RECENT_STORY_EXCERPT_CHARS",
             str(settings.tuning.recent_story_excerpt_chars),
         )
     )
-    settings.tuning.rag_query_mode = os.getenv(
+    settings.tuning.rag_query_mode = getenv(
         "TAIJIAN_RAG_QUERY_MODE",
         settings.tuning.rag_query_mode,
     )
     settings.tuning.llm_request_timeout_seconds = float(
-        os.getenv(
+        getenv(
             "TAIJIAN_LLM_TIMEOUT_SECONDS",
             str(settings.tuning.llm_request_timeout_seconds),
         )
     )
     settings.tuning.llm_retry_attempts = int(
-        os.getenv(
+        getenv(
             "TAIJIAN_LLM_RETRY_ATTEMPTS",
             str(settings.tuning.llm_retry_attempts),
         )
     )
     settings.tuning.llm_retry_backoff_seconds = float(
-        os.getenv(
+        getenv(
             "TAIJIAN_LLM_RETRY_BACKOFF_SECONDS",
             str(settings.tuning.llm_retry_backoff_seconds),
         )
     )
     settings.tuning.embedding_dim = int(
-        os.getenv("TAIJIAN_EMBEDDING_DIM", str(settings.tuning.embedding_dim))
+        getenv("TAIJIAN_EMBEDDING_DIM", str(settings.tuning.embedding_dim))
     )
     settings.tuning.skeleton_candidate_count = int(
-        os.getenv(
+        getenv(
             "TAIJIAN_SKELETON_CANDIDATES",
             str(settings.tuning.skeleton_candidate_count),
         )
     )
     settings.tuning.draft_candidate_count = int(
-        os.getenv(
+        getenv(
             "TAIJIAN_DRAFT_CANDIDATES",
             str(settings.tuning.draft_candidate_count),
         )
     )
     settings.tuning.blind_judge_retry_limit = int(
-        os.getenv(
+        getenv(
             "TAIJIAN_BLIND_JUDGE_RETRIES",
             str(settings.tuning.blind_judge_retry_limit),
         )
     )
     settings.tuning.blind_judge_confidence_threshold = float(
-        os.getenv(
+        getenv(
             "TAIJIAN_BLIND_JUDGE_CONFIDENCE_THRESHOLD",
             str(settings.tuning.blind_judge_confidence_threshold),
         )

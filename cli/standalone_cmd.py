@@ -5,13 +5,15 @@ import threading
 import time
 import traceback
 import urllib.request
+from pathlib import Path
 
 import tiktoken
 import typer
 import uvicorn
-from PySide6.QtCore import QTimer, QUrl
-from PySide6.QtWidgets import QApplication, QMainWindow
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
 
 from config.settings import get_settings
 
@@ -63,6 +65,24 @@ def _resolve_standalone_port(host: str, configured_port: int, explicit_port: int
     return resolved_port
 
 
+def _desktop_port(host: str, configured_port: int, work_dir: Path) -> int:
+    # Browser storage belongs to a specific host and port, including on loopback.
+    marker = work_dir / f"desktop-port-{configured_port}"
+    try:
+        port = int(marker.read_text(encoding="ascii"))
+    except FileNotFoundError:
+        port = _resolve_standalone_port(host, configured_port, None)
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with marker.open("x", encoding="ascii") as stream:
+                stream.write(str(port))
+        except FileExistsError:
+            port = int(marker.read_text(encoding="ascii"))
+    if not _is_port_available(host, port):
+        raise OSError(f"稿本使用的端口 {port} 正在使用。请先关闭其他工作台或释放端口，再重新打开。")
+    return port
+
+
 def _wait_for_health(health_url: str, timeout_seconds: float = 45.0) -> bool:
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
@@ -98,10 +118,28 @@ def _serve_web(host: str, port: int) -> None:
 def _run_desktop_window(url: str, health_url: str) -> None:
     app = QApplication([])
     window = QMainWindow()
+    window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
     window.setWindowTitle("TaiJianICU")
     window.resize(1440, 960)
 
-    view = QWebEngineView()
+    profile_dir = get_settings().work_dir.resolve() / "desktop-browser"
+    profile = QWebEngineProfile("Studio", app)
+    profile.setPersistentStoragePath(str(profile_dir))
+    profile.setCachePath(str(profile_dir / "cache"))
+    view = QWebEngineView(profile, window)
+
+    def save_download(download: QWebEngineDownloadRequest) -> None:
+        suggested = Path(download.downloadDirectory()) / Path(download.suggestedFileName()).name
+        filename, _ = QFileDialog.getSaveFileName(window, "导出文件", str(suggested))
+        if filename:
+            target = Path(filename)
+            download.setDownloadDirectory(str(target.parent))
+            download.setDownloadFileName(target.name)
+            download.accept()
+        else:
+            download.cancel()
+
+    profile.downloadRequested.connect(save_download)
     view.setHtml(
         """
         <!doctype html>
@@ -167,7 +205,21 @@ def standalone_command(
 
     settings = get_settings()
     resolved_host = host or settings.web_host
-    resolved_port = _resolve_standalone_port(resolved_host, settings.web_port, port)
+    if server_only:
+        resolved_port = _resolve_standalone_port(resolved_host, settings.web_port, port)
+    else:
+        try:
+            if port is None:
+                resolved_port = _desktop_port(resolved_host, settings.web_port, settings.work_dir)
+            elif _is_port_available(resolved_host, port):
+                resolved_port = port
+            else:
+                raise OSError(f"端口 {port} 正在使用，请先释放端口再打开工作台。")
+        except (OSError, ValueError) as exc:
+            _append_standalone_log(f"desktop startup failed: {exc}")
+            _dialog_app = QApplication.instance() or QApplication([])
+            QMessageBox.warning(None, "无法打开工作台", str(exc))
+            raise typer.Exit(1) from exc
     url = f"http://{resolved_host}:{resolved_port}/studio"
     health_url = f"http://{resolved_host}:{resolved_port}/health"
 

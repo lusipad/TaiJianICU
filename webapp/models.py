@@ -171,6 +171,8 @@ class WebBlindChallenge(BaseModel):
 
 
 class WebRunDetail(WebRunSummary):
+    owner_pid: int | None = Field(default=None, gt=0)
+    temporary_connection_digest: str | None = Field(default=None, exclude=True, repr=False)
     log_messages: list[str] = Field(default_factory=list)
     input_path: str | None = None
     manifest_path: str | None = None
@@ -206,6 +208,11 @@ class WebRunDetail(WebRunSummary):
     metrics: WebRunMetrics = Field(default_factory=WebRunMetrics)
     chapter_summaries: list[WebChapterSummary] = Field(default_factory=list)
 
+    @computed_field
+    @property
+    def requires_runtime_connection(self) -> bool:
+        return self.temporary_connection_digest is not None
+
 
 class WebRunSourceText(BaseModel):
     input_filename: str
@@ -214,6 +221,7 @@ class WebRunSourceText(BaseModel):
 
 
 class WebArcSelectionRequest(BaseModel):
+    runtime_connection: WebRuntimeApiOverride | None = None
     selected_option_id: str
     arc_options_digest: str | None = None
     user_note: str = ""
@@ -228,6 +236,7 @@ class WebBlindChallengeRatingRequest(BaseModel):
 
 
 class WebTrustRevisionNotesUpdate(BaseModel):
+    runtime_connection: WebRuntimeApiOverride | None = None
     revision_notes: list[str] = Field(default_factory=list, max_length=20)
 
 

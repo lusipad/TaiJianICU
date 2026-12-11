@@ -18,6 +18,8 @@ data/sessions/
 data/benchmarks/
 data/web/runs/
 data/web/uploads/
+data/desktop-browser/
+data/desktop-port-*
 .tmp_*/
 *.log
 /build/

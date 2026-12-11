@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import json
+import os
 import re
 import threading
 from concurrent.futures import Future as ConcurrentFuture
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -70,6 +74,22 @@ from webapp.models import (
 _SESSION_SAFE = re.compile(r"[^a-zA-Z0-9_-]+")
 
 
+def _process_exited(pid: int) -> bool:
+    try:
+        if os.name == "nt":
+            import _winapi
+
+            handle = _winapi.OpenProcess(_winapi.SYNCHRONIZE, False, pid)
+            try:
+                return _winapi.WaitForSingleObject(handle, 0) != _winapi.WAIT_TIMEOUT
+            finally:
+                _winapi.CloseHandle(handle)
+        os.kill(pid, 0)
+    except OSError as error:
+        return isinstance(error, ProcessLookupError) or getattr(error, "winerror", None) == 87
+    return False
+
+
 class WebRunManager:
     def __init__(self, settings: AppSettings):
         self.settings = settings
@@ -120,12 +140,24 @@ class WebRunManager:
                 run = WebRunDetail.model_validate_json(path.read_text(encoding="utf-8"))
             except Exception:
                 continue
+            if (
+                run.status in {"queued", "running", "analyzing", "generating"}
+                and run.owner_pid and _process_exited(run.owner_pid)
+            ):
+                run.status = "failed"
+                run.error_message = "工作台在任务完成前已退出。已有走向可在导演计划中重新选择，否则请重新分析原稿。"
+                run.progress.message = "运行已中断"
+                run.updated_at = datetime.now(timezone.utc)
+                self._persist(run)
             run = self._ensure_story_previews(run)
             run = self._ensure_arc_options_digest(run)
             self._runs[run.id] = run
 
     def _persist(self, run: WebRunDetail) -> None:
-        self._run_file(run.id).write_text(run.model_dump_json(indent=2), encoding="utf-8")
+        record = run.model_dump(mode="json", exclude={"requires_runtime_connection"})
+        if run.temporary_connection_digest is not None:
+            record["temporary_connection_digest"] = run.temporary_connection_digest
+        self._run_file(run.id).write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
 
     def _ensure_story_previews(self, run: WebRunDetail) -> WebRunDetail:
         if run.latest_source_preview and run.latest_source_preview_label:
@@ -428,13 +460,9 @@ class WebRunManager:
         self,
         request: WebRuntimeConnectionTestRequest,
     ) -> WebRuntimeConnectionTestResult:
-        run_settings = self.settings.model_copy(deep=True)
-        if request.api_base_url and request.api_base_url.strip():
-            run_settings.runtime_api_base_url = request.api_base_url.strip()
-        if request.api_key and request.api_key.strip():
-            run_settings.runtime_api_key = request.api_key.strip()
-        if request.wire_api:
-            run_settings.runtime_wire_api = request.wire_api
+        run_settings = self._settings_for_request(
+            WebRunRequest(), WebRuntimeApiOverride.model_validate(request.model_dump())
+        )
 
         model = (request.model or self.get_runtime_config().quality_model).strip() or self.get_runtime_config().quality_model
         llm_service = LiteLLMService(run_settings)
@@ -473,6 +501,19 @@ class WebRunManager:
             text_content=text_content,
             character_count=len(text_content),
         )
+
+    def get_run_latest_output_text(self, run_id: str) -> str:
+        run = self.get_run(run_id)
+        output = run.artifact_paths.latest_output or next(reversed(run.output_paths), None)
+        if output:
+            path = Path(output).resolve()
+            if path.is_relative_to(self.settings.output_dir.resolve()) and path.is_file():
+                return path.read_text(encoding="utf-8")
+        elif run.id.startswith("example-preview-"):
+            example = BUILT_IN_EXAMPLES.get(run.id.removeprefix("example-preview-"))
+            if example and example.showcase:
+                return example.showcase.output_excerpt
+        raise ApiError("找不到当前任务的章节文件。", 404, "Not Found")
 
     def list_benchmarks(self) -> list[WebBenchmarkSummary]:
         items: list[WebBenchmarkSummary] = []
@@ -592,6 +633,15 @@ class WebRunManager:
         )
 
     def get_runtime_config(self) -> WebRuntimeConfig:
+        endpoint = self.settings.runtime_api_base_url or self.settings.models.deepseek_base_url
+        # Only advertise public connection details. A deployment URL may carry
+        # credentials in its userinfo, query, or provider-specific path.
+        parts = urlsplit(endpoint) if endpoint else None
+        public_endpoint = None
+        if parts and parts.hostname:
+            origin = parts.netloc.rsplit("@", 1)[-1]
+            public_path = parts.path if parts.path.rstrip("/") in {"", "/v1", "/api/v1"} else ""
+            public_endpoint = f"{parts.scheme}://{origin}{public_path}"
         options = list(
             dict.fromkeys(
                 [
@@ -614,7 +664,7 @@ class WebRunManager:
             draft_model=self.settings.models.draft_model,
             quality_model=self.settings.models.quality_model,
             lightrag_model_name=self.settings.models.lightrag_model_name,
-            api_base_url=self.settings.models.deepseek_base_url or None,
+            api_base_url=public_endpoint,
             wire_api=self.settings.runtime_wire_api,
             model_options=options,
         )
@@ -768,11 +818,38 @@ class WebRunManager:
 
         manifest_path = self.settings.sessions_dir / example.preview_session_name / "run_manifest.json"
         manifest = self._load_json_model(manifest_path, PipelineRunResult)
+        run_id = f"example-preview-{example_id}"
         if not isinstance(manifest, PipelineRunResult):
-            raise ApiError("当前示例的预计算结果缺失，请先重新生成。", 404, "Not Found")
+            showcase = example.showcase
+            if not showcase:
+                raise ApiError("当前示例没有随附的续写节选。", 404, "Not Found")
+            message = "已打开内置续写节选"
+            now = datetime.now(timezone.utc)
+            with self._lock:
+                existing = self._runs.get(run_id)
+                run = WebRunDetail(
+                    id=run_id,
+                    status="completed",
+                    created_at=existing.created_at if existing else now,
+                    updated_at=now,
+                    session_name=example.preview_session_name,
+                    input_filename=example.input_filename,
+                    input_path=str(self._example_input_path_for_preview(example, None)),
+                    request=WebRunRequest(
+                        session_name=example.preview_session_name,
+                        goal_hint=showcase.chapter_goal,
+                    ),
+                    progress=WebRunProgress(total_steps=1, completed_steps=1, message=message),
+                    latest_output_preview=showcase.output_excerpt,
+                    latest_chapter_goal=showcase.chapter_goal,
+                    latest_chapter_evaluation={"summary": showcase.evaluation_summary},
+                    log_messages=[message + "。本次预览未调用模型。"],
+                )
+                self._runs[run_id] = run
+                self._persist(run)
+            return WebRunSummary.model_validate(run.model_dump())
 
         preview_input_path = self._example_input_path_for_preview(example, manifest.input_path)
-        run_id = f"example-preview-{example_id}"
         existing = self._runs.get(run_id)
         chapter_count = max(1, len(manifest.chapters) or 1)
         created_at = existing.created_at if existing else (manifest.started_at or datetime.now(timezone.utc))
@@ -872,12 +949,44 @@ class WebRunManager:
                 setattr(run_settings.models, field_name, field_value.strip())
         if runtime_api_override is not None:
             if runtime_api_override.api_base_url and runtime_api_override.api_base_url.strip():
-                run_settings.runtime_api_base_url = runtime_api_override.api_base_url.strip()
+                endpoint = runtime_api_override.api_base_url.strip()
+                if endpoint.rstrip("/") != (run_settings.runtime_api_base_url or "").rstrip("/"):
+                    run_settings.runtime_api_key = None
+                run_settings.runtime_api_base_url = endpoint
             if runtime_api_override.api_key and runtime_api_override.api_key.strip():
                 run_settings.runtime_api_key = runtime_api_override.api_key.strip()
             if runtime_api_override.wire_api:
                 run_settings.runtime_wire_api = runtime_api_override.wire_api
         return run_settings
+
+    @staticmethod
+    def _connection_digest(run_id: str, settings: AppSettings, override: WebRuntimeApiOverride) -> str:
+        connection_salt = digest_payload({
+            "run": run_id,
+            "endpoint": (settings.runtime_api_base_url or "").rstrip("/"),
+            "provider_base": "" if settings.runtime_api_base_url else settings.models.deepseek_base_url,
+            "wire_api": settings.runtime_wire_api,
+            "models": [settings.models.style_model, settings.models.plot_model,
+                       settings.models.draft_model, settings.models.quality_model],
+        })
+        return hashlib.scrypt(
+            (override.api_key or "").strip().encode(), salt=bytes.fromhex(connection_salt),
+            n=2**14, r=8, p=1,
+        ).hex()
+
+    def _revival_settings(
+        self, run: WebRunDetail, supplied: WebRuntimeApiOverride | None,
+    ) -> AppSettings:
+        if not run.requires_runtime_connection:
+            return self._settings_for_request(run.request)
+        if supplied is not None:
+            settings = self._settings_for_request(run.request, supplied)
+            if hmac.compare_digest(self._connection_digest(run.id, settings, supplied), run.temporary_connection_digest):
+                return settings
+        raise ApiError(
+            "请在模型设置中填写此任务原来的 Endpoint、Key 和接口协议，再回来继续。",
+            403, "Connection Required",
+        )
 
     def start_run(
         self,
@@ -893,6 +1002,7 @@ class WebRunManager:
         run = WebRunDetail(
             id=run_id,
             status="queued",
+            owner_pid=os.getpid(),
             created_at=created_at,
             updated_at=created_at,
             session_name=session_name,
@@ -927,16 +1037,25 @@ class WebRunManager:
         runtime_api_override: WebRuntimeApiOverride | None = None,
     ) -> WebRunSummary:
         run_id = uuid4().hex
+        run_settings = self._settings_for_request(request, runtime_api_override)
+        connection_digest = None
+        if runtime_api_override and (
+            runtime_api_override.api_base_url or runtime_api_override.api_key
+            or run_settings.runtime_wire_api != self.settings.runtime_wire_api
+        ):
+            connection_digest = self._connection_digest(run_id, run_settings, runtime_api_override)
         created_at = datetime.now(timezone.utc)
         session_name = request.session_name or f"{self._slugify_session(Path(input_filename).stem)}-{created_at.strftime('%Y%m%d-%H%M%S')}"
         run = WebRunDetail(
             id=run_id,
             status="queued",
+            owner_pid=os.getpid(),
             created_at=created_at,
             updated_at=created_at,
             session_name=session_name,
             input_filename=input_filename,
             request=request.model_copy(update={"chapters": 1}),
+            temporary_connection_digest=connection_digest,
             progress=WebRunProgress(total_steps=4, completed_steps=0),
             input_path=str(input_path),
             log_messages=["复活分析任务已创建，等待执行"],
@@ -945,7 +1064,6 @@ class WebRunManager:
             self._runs[run_id] = run
             self._persist(run)
 
-        run_settings = self._settings_for_request(run.request, runtime_api_override)
         try:
             self._schedule_revival_analysis(run_id, run_settings)
         except Exception as exc:
@@ -1516,6 +1634,7 @@ class WebRunManager:
         )
         if selected_option is None:
             raise ApiError("找不到对应的人物走向。", 422, "Invalid Input")
+        run_settings = self._revival_settings(current, request.runtime_connection)
         director_constraints = request.director_constraints
         if director_constraints is not None:
             director_constraints = DirectorIntentInternalizer.mark_user_edited(director_constraints)
@@ -1558,6 +1677,7 @@ class WebRunManager:
         updated = current.model_copy(
             update={
                 "status": "generating",
+                "owner_pid": os.getpid(),
                 "selected_arc": selected_arc,
                 "director_constraints": director_constraints,
                 "artifact_paths": current.artifact_paths.model_copy(
@@ -1576,7 +1696,6 @@ class WebRunManager:
             self._runs[run_id] = updated
             self._persist(updated)
 
-        run_settings = self._settings_for_request(updated.request)
         try:
             self._schedule_revival_generation(run_id, run_settings)
         except Exception as exc:
@@ -1643,6 +1762,7 @@ class WebRunManager:
         if not revision_notes:
             raise ApiError("请先保存至少一条修订提示。", 422, "Invalid Input")
 
+        run_settings = self._revival_settings(current, request.runtime_connection)
         selected_arc_path = session_dir / "selected_arc.json"
         if not selected_arc_path.exists():
             selected_arc_path.write_text(selected_arc.model_dump_json(indent=2), encoding="utf-8")
@@ -1654,6 +1774,7 @@ class WebRunManager:
         updated = current.model_copy(
             update={
                 "status": "generating",
+                "owner_pid": os.getpid(),
                 "error_message": None,
                 "selected_arc": selected_arc,
                 "trust_report": updated_report,
@@ -1675,7 +1796,7 @@ class WebRunManager:
             self._runs[run_id] = updated
             self._persist(updated)
         try:
-            self._schedule_revival_generation(run_id, self._settings_for_request(updated.request))
+            self._schedule_revival_generation(run_id, run_settings)
         except Exception as exc:
             self._update_run(
                 run_id,

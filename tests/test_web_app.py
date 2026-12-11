@@ -358,9 +358,9 @@ def test_web_health_and_index() -> None:
     assert response.status_code == 200
     assert "TaiJianICU" in response.text
     assert "让<span>故事</span>" in response.text
-    assert "开始免费试用" in response.text
-    assert "下载 Windows 版" in response.text
-    assert "下载 Mac 版" in response.text
+    assert 'href="/static/manuscript.html"' in response.text
+    assert 'href="/studio/start#quickstart-sample"' in response.text
+    assert 'href="/studio"' in response.text
     assert "https://github.com/lusipad/TaiJianICU/releases/latest" in response.text
     assert "TaiJianICU-windows-x64.zip" in response.text
     assert "TaiJianICU-macos-arm64.zip" in response.text
@@ -373,9 +373,9 @@ def test_web_health_and_index() -> None:
     assert "工作流" in studio.text
     assert "资料库" in studio.text
     assert "工作台" in studio.text
-    assert "开始新任务" in studio.text
-    assert "继续当前任务" in studio.text
-    assert "检查最新结果" in studio.text
+    assert 'href="/static/manuscript.html"' in studio.text
+    assert "在线续写" in studio.text
+    assert 'id="open-manuscript-button"' in studio.text
     assert 'data-workbench-panel="start"' in studio.text
     assert 'data-workbench-panel="continue"' in studio.text
     assert 'data-workbench-panel="review"' in studio.text
@@ -395,12 +395,12 @@ def test_web_health_and_index() -> None:
     assert "导演人物走向" in studio.text
     assert "盲看 1000 字" in studio.text
     assert "studio-overview.png" not in studio.text
-    assert "第一次用？先免费试看，再决定要不要真跑" in studio.text
+    assert "先读一段原创样例" in studio.text
     assert "按当前配置试跑样例" in studio.text
-    assert "使用自己的 Key，或者直接用本地版本" in studio.text
-    assert "这里只配置 API、模型路由、预算和索引复用" in studio.text
+    assert "模型连接与运行参数" in studio.text
+    assert "fonts.googleapis.com" not in studio.text
     styles = client.get("/static/styles.css")
-    assert "studio.css?v=studio-workflow-v6" in styles.text
+    assert "studio.css?v=studio-workflow-v7" in styles.text
     favicon = client.get("/static/favicon.svg")
     assert favicon.status_code == 200
     assert "image/svg+xml" in favicon.headers["content-type"]
@@ -490,8 +490,8 @@ def test_studio_static_assets_support_workflow_home() -> None:
     assert "先创建任务，才能制定阶段计划" in script
     assert "资料库会随任务自动生成" in script
     assert 'id="empty-state-title"' in html
-    assert 'id="empty-state-next-title"' in html
-    assert 'id="empty-state-result-title"' in html
+    assert 'id="empty-example-button"' in html
+    assert 'id="open-manuscript-button"' in html
     assert "library-home-grid" in styles
     assert "height: 182px" in styles
     assert "height: 142px" in styles
@@ -508,7 +508,7 @@ def test_studio_static_assets_support_workflow_home() -> None:
     assert 'data-page-section="start"' in html
     assert 'id="bring-your-own-api"' in html
     assert 'data-page-section="settings"' in html
-    assert 'app.js?v=studio-workflow-v6' in html
+    assert 'app.js?v=studio-workflow-v7' in html
     assert ".empty-state::before" not in styles
     assert ".empty-state::after" not in styles
     assert "onboarding-overlay" not in html
@@ -534,7 +534,6 @@ def test_studio_static_scripts_wire_director_plan_and_connection_test() -> None:
     assert "saveTrustRevisionNotes" in script
     assert "runTrustRevision" in script
     assert "盲测评分已保存${trustLabel}" in script
-    assert "renderRun(detail)" in script
     assert "/trust-report/revision-notes" in script
     assert "/trust-report/revision-run" in script
     assert "loadDirectorConstraints" in script
@@ -556,7 +555,7 @@ def test_marketing_pages_are_split_by_route() -> None:
     client = TestClient(app)
 
     expected_pages = {
-        "/product": "专注长期创作的",
+        "/product": "从原稿到下一章",
         "/showcase": "红楼梦第120回",
         "/docs": "文档中心",
         "/about": "让你的故事，在你掌控下延续。",
@@ -686,11 +685,11 @@ def test_web_requires_basic_auth_when_password_configured() -> None:
 
     authed_response = client.get("/", auth=("admin", "secret123"))
     assert authed_response.status_code == 200
-    assert "开始免费试用" in authed_response.text
+    assert 'href="/static/manuscript.html"' in authed_response.text
 
     product_response = client.get("/product", auth=("admin", "secret123"))
     assert product_response.status_code == 200
-    assert "专注长期创作的" in product_response.text
+    assert "从原稿到下一章" in product_response.text
 
     studio_response = client.get("/studio", auth=("admin", "secret123"))
     assert studio_response.status_code == 200
