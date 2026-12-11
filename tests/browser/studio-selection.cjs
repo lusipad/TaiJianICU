@@ -1,7 +1,6 @@
 // Run with node --test tests/browser/studio-selection.cjs where Playwright is available.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { readFile } = require("node:fs/promises");
 const path = require("node:path");
 const { chromium } = require("playwright");
 

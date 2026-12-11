@@ -5,7 +5,7 @@ from pathlib import Path
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 os.environ.setdefault("DEEPEVAL_TELEMETRY_OPT_OUT", "YES")
 if getattr(sys, "frozen", False):
-    tokenizers = Path(sys._MEIPASS) / "desktop-tokenizers"
+    tokenizers = Path(getattr(sys, "_MEIPASS")) / "desktop-tokenizers"
     os.environ.setdefault("CUSTOM_TIKTOKEN_CACHE_DIR", str(tokenizers))
     os.environ["TIKTOKEN_CACHE_DIR"] = os.environ["CUSTOM_TIKTOKEN_CACHE_DIR"]
 
