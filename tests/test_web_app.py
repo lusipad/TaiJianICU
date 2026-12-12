@@ -508,7 +508,7 @@ def test_studio_static_assets_support_workflow_home() -> None:
     assert 'data-page-section="start"' in html
     assert 'id="bring-your-own-api"' in html
     assert 'data-page-section="settings"' in html
-    assert 'app.js?v=studio-workflow-v8' in html
+    assert 'app.js?v=studio-workflow-v9' in html
     assert ".empty-state::before" not in styles
     assert ".empty-state::after" not in styles
     assert "onboarding-overlay" not in html

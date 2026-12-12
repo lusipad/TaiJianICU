@@ -1154,15 +1154,25 @@ function taskConnectionFields() {
 
 function formatModelSummary(request) {
   if (!request) return "-";
-  const config = state.runtimeConfig || {};
+  const unspecified = "未记录型号";
   const lines = [
-    `风格分析模型：${request.style_model || config.style_model || "-"}`,
-    `情节规划模型：${request.plot_model || config.plot_model || "-"}`,
-    `正文生成模型：${request.draft_model || config.draft_model || "-"}`,
-    `质检评估模型：${request.quality_model || config.quality_model || "-"}`,
-    `原著索引模型：${request.lightrag_model_name || config.lightrag_model_name || "-"}`,
+    `风格分析模型：${request.style_model || unspecified}`,
+    `情节规划模型：${request.plot_model || unspecified}`,
+    `正文生成模型：${request.draft_model || unspecified}`,
+    `质检与盲评模型：${request.quality_model || unspecified}`,
+    `原著索引模型：${request.lightrag_model_name || unspecified}`,
   ];
   return lines.join("\n");
+}
+
+function updateReviewModelHint() {
+  const draft = elements.draftModelInput.value.trim() || state.runtimeConfig?.draft_model;
+  const judge = elements.qualityModelInput.value.trim() || state.runtimeConfig?.quality_model;
+  if (!draft || !judge) return;
+  const sameModel = draft.split("/").at(-1).toLowerCase() === judge.split("/").at(-1).toLowerCase();
+  elements.runtimeModelHint.textContent = sameModel
+    ? "当前为同模型自评。选择与正文生成不同的评审模型即可独立盲评。"
+    : `已配置独立盲评。由 ${draft} 生成正文，${judge} 负责质检和盲评。`;
 }
 
 function applyRuntimeConfig(config) {
@@ -1182,9 +1192,7 @@ function applyRuntimeConfig(config) {
   elements.modelOptions.innerHTML = (config.model_options || [])
     .map((item) => `<option value="${escapeHtml(item)}"></option>`)
     .join("");
-  if (elements.runtimeModelHint) {
-    elements.runtimeModelHint.textContent = `默认：规划 ${config.plot_model} / 正文 ${config.draft_model} / 质检 ${config.quality_model}`;
-  }
+  updateReviewModelHint();
   if (elements.apiBaseUrlInput) {
     elements.apiBaseUrlInput.placeholder = config.api_base_url || "留空则使用部署默认 endpoint";
   }
@@ -3288,6 +3296,8 @@ window.addEventListener("load", async () => {
     if (elements.emptyExampleButton) {
       elements.emptyExampleButton.addEventListener("click", previewExampleRun);
     }
+    elements.draftModelInput.addEventListener("input", updateReviewModelHint);
+    elements.qualityModelInput.addEventListener("input", updateReviewModelHint);
     if (elements.resetModelsButton) {
       elements.resetModelsButton.addEventListener("click", resetModelInputs);
     }

@@ -52,6 +52,29 @@ const base = {
   progress: {}, metrics: {}, request: { start_chapter: 3 },
 };
 
+test("模型设置区分同模型自评和独立盲评，清空后恢复默认模型", async (t) => {
+  const page = await studio(t, (url) => {
+    if (url === "/api/config") return { draft_model: "openai/writer", quality_model: "openai/writer" };
+    if (url === "/api/runs") return [base];
+    if (url === "/api/runs/a") return { ...base, status: "completed" };
+  });
+  await page.goto("http://studio.test/studio/settings");
+  await page.locator("#advanced-options summary").click();
+  const hint = page.locator("#runtime-model-hint");
+  await hint.filter({ hasText: "同模型自评" }).waitFor();
+  await page.locator("#quality-model-input").fill("openai/reader");
+  assert.match(await hint.innerText(), /独立盲评/);
+  await page.locator("#draft-model-input").fill("reader");
+  assert.match(await hint.innerText(), /同模型自评/);
+  await page.locator("#draft-model-input").fill("");
+  assert.match(await hint.innerText(), /独立盲评/);
+  await page.locator("#reset-models-button").click();
+  assert.match(await hint.innerText(), /同模型自评/);
+  await page.locator('[data-studio-page-link="stats"]').click();
+  assert.match(await page.locator("#model-summary").innerText(), /未记录型号/);
+  assert.doesNotMatch(await page.locator("#model-summary").innerText(), /openai\/writer/);
+});
+
 test("分析完成后使用模型生成的约束，评分时保留作者修订意见", async (t) => {
   let posted;
   let phase = "analyzing";

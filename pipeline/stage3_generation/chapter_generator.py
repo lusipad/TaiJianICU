@@ -10,6 +10,7 @@ from core.llm.litellm_client import LiteLLMService
 from core.models.skeleton import ChapterSkeleton
 from core.models.style_profile import StyleProfile
 from core.models.world_model import WorldModel
+from pipeline.revival import ChapterSplitter, StyleBibleBuilder, _chinese_char_count
 
 
 class ChapterGenerator:
@@ -47,6 +48,35 @@ class ChapterGenerator:
     def __init__(self, settings: AppSettings, llm_service: LiteLLMService):
         self.settings = settings
         self.llm_service = llm_service
+
+    @staticmethod
+    def _voice_guide(samples: list[str] | None, draft: str = "") -> str:
+        source = "\n\n".join(samples or [])
+        builder = StyleBibleBuilder()
+        reference = builder.measure(source)
+        if reference.chinese_char_count < 200:
+            return "原稿节选有限，按已有原文的叙述习惯写作。"
+        lines = ["原稿节奏：" + reference.rhythm_summary() + "。"]
+        if len(samples) == 1:
+            chapters = ChapterSplitter().split(source)
+            if len(chapters) > 1:
+                lengths = [_chinese_char_count(chapter.text) for chapter in chapters]
+                lines.append(f"参考章节正文为 {min(lengths)} 至 {max(lengths)} 个汉字。按原章的事件密度推进，优先满足本章明确的篇幅要求。")
+        if draft:
+            current = builder.measure(draft)
+            lines.append(f"本稿 {current.chinese_char_count} 个汉字，{current.rhythm_summary()}。")
+        lines.append("统计只供比较，随场景变化。原文中一段容纳了哪些动作、话语、判断？独句落在什么转折上？沿用这种组织方式。")
+        paragraphs = [p.strip() for p in source.splitlines() if 18 <= _chinese_char_count(p) <= 95]
+        for label, pattern in (
+            ("叙述者怎样写人物心念", r"心里|心中|心头|暗想|心想|只觉|最在意|心下"),
+            ("怎样设喻", r"像是|如同|仿佛|好似|犹如|一样"),
+            ("对白和叙述如何穿插", r"[”」』].{2,30}[“「『]"),
+        ):
+            example = next((p for p in paragraphs if re.search(pattern, p)), None)
+            if example:
+                lines.append(f"{label}：{example}")
+                paragraphs.remove(example)
+        return "\n".join(lines)
 
     @staticmethod
     def _world_context_text(world_model: WorldModel | None) -> str:
@@ -144,6 +174,7 @@ class ChapterGenerator:
     ) -> str:
         prompt = render_prompt(
             "generation/chapter_draft.txt",
+            voice_guide=self._voice_guide(style_samples),
             style_profile=style_profile.model_dump(mode="json"),
             style_samples=style_samples,
             chapter_skeleton=self.sanitize_generation_payload(
@@ -178,6 +209,7 @@ class ChapterGenerator:
     ) -> str:
         prompt = render_prompt(
             "generation/style_polish.txt",
+            voice_guide=self._voice_guide(style_samples, draft_text),
             style_profile=style_profile.model_dump(mode="json"),
             style_samples=style_samples or [],
             world_model=self._world_context_text(world_model),
@@ -220,6 +252,7 @@ class ChapterGenerator:
             f"[问题]\n{json.dumps(issues, ensure_ascii=False, indent=2)}\n\n"
             f"[修订动作]\n{issue_guidance}\n\n"
             f"[风格画像]\n{style_profile.model_dump_json(indent=2)}\n\n"
+            f"[原作行文与本稿差异]\n{self._voice_guide(style_samples, draft_text)}\n\n"
             f"[参考原著片段，首段为原稿末尾]\n{json.dumps(style_samples or [], ensure_ascii=False, indent=2)}\n\n"
             f"[世界约束]\n{self._world_context_text(world_model)}\n\n"
             "[章节 brief]\n"

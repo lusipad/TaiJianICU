@@ -371,6 +371,18 @@ def test_style_bible_builder_measures_voice_surface() -> None:
     assert [card.character_name for card in style_bible.character_voice_cards] == ["宝玉", "黛玉"]
 
 
+def test_voice_metrics_exclude_headings_and_distinguish_standalone_dialogue() -> None:
+    metrics = StyleBibleBuilder().measure("第一章 下雨\n\n“走吧。”\n\n沈照说：“还早。”\n\n天亮了。")
+    assert metrics.chinese_char_count == 10
+    assert metrics.avg_paragraph_length == 3.33
+    assert metrics.dialogue_only_ratio == 0.5
+    assert metrics.avg_quote_length == 2
+    assert metrics.dialogue_ratio == 0.4
+    narrative = StyleBibleBuilder().measure("天亮了。")
+    assert narrative.avg_quote_length == 0
+    assert "对白" not in narrative.rhythm_summary()
+
+
 def test_source_voice_gate_flags_short_modern_candidate_against_chapter_baseline() -> None:
     source = "\n\n".join(
         [
@@ -488,6 +500,19 @@ def test_blind_judge_passes_low_confidence_identification() -> None:
     assert round_result.failure_reasons == []
 
 
+def test_trust_report_distinguishes_independent_self_and_unknown_reviewers() -> None:
+    def description(report):
+        trust = TrustReportBuilder().build(blind_judge_report=report)
+        return next(check.observed for check in trust.checks if check.id == "blind_judge")
+
+    assert "未记录" in description(BlindJudgeReport.model_validate({"status": "pass"}))
+    self_review = BlindJudgeReport(status="pass", draft_model="openai/writer", quality_model="writer")
+    assert "同模型自评" in description(self_review)
+    review = self_review.model_copy(update={"quality_model": "openai/reader"})
+    assert "独立盲评" in description(review)
+    assert all(name in description(review) for name in ("openai/writer", "openai/reader"))
+
+
 async def test_blind_judge_calls_llm_with_redacted_excerpts() -> None:
     challenge = BlindChallengeBuilder().build(
         "生成正文。" * 20,
@@ -514,6 +539,20 @@ async def test_blind_judge_calls_llm_with_redacted_excerpts() -> None:
     prompt = fake_llm.messages[0]["content"]
     assert "source_note" not in prompt
     assert "generated_excerpt_id" not in prompt
+    assert "红楼梦" not in prompt
+    assert "style_metrics" not in prompt
+    assert "excerpt_char_count" not in prompt
+    assert len({item.text for item in challenge.excerpts}) == len(challenge.excerpts)
+
+
+def test_plain_source_uses_distinct_chapter_windows_without_boundary_clues() -> None:
+    source = "第一章 柜台\n开头" + "雨。" * 100 + "收尾\n第二章 夜路\n开头" + "风。" * 100 + "收尾"
+    challenge = BlindChallengeBuilder().build(
+        "第三章 来客\n开头" + "云。" * 100 + "收尾", source_text=source, target_chars=32,
+    )
+    assert len(challenge.excerpts) == 3
+    assert {item.text for item in challenge.excerpts} == {(c + "。") * 31 + c for c in "雨风云"}
+    assert all(not item.source_note for item in challenge.excerpts)
 
 
 async def test_blind_judge_compares_two_chapters_without_title_or_length_clues() -> None:

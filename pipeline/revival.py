@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from statistics import median
 from typing import Any
 
-from config.settings import AppSettings, render_prompt
+from config.settings import AppSettings, ModelRoutes, render_prompt
 from core.llm.litellm_client import LiteLLMService
 from core.models.arc_outline import ArcOutline
 from core.models.lorebook import LorebookBundle
@@ -41,6 +41,7 @@ from core.models.world_model import WorldModel
 
 _CHINESE_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
 _SENTENCE_RE = re.compile(r"[^。！？!?；;\n]+[。！？!?；;]?")
+_DIALOGUE_RE = re.compile(r"[“「『][^”」』\n]{1,400}[”」』]")
 _CHAPTER_HEADING_RE = re.compile(
     r"^[ \t　]*(?:#{1,6}[ \t]*)?第([一二三四五六七八九十百千万〇零两\d]+)[章节回](?:[ \t　]+([^\r\n]*)|[ \t　]*\r?$)",
     re.M,
@@ -81,17 +82,17 @@ def _chinese_char_count(text: str) -> int:
     return len(_CHINESE_CHAR_RE.findall(text))
 
 
-def _take_chinese_chars(text: str, target_chars: int) -> tuple[str, int]:
-    target_chars = max(1, target_chars)
-    excerpt_chars: list[str] = []
-    chinese_count = 0
-    for char in text:
-        excerpt_chars.append(char)
-        if _CHINESE_CHAR_RE.match(char):
-            chinese_count += 1
-        if chinese_count >= target_chars:
-            break
-    return "".join(excerpt_chars).strip(), chinese_count
+def _middle_excerpt(text: str, length: int) -> str:
+    if not length:
+        return ""
+    offset = (_chinese_char_count(text) - length) // 2
+    start = 0
+    for index, match in enumerate(_CHINESE_CHAR_RE.finditer(text)):
+        if index == offset:
+            start = match.start()
+        if index == offset + length - 1:
+            return text[start:match.end()]
+    return text.strip()
 
 
 def _chinese_numeral_to_int(value: str) -> int | None:
@@ -208,6 +209,7 @@ class StyleBibleBuilder:
         )
 
     def measure(self, text: str) -> StyleMetrics:
+        text = _CHAPTER_HEADING_RE.sub("", text)
         chinese_count = _chinese_char_count(text)
         sentences = [
             sentence
@@ -219,10 +221,20 @@ class StyleBibleBuilder:
             if sentences
             else 0.0
         )
-        dialogue_chars = sum(
-            _chinese_char_count(match.group(0))
-            for match in re.finditer(r"[“「『][^”」』]{1,400}[”」』]", text)
-        )
+        paragraph_count = quote_count = dialogue_chars = 0
+        dialogue_paragraphs = dialogue_only = 0
+        for paragraph in text.splitlines():
+            if not _CHINESE_CHAR_RE.search(paragraph):
+                continue
+            paragraph_count += 1
+            quotes = _DIALOGUE_RE.findall(paragraph)
+            if not quotes:
+                continue
+            dialogue_paragraphs += 1
+            quote_count += len(quotes)
+            dialogue_chars += sum(_chinese_char_count(quote) for quote in quotes)
+            if not _CHINESE_CHAR_RE.search(_DIALOGUE_RE.sub("", paragraph)):
+                dialogue_only += 1
         density = {
             word: (text.count(word) / chinese_count if chinese_count else 0.0)
             for word in ["的", "了", "着", "这", "是"]
@@ -230,6 +242,9 @@ class StyleBibleBuilder:
         return StyleMetrics(
             chinese_char_count=chinese_count,
             avg_sentence_length=round(avg_sentence_length, 2),
+            avg_paragraph_length=round(chinese_count / paragraph_count, 2) if paragraph_count else 0.0,
+            avg_quote_length=round(dialogue_chars / quote_count, 2) if quote_count else 0.0,
+            dialogue_only_ratio=round(dialogue_only / dialogue_paragraphs, 4) if dialogue_paragraphs else 0.0,
             dialogue_ratio=round(dialogue_chars / chinese_count, 4) if chinese_count else 0.0,
             function_word_density=density,
         )
@@ -798,130 +813,38 @@ class BlindChallengeBuilder:
         source_chapters: list[RevivalChapter] | None = None,
         canon_excerpt_count: int = 3,
     ) -> BlindChallenge:
-        chapter_text = chapter_text.strip()
-        heading = _CHAPTER_HEADING_RE.match(chapter_text)
-        if heading:
-            chapter_text = chapter_text[heading.end():].strip()
-        excerpt, chinese_count = _take_chinese_chars(chapter_text, target_chars)
-        generated = BlindChallengeExcerpt(
-            excerpt_id="generated",
-            text=excerpt,
-            excerpt_char_count=chinese_count,
-            source_note="generated",
-        )
-        canon_excerpts = self._canon_excerpts(
-            target_chars=target_chars,
-            source_text=source_text,
-            source_chapters=source_chapters,
-            canon_excerpt_count=canon_excerpt_count,
-        )
-        excerpts = [generated, *canon_excerpts]
-        length = min(item.excerpt_char_count for item in excerpts)
-        for item in excerpts:
-            if item.excerpt_char_count > length:
-                item.text, item.excerpt_char_count = _take_chinese_chars(item.text, length)
-        secrets.SystemRandom().shuffle(excerpts)
-        labeled_excerpts = [
-            item.model_copy(update={"excerpt_id": chr(ord("A") + index)})
-            for index, item in enumerate(excerpts)
-        ]
-        generated_excerpt_id = next(
-            (item.excerpt_id for item in labeled_excerpts if item.source_note == "generated"),
-            None,
-        )
+        target_chars = max(1, target_chars)
+        candidate = _CHAPTER_HEADING_RE.sub("", chapter_text).strip()
+        chapters = source_chapters or ChapterSplitter().split(source_text or "")
+        if len(chapters) == 1 and chapters[0].title == "全文":
+            chapters = ChapterSplitter().split(chapters[0].text)
+        originals = []
+        for chapter in chapters:
+            if len(originals) >= canon_excerpt_count:
+                break
+            text = _CHAPTER_HEADING_RE.sub("", chapter.text).strip()
+            if _chinese_char_count(text) >= max(20, target_chars // 2) and text not in originals:
+                originals.append(text)
+
+        texts = [candidate, *originals]
+        length = min(target_chars, min(map(_chinese_char_count, texts)))
+        windows = [_middle_excerpt(text, length) for text in texts]
+        # Preserve paragraph boundaries without exposing file-specific blank lines.
+        windows = ["\n".join(line.strip() for line in text.splitlines() if line.strip()) for text in windows]
+        references = list(dict.fromkeys(text for text in windows[1:] if text != windows[0]))
+        secrets.SystemRandom().shuffle(references)
+        position = secrets.randbelow(len(references) + 1)
+        references.insert(position, windows[0])
         return BlindChallenge(
-            excerpt_text=generated.text,
-            excerpt_char_count=generated.excerpt_char_count,
+            excerpt_text=windows[0],
+            excerpt_char_count=length,
             source_label_hidden=True,
             excerpts=[
-                item.model_copy(update={"source_note": ""}) for item in labeled_excerpts
+                BlindChallengeExcerpt(excerpt_id=chr(ord("A") + i), text=text, excerpt_char_count=length)
+                for i, text in enumerate(references)
             ],
-            generated_excerpt_id=generated_excerpt_id,
+            generated_excerpt_id=chr(ord("A") + position),
         )
-
-    def _canon_excerpts(
-        self,
-        *,
-        target_chars: int,
-        source_text: str | None,
-        source_chapters: list[RevivalChapter] | None,
-        canon_excerpt_count: int,
-    ) -> list[BlindChallengeExcerpt]:
-        sources: list[tuple[str, str]] = []
-        if source_chapters and len(source_chapters) == 1 and source_chapters[0].title == "全文":
-            source_chapters = ChapterSplitter().split(source_chapters[0].text)
-        if source_chapters:
-            for chapter in source_chapters:
-                if _chinese_char_count(chapter.text) >= max(20, target_chars // 2):
-                    note = (
-                        f"chapter_{chapter.chapter_number}"
-                        if chapter.chapter_number is not None
-                        else "chapter"
-                    )
-                    sources.append((note, chapter.text))
-        elif source_text:
-            sources.append(("source", source_text))
-
-        excerpts: list[BlindChallengeExcerpt] = []
-        for index, (note, text) in enumerate(sources):
-            if len(excerpts) >= canon_excerpt_count:
-                break
-            excerpt, count = _take_chinese_chars(text.strip(), target_chars)
-            if count == 0:
-                continue
-            excerpts.append(
-                BlindChallengeExcerpt(
-                    excerpt_id=f"canon_{index + 1}",
-                    text=excerpt,
-                    excerpt_char_count=count,
-                    source_note=note,
-                )
-            )
-
-        if len(excerpts) < canon_excerpt_count and source_text:
-            excerpts.extend(
-                self._fallback_windows(
-                    source_text,
-                    target_chars=target_chars,
-                    start_index=len(excerpts),
-                    needed=canon_excerpt_count - len(excerpts),
-                )
-            )
-        return excerpts[:canon_excerpt_count]
-
-    def _fallback_windows(
-        self,
-        source_text: str,
-        *,
-        target_chars: int,
-        start_index: int,
-        needed: int,
-    ) -> list[BlindChallengeExcerpt]:
-        clean_text = source_text.strip()
-        if not clean_text:
-            return []
-        windows: list[BlindChallengeExcerpt] = []
-        starts = [
-            0,
-            max(0, len(clean_text) // 2),
-            max(0, len(clean_text) - target_chars * 2),
-        ]
-        for offset in starts:
-            if len(windows) >= needed:
-                break
-            excerpt, count = _take_chinese_chars(clean_text[offset:], target_chars)
-            if count == 0:
-                continue
-            number = start_index + len(windows) + 1
-            windows.append(
-                BlindChallengeExcerpt(
-                    excerpt_id=f"canon_{number}",
-                    text=excerpt,
-                    excerpt_char_count=count,
-                    source_note=f"source_window_{number}",
-                )
-            )
-        return windows
 
 
 class BlindJudge:
@@ -937,7 +860,7 @@ class BlindJudge:
         self,
         *,
         challenge: BlindChallenge,
-        style_bible: RevivalStyleBible,
+        style_bible: RevivalStyleBible | None = None,
         round_number: int = 1,
     ) -> BlindJudgeRound:
         if not challenge.generated_excerpt_id or len(challenge.excerpts) < 2 or not challenge.excerpt_char_count:
@@ -956,12 +879,10 @@ class BlindJudge:
 
         prompt = render_prompt(
             "revival/blind_judge.txt",
-            style_bible=style_bible.model_dump(mode="json"),
             excerpts=[
                 {
                     "excerpt_id": item.excerpt_id,
                     "text": item.text,
-                    "excerpt_char_count": item.excerpt_char_count,
                 }
                 for item in challenge.excerpts
             ],
@@ -1027,15 +948,15 @@ class BlindJudge:
         *,
         rounds: list[BlindJudgeRound],
         confidence_threshold: float,
+        model_routes: ModelRoutes | None = None,
     ) -> BlindJudgeReport:
-        if not rounds or rounds[-1].skipped:
-            return BlindJudgeReport(
-                status="skipped",
-                confidence_threshold=confidence_threshold,
-                rounds=rounds,
-            )
+        status = "skipped"
+        if rounds and not rounds[-1].skipped:
+            status = "pass" if rounds[-1].passed else "fail"
         return BlindJudgeReport(
-            status="pass" if rounds[-1].passed else "fail",
+            status=status,
+            draft_model=model_routes.draft_model if model_routes else None,
+            quality_model=model_routes.quality_model if model_routes else None,
             confidence_threshold=confidence_threshold,
             rounds=rounds,
         )
@@ -1228,6 +1149,15 @@ class TrustReportBuilder:
             status = "pass"
             action = ""
         latest = blind_judge_report.rounds[-1] if blind_judge_report.rounds else None
+        draft = (blind_judge_report.draft_model or "").strip()
+        judge = (blind_judge_report.quality_model or "").strip()
+        routing = "未记录生成和评审模型。"
+        if draft and judge:
+            same_model = draft.rsplit("/", 1)[-1].lower() == judge.rsplit("/", 1)[-1].lower()
+            mode = "同模型自评" if same_model else "独立盲评"
+            if blind_judge_report.status == "skipped":
+                mode = "模型配置"
+            routing = f"{mode}（生成 {draft}，评审 {judge}）。"
         evidence = [f"status={blind_judge_report.status}"]
         if latest is not None:
             if latest.skipped:
@@ -1246,7 +1176,7 @@ class TrustReportBuilder:
             status=status,
             evidence=evidence,
             expected="最终轮盲测未以高置信度抓出生成段。",
-            observed={
+            observed=routing + {
                 "pass": "判别器未能高置信度地识别续写。",
                 "fail": "判别器识别出了续写片段。",
                 "skipped": "本轮缺少有效的盲测结果。",

@@ -84,6 +84,20 @@ TAIJIAN_EMBEDDING_BACKEND=local-hash
 
 在 Studio 的「设置」页可以检查连接状态，也可以为单次任务覆盖 API Endpoint、Key 和模型配置。页面输入的 Key 用于当前运行，不会写回服务器全局配置。
 
+### 独立盲评
+
+在 Studio 的「设置 → 模型路由」中分别填写正文生成模型和质检与盲评模型，对应 `TAIJIAN_DRAFT_MODEL` 和 `TAIJIAN_QUALITY_MODEL`。选择不同的实际型号。界面依据配置显示「独立盲评」或「同模型自评」。服务商的模型别名可能指向同一套权重。
+
+写作时，模型能看到原稿、人物声口、句长、段长、对白比例和原文写法。质检会查看章节目标与修订要求。盲评只收到等长匿名片段，让评审模型指出哪一段与其余文字的文风差异最大。评审报告会记录两个模型名。
+
+开发者可以按顺序配对两版续章，使用同一份原稿做独立对照。下例中的模型名和文件名需替换为实际可用值。
+
+```powershell
+python -m scripts.compare_continuations --source data/input/sample_novel.txt --before old1.txt old2.txt old3.txt --after new1.txt new2.txt new3.txt --writer openai/writer --judges openai/reader1 openai/reader2 --out data/benchmarks/voice
+```
+
+每组、每个评委会执行两次三选一识别和两次全文对照。识别要求两章原稿和两份续章各有至少 700 个汉字。全文对照交换 A、B 的顺序，两次都选中同一版才计为稳定胜出。逐组结果保留原始判词，`summary.json` 汇总文风、连贯性、可读性及识别次数。互换顺序的两次评判共享同一对稿件。
+
 ### 使用本机模型
 
 先在运行 Studio 的电脑上安装模型权重，并启动兼容 OpenAI Chat Completions 的服务。把下列设置加入应用的 `.env`，将端口和 `my-model` 换成本机服务实际提供的值，再重启工作台。模型需要支持流水线使用的结构化输出。使用托管网站时，`127.0.0.1` 指向网站服务器。

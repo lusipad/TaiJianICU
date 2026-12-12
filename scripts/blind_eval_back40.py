@@ -119,7 +119,7 @@ def build_probe_challenge(anchor_texts: list[str], size: int = 1000) -> BlindCha
 # 判别器构造（每个判别器一份独立 settings，避免 quality_model 串台）
 # --------------------------------------------------------------------------- #
 def make_judge(model: str) -> BlindJudge:
-    settings = get_settings()
+    settings = get_settings().model_copy(deep=True)
     settings.models.quality_model = model  # ★ 判别器 ≠ 生成器
     return BlindJudge(settings, LiteLLMService(settings))
 

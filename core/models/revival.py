@@ -36,7 +36,19 @@ class StyleMetrics(_StrictModel):
     chinese_char_count: int = Field(default=0, ge=0)
     avg_sentence_length: float = Field(default=0.0, ge=0.0)
     dialogue_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
+    avg_paragraph_length: float = Field(default=0.0, ge=0.0)
+    avg_quote_length: float = Field(default=0.0, ge=0.0)
+    dialogue_only_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
     function_word_density: dict[str, float] = Field(default_factory=dict)
+
+    def rhythm_summary(self) -> str:
+        summary = f"平均每句 {self.avg_sentence_length:.1f} 个汉字，每段 {self.avg_paragraph_length:.1f} 个汉字"
+        if self.avg_quote_length:
+            summary += (
+                f"。对白占 {self.dialogue_ratio:.0%}，每次引语平均 {self.avg_quote_length:.1f} 个汉字"
+                f"。含对白的段落中，{self.dialogue_only_ratio:.0%} 只有对白，其余还写了叙述或说话人的反应"
+            )
+        return summary
 
 
 class RevivalStyleBible(_StrictModel):
@@ -181,6 +193,8 @@ class BlindJudgeRound(_StrictModel):
 
 class BlindJudgeReport(_StrictModel):
     status: Literal["pass", "fail", "skipped"]
+    draft_model: str | None = None
+    quality_model: str | None = None
     confidence_threshold: float = Field(default=0.6, ge=0.0, le=1.0)
     rounds: list[BlindJudgeRound] = Field(default_factory=list)
 

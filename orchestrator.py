@@ -302,12 +302,17 @@ class TaiJianOrchestrator:
             workspace_path,
             RevivalWorkspaceArtifacts,
         )
-        if isinstance(revival_workspace, RevivalWorkspaceArtifacts):
-            return revival_workspace
         source_bytes = input_path.read_bytes()
+        source_digest = hashlib.sha256(source_bytes).hexdigest()
+        if (
+            isinstance(revival_workspace, RevivalWorkspaceArtifacts)
+            and revival_workspace.source_digest == source_digest
+            and revival_workspace.style_bible.style_metrics.avg_paragraph_length
+        ):
+            return revival_workspace
         revival_workspace = self.revival_workspace_builder.build(
             input_path.read_text(encoding="utf-8"),
-            source_digest=hashlib.sha256(source_bytes).hexdigest(),
+            source_digest=source_digest,
             work_title=work_title or input_path.stem,
         )
         self.session_store.save_model(workspace_path, revival_workspace)
@@ -959,7 +964,6 @@ class TaiJianOrchestrator:
             overall_usage_mark=overall_usage_mark,
             progress_callback=progress_callback,
         )
-        source_digest = hashlib.sha256(input_path.read_bytes()).hexdigest()
         revival_workspace = self._load_or_build_revival_workspace(
             session_name=session_name,
             input_path=input_path,
@@ -970,8 +974,11 @@ class TaiJianOrchestrator:
             snapshot=context.snapshot,
             world_model=context.world_model,
             lorebook=context.lorebook,
-            source_digest=source_digest,
+            source_digest=revival_workspace.source_digest,
         )
+        work_skill.rhythm_rules.insert(0, revival_workspace.style_bible.style_metrics.rhythm_summary())
+        revival_workspace.style_bible.character_voice_cards = work_skill.character_voice_map
+        self.session_store.save_model(revival_workspace_path, revival_workspace)
         work_skill_path = self.session_store.work_skill_path(session_name)
         self.session_store.save_model(work_skill_path, work_skill)
         arc_options = self.revival_arc_planner.plan_options(
@@ -1451,6 +1458,7 @@ class TaiJianOrchestrator:
         blind_judge_report = self.blind_judge.report(
             rounds=blind_judge_rounds,
             confidence_threshold=self.settings.tuning.blind_judge_confidence_threshold,
+            model_routes=self.settings.models,
         )
         self.session_store.save_model(
             self.session_store.blind_challenge_path(session_name),

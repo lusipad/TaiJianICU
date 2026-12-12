@@ -27,7 +27,7 @@ from core.llm.litellm_client import LLMUsageSummary
 from core.storage.session_store import SessionStore
 from intervention import InterventionConfig
 from orchestrator import ChapterRunResult, PipelineRunResult, PreparedStoryContext, TaiJianOrchestrator
-from pipeline.revival import CleanProseGate, CleanProseGateResult, RevivalDiagnosisBuilder, TrustReportBuilder
+from pipeline.revival import BlindJudge, CleanProseGate, CleanProseGateResult, RevivalDiagnosisBuilder, TrustReportBuilder
 from pipeline.stage2_plot.consistency_checker import ConsistencyReport
 from pipeline.stage3_generation.quality_checker import QualityReport
 from pipeline.stage1_extraction.novel_indexer import IndexingResult
@@ -218,17 +218,7 @@ class _FailingBlindJudge:
             failure_reasons=["句法太现代"],
         )
 
-    def report(
-        self,
-        *,
-        rounds: list[BlindJudgeRound],
-        confidence_threshold: float,
-    ) -> BlindJudgeReport:
-        return BlindJudgeReport(
-            status="fail",
-            confidence_threshold=confidence_threshold,
-            rounds=rounds,
-        )
+    report = staticmethod(BlindJudge.report)
 
 
 def test_revival_analysis_rejects_too_short_source(tmp_path) -> None:
@@ -704,6 +694,8 @@ async def test_revival_generation_rewrites_and_persists_blind_judge_failure(tmp_
         sessions_dir=tmp_path / "sessions",
         tuning=RuntimeTuning(blind_judge_retry_limit=1),
     )
+    settings.models.draft_model = "openai/writer"
+    settings.models.quality_model = "openai/reader"
     store = SessionStore(settings.sessions_dir)
     input_path = tmp_path / "source.txt"
     input_path.write_text("第八十回 旧事\n" + "原文片段。" * 400, encoding="utf-8")
@@ -853,7 +845,9 @@ async def test_revival_generation_rewrites_and_persists_blind_judge_failure(tmp_
     assert blind_judge.round_numbers == [1, 2]
     assert quality_checker.evaluated_texts == ["改后正文。"]
     assert store.chapter_revival_candidate_path("demo", 2).read_text(encoding="utf-8") == "改后正文。"
-    assert store.blind_judge_report_path("demo").exists()
+    blind_report = store.load_model(store.blind_judge_report_path("demo"), BlindJudgeReport)
+    assert blind_report.draft_model == "openai/writer"
+    assert blind_report.quality_model == "openai/reader"
     assert store.trust_report_path("demo").exists()
     manifest = store.load_model(store.run_manifest_path("demo"), PipelineRunResult)
     assert isinstance(manifest, PipelineRunResult)

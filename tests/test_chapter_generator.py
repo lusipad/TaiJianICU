@@ -1,6 +1,17 @@
 from pipeline.stage3_generation.chapter_generator import ChapterGenerator
 
 
+def test_voice_guide_uses_source_patterns_and_compares_the_draft() -> None:
+    idea = "他心里忽然明白，昨夜忘在桌上的东西，早就被人取走了。"
+    dialogue = "“不等了。”他停了停，转身又道，“桥下便是咱们的船。”"
+    source = "第一章 雨\n" + (idea + "\n" + dialogue + "\n") * 6
+    guide = ChapterGenerator._voice_guide([source], "“走吧。”\n“好。”")
+    assert idea in guide and dialogue in guide
+    assert "本稿 3 个汉字" in guide
+    assert "100% 只有对白" in guide
+    assert "原稿节选有限" in ChapterGenerator._voice_guide(None)
+
+
 def test_strip_output_shell_removes_model_wrappers() -> None:
     text = """以下为轻量润色稿：
 

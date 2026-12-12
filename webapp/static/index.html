@@ -755,7 +755,7 @@
                 </div>
                 <div class="form-inline-actions">
                   <button id="reset-models-button" class="utility-button" type="button">恢复部署默认模型</button>
-                  <span id="runtime-model-hint" class="field-note">当前使用部署默认模型。</span>
+                  <span id="runtime-model-hint" class="field-note" role="status">当前使用部署默认模型。</span>
                 </div>
                 <div class="field-grid model-grid">
                   <label class="field">
@@ -771,7 +771,7 @@
                     <input id="draft-model-input" name="draft_model" type="text" list="model-options" />
                   </label>
                   <label class="field">
-                    <span>质检评估模型</span>
+                    <span>质检与盲评模型</span>
                     <input id="quality-model-input" name="quality_model" type="text" list="model-options" />
                   </label>
                   <label class="field model-span-wide">
@@ -819,6 +819,6 @@
     </div>
 
     <script src="/static/manuscript-transfer.js" defer></script>
-    <script src="/static/app.js?v=studio-workflow-v8" defer></script>
+    <script src="/static/app.js?v=studio-workflow-v9" defer></script>
   </body>
 </html>
