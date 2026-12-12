@@ -42,7 +42,8 @@ def test_desktop_dotenv_sets_local_model_routes(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_local_connection_reaches_loopback_without_deployment_credentials(tmp_path):
+@pytest.mark.parametrize("model", ["local-test", "gpt-6.1-terra"])
+async def test_local_connection_reaches_loopback_without_deployment_credentials(tmp_path, model):
     received = []
 
     class LocalModel(BaseHTTPRequestHandler):
@@ -74,13 +75,13 @@ async def test_local_connection_reaches_loopback_without_deployment_credentials(
                 tuning=RuntimeTuning(llm_request_timeout_seconds=5, llm_retry_attempts=1),
             ))
             result = await manager.test_runtime_connection(WebRuntimeConnectionTestRequest(
-                api_base_url=f"http://127.0.0.1:{server.server_port}/v1", model="openai/local-test",
+                api_base_url=f"http://127.0.0.1:{server.server_port}/v1", model=f"openai/{model}",
             ))
         finally:
             server.shutdown()
             thread.join()
     assert result.response_preview == "连接成功"
-    assert received == [("/v1/chat/completions", "Bearer not-required", "local-test")]
+    assert received == [("/v1/chat/completions", "Bearer not-required", model)]
 
 
 def test_director_selection_and_revision_keep_the_analysis_connection(tmp_path, monkeypatch):
@@ -88,7 +89,7 @@ def test_director_selection_and_revision_keep_the_analysis_connection(tmp_path, 
     manager = WebRunManager(settings)
     routes = []
 
-    def capture_route(run_id, settings):
+    def capture_route(run_id, settings, revision_notes=None):
         routes.append((settings.runtime_api_base_url, settings.runtime_api_key, settings.runtime_wire_api))
 
     monkeypatch.setattr(manager, "_schedule_revival_analysis", capture_route)

@@ -30,6 +30,8 @@ class StyleSampler:
 
     @staticmethod
     def _sample_from_source_text(source_text: str, chapter_theme: str) -> list[str]:
+        if len(source_text) <= 3 * 800:
+            return [source_text.strip()] if source_text.strip() else []
         chapters = [
             chapter.text.strip()
             for chapter in ChapterSplitter().split(source_text)
@@ -43,8 +45,12 @@ class StyleSampler:
             key=lambda text: sum(text.count(keyword) for keyword in keywords),
             reverse=True,
         )
-        return [StyleSampler._excerpt(text) for text in ranked[:3]]
-
-    @staticmethod
-    def _excerpt(text: str, limit: int = 800) -> str:
-        return text[:limit].strip()
+        ending = source_text.rstrip()[-800:].strip()
+        samples = [ending]
+        for text in ranked:
+            excerpt = text[:800].strip()
+            if excerpt not in ending:
+                samples.append(excerpt)
+            if len(samples) == 3:
+                break
+        return samples

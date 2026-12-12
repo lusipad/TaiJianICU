@@ -175,6 +175,7 @@ class BlindJudgeRound(_StrictModel):
     generated_excerpt_id: str | None = None
     decision: BlindJudgeDecision
     passed: bool
+    skipped: bool = False
     failure_reasons: list[str] = Field(default_factory=list)
 
 

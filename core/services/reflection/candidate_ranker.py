@@ -64,7 +64,7 @@ class CandidateRanker:
             ranked.append(candidate.model_copy(update={"score": score, "reasons": reasons}))
         return sorted(
             ranked,
-            key=lambda item: (item.score, item.quality_report.score, -item.candidate_number),
+            key=lambda item: (item.score, item.quality_report.score or 0.0, -item.candidate_number),
             reverse=True,
         )
 
@@ -117,8 +117,9 @@ class CandidateRanker:
         candidate: DraftCandidate,
     ) -> tuple[float, list[str]]:
         reasons: list[str] = []
-        score = candidate.quality_report.score * 0.6
-        reasons.append(f"质检分 {candidate.quality_report.score:.2f}")
+        quality = candidate.quality_report.score
+        score = (quality or 0.0) * 0.6
+        reasons.append(f"质检分 {quality:.2f}" if quality is not None else "模型质检未评分")
 
         draft_text = candidate.draft_text
         participants = {

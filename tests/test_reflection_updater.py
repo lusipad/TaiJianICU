@@ -42,3 +42,22 @@ def test_reflection_updater_builds_retry_evaluation() -> None:
     assert any(flag.code == "LOW_QUALITY" for flag in evaluation.flags)
     assert any(flag.code == "CONSISTENCY_RISK" for flag in evaluation.flags)
     assert evaluation.score.world_consistency_score < 0.5
+
+
+def test_missing_assessment_does_not_request_a_rewrite() -> None:
+    evaluation = ReflectionUpdater().evaluate_chapter(
+        chapter_number=3,
+        chapter_brief=ChapterBrief(chapter_number=3, chapter_goal="查账"),
+        world_model=WorldModel(),
+        skeleton=ChapterSkeleton(
+            chapter_number=3, chapter_theme="试探",
+            scenes=[SceneNode(scene_type="调查", scene_purpose="查账")],
+        ),
+        consistency_report=ConsistencyReport(passed=True),
+        quality_report=QualityReport(score=None, verdict="unavailable"),
+        final_text="沈照掀开账册。",
+    )
+
+    assert evaluation.score.continuity_score is None
+    assert not evaluation.should_retry
+    assert any(flag.code == "QUALITY_UNAVAILABLE" for flag in evaluation.flags)

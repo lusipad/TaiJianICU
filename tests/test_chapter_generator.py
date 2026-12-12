@@ -64,4 +64,9 @@ def test_revision_issue_guidance_rewrites_repeated_opening() -> None:
 
     assert "重写当前正文开头前两段" in guidance
     assert "不得保留待修订正文开头的起句" in guidance
-    assert "同一病后出门" in guidance
+    assert "同一串事件回顾" in guidance
+
+
+def test_short_chapter_revision_uses_gate_evidence_for_the_length_target() -> None:
+    guidance = ChapterGenerator._revision_issue_guidance(["对白比例偏离原文：0.5/0.2", "正文过短：935/1000"])
+    assert "至少 1000 个中文字符" in guidance

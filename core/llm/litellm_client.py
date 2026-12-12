@@ -110,6 +110,8 @@ class LiteLLMService:
             "num_retries": 0,
             **self._provider_kwargs(model),
         }
+        if not self.settings.runtime_reasoning_effort and model.startswith("openai/"):
+            kwargs["drop_params"] = True
         if self.settings.runtime_reasoning_effort:
             kwargs["reasoning_effort"] = self.settings.runtime_reasoning_effort
         return kwargs

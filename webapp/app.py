@@ -213,6 +213,10 @@ def create_app(
     async def get_run_latest_output_text(run_id: str) -> dict[str, str]:
         return {"text_content": app.state.run_manager.get_run_latest_output_text(run_id)}
 
+    @app.get("/api/runs/{run_id}/latest-candidate-text")
+    async def get_run_latest_candidate_text(run_id: str) -> dict[str, str]:
+        return {"text_content": app.state.run_manager.get_run_latest_candidate_text(run_id)}
+
     @app.get("/api/runs/{run_id}/director-plan", response_model=WebDirectorPlan)
     async def get_director_plan(run_id: str) -> WebDirectorPlan:
         return app.state.run_manager.get_director_plan(run_id)

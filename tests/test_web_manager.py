@@ -900,8 +900,8 @@ def test_web_run_manager_restarts_generation_from_revision_notes(tmp_path: Path)
         selected_arc=selected_arc,
         trust_report=report,
     )
-    scheduled: list[str] = []
-    manager._schedule_revival_generation = lambda run_id, run_settings=None: scheduled.append(run_id)  # type: ignore[method-assign]
+    scheduled = []
+    manager._schedule_revival_generation = lambda run_id, settings, notes: scheduled.append((run_id, notes))
 
     summary = manager.restart_revival_generation_from_revision_notes(
         "run-1",
@@ -909,7 +909,7 @@ def test_web_run_manager_restarts_generation_from_revision_notes(tmp_path: Path)
     )
 
     assert summary.status == "generating"
-    assert scheduled == ["run-1"]
+    assert scheduled == [("run-1", ["补足章节长度。", "增加短句对白。"])]
     detail = manager.get_run("run-1")
     assert detail.trust_report is not None
     assert detail.trust_report.revision_notes == ["补足章节长度。", "增加短句对白。"]
@@ -1140,6 +1140,13 @@ def test_web_run_manager_gets_builtin_example_detail(tmp_path: Path) -> None:
     assert example.trial_limit_note is not None
 
 
+def test_manuscript_upload_preserves_windows_paragraph_breaks(tmp_path: Path) -> None:
+    manager = WebRunManager(build_settings(tmp_path))
+    original = "第一章 雨夜追魂\r\n\r\n雨又大了。\r\n第二章 旧友来访\r\n"
+    path, _ = manager.save_uploaded_text("雨夜追魂.txt", original.encode("gb18030"))
+    assert path.read_bytes() == original.encode("utf-8")
+
+
 def test_web_run_manager_reads_full_source_text(tmp_path: Path) -> None:
     settings = build_settings(tmp_path)
     manager = WebRunManager(settings)
@@ -1327,6 +1334,46 @@ def test_web_run_manager_loads_precomputed_example_preview_run(tmp_path: Path) -
     full_text = "雨落青石。\n" * 1500
     output_path.write_text(full_text, encoding="utf-8")
     assert manager.get_run_latest_output_text(summary.id) == full_text
+
+
+def test_failed_chapter_remains_reviewable_without_publishing_it(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+    from webapp.app import create_app
+
+    settings = build_settings(tmp_path)
+    manager = WebRunManager(settings)
+    client = TestClient(create_app(settings, manager))
+    now = datetime.now(timezone.utc)
+    source = settings.input_dir / "novel.txt"
+    source.write_text("第二章 旧友来访", encoding="utf-8")
+    session = settings.sessions_dir / "novel"
+    session.mkdir()
+    draft = "第三章\n\n" + "外头雨停了。\n" * 1200
+    (session / "chapter_3_revival_candidate.md").write_text(draft, encoding="utf-8")
+    manager._runs["work"] = WebRunDetail(
+        id="work", status="generating", created_at=now, updated_at=now,
+        input_filename=source.name, input_path=str(source), session_name="novel",
+        request=WebRunRequest(start_chapter=3), progress=WebRunProgress(total_steps=4),
+    )
+    for _ in range(6):
+        manager._append_log("work", "正在生成")
+    running = client.get("/api/runs/work").json()
+    assert running["status"] == "generating" and running["progress"]["percent"] < 100
+    assert client.get("/api/runs/work/latest-candidate-text").status_code == 404
+    result = PipelineRunResult(
+        session_name="novel", input_path=str(source),
+        stage1_snapshot_path=str(session / "stage1_snapshot.json"),
+        index_result=IndexingResult(source_path=str(source), chunk_count=2, character_count=1000),
+        chapters=[ChapterRunResult(chapter_number=3, skeleton_path="outline", status="failed_blind_judge")],
+        status="failed",
+    )
+    manager._populate_outputs("work", result)
+    failed = client.get("/api/runs/work").json()
+    assert "盲测" in failed["error_message"]
+    assert failed["latest_candidate_preview"] == draft[:6000]
+    assert failed["latest_output_preview"] is None
+    assert client.get("/api/runs/work/latest-output-text").status_code == 404
+    assert client.get("/api/runs/work/latest-candidate-text").json()["text_content"] == draft
 
 
 def test_bundled_preview_opens_without_a_session_or_model_key(tmp_path: Path) -> None:

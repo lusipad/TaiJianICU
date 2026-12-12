@@ -200,6 +200,7 @@ class WebRunDetail(WebRunSummary):
     latest_source_preview_label: str | None = None
     latest_source_preview: str | None = None
     latest_output_preview: str | None = None
+    latest_candidate_preview: str | None = None
     latest_quality_report: dict | None = None
     latest_consistency_report: dict | None = None
     latest_chapter_goal: str | None = None

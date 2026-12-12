@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from config.settings import AppSettings
 from core.models.arc_outline import ArcOutline
+from core.models.skeleton import ChapterSkeleton, SceneNode
 from core.models.lorebook import LorebookBundle, LorebookEntry
 from core.models.story_state import CharacterCard, StoryThread, StoryWorldState
 from core.models.style_profile import ExtractionSnapshot, StyleProfile
@@ -33,7 +34,7 @@ from pipeline.revival import (
     WorkSkillBuilder,
     digest_payload,
 )
-from pipeline.stage3_generation.quality_checker import QualityReport
+from pipeline.stage3_generation.quality_checker import QualityChecker, QualityReport
 
 
 class _FakeBlindJudgeLLM:
@@ -116,6 +117,7 @@ def test_work_skill_builder_reuses_snapshot_world_and_lorebook() -> None:
 
 def test_revival_arc_planner_returns_three_stable_options() -> None:
     snapshot = _snapshot()
+    snapshot.story_state.major_relationships = ["沈照仍然怀疑顾行舟的来意"]
     work_skill = WorkSkillBuilder().build(
         snapshot=snapshot,
         world_model=WorldModel(),
@@ -140,6 +142,9 @@ def test_revival_arc_planner_returns_three_stable_options() -> None:
         "arc_emotional",
         "arc_pressure_turn",
     ]
+    assert [option.must_happen for option in options.options] == [
+        ["黑玉去向"], ["沈照仍然怀疑顾行舟的来意"], ["尾随者逼近"],
+    ]
     assert digest_payload(options.model_dump(mode="json"))
 
 
@@ -147,13 +152,14 @@ def test_revival_diagnosis_and_blind_challenge_builders() -> None:
     gate_result = CleanProseGate().check("沈照站在义庄门口。")
     diagnosis = RevivalDiagnosisBuilder().build(
         gate_result=gate_result,
-        quality_score=0.8,
         retry_count=0,
     )
     challenge = BlindChallengeBuilder().build("沈照站在义庄门口。" * 200, target_chars=1000)
 
     assert diagnosis.status == "pass"
-    assert diagnosis.voice_fit == 0.8
+    assert diagnosis.voice_fit is None
+    assert diagnosis.plot_alignment is None
+    assert diagnosis.character_fit is None
     assert challenge.excerpt_char_count == 1000
     assert challenge.source_label_hidden is True
 
@@ -183,7 +189,6 @@ def test_trust_report_builder_marks_pass_warning_and_fail() -> None:
     builder = TrustReportBuilder()
     diagnosis = RevivalDiagnosisBuilder().build(
         gate_result=CleanProseGate().check("沈照站在义庄门口。" * 200),
-        quality_score=0.9,
         retry_count=0,
     )
 
@@ -214,6 +219,7 @@ def test_trust_report_builder_marks_pass_warning_and_fail() -> None:
     )
 
     assert pass_report.status == "pass"
+    assert next(check for check in pass_report.checks if check.id == "human_blind_rating").status == "not_ready"
     assert warning_report.status == "warning"
     assert fail_report.status == "fail"
     assert pass_report.revision_notes == []
@@ -246,7 +252,6 @@ def test_trust_report_builder_warns_on_empty_human_rating() -> None:
     )
     diagnosis = RevivalDiagnosisBuilder().build(
         gate_result=CleanProseGate().check("沈照站在义庄门口。" * 200),
-        quality_score=0.9,
         retry_count=0,
     )
 
@@ -509,3 +514,100 @@ async def test_blind_judge_calls_llm_with_redacted_excerpts() -> None:
     prompt = fake_llm.messages[0]["content"]
     assert "source_note" not in prompt
     assert "generated_excerpt_id" not in prompt
+
+
+async def test_blind_judge_compares_two_chapters_without_title_or_length_clues() -> None:
+    source = "第一章 雨夜\n" + "沈照推门。" * 9 + "\n第二章 来访\n" + "顾行舟问。" * 8
+    chapters = ChapterSplitter().split(source)
+    assert [chapter.chapter_number for chapter in chapters] == [1, 2]
+    challenge = BlindChallengeBuilder().build(
+        "## 第三章 破绽\n" + "沈照摇头。" * 12, target_chars=50, source_chapters=chapters,
+    )
+    assert len(challenge.excerpts) == 3
+    assert {item.excerpt_char_count for item in challenge.excerpts} == {32}
+    assert all("章" not in item.text for item in challenge.excerpts)
+    fake_llm = _FakeBlindJudgeLLM(BlindJudgeDecision(suspected_excerpt_id="A"))
+    await BlindJudge(AppSettings(), fake_llm).judge(
+        challenge=challenge, style_bible=StyleBibleBuilder().build(source),
+    )
+    prompt = fake_llm.messages[0]["content"]
+    assert prompt.count('"excerpt_id"') == 3
+    assert "四段" not in prompt
+
+
+def test_blind_challenge_resplits_archived_whole_manuscript_and_rejects_unknown_label() -> None:
+    source = "第一章 雨夜\n" + "夜雨。" * 20 + "\n第二章 来访\n" + "天光。" * 20
+    archived = ChapterSplitter().split("未分章的原稿")[0].model_copy(update={"text": source})
+    challenge = BlindChallengeBuilder().build(
+        "沈照一怔。" * 8, target_chars=30, source_chapters=[archived],
+    )
+    assert len(challenge.excerpts) == 3
+    result = BlindJudge.evaluate_decision(
+        challenge=challenge,
+        decision=BlindJudgeDecision(suspected_excerpt_id="D", confidence=1),
+        round_number=1,
+        confidence_threshold=0.6,
+    )
+    assert BlindJudge.report(rounds=[result], confidence_threshold=0.6).status == "skipped"
+
+
+async def test_blind_judge_does_not_pass_without_a_source_comparison() -> None:
+    challenge = BlindChallengeBuilder().build("沈照将铜扣翻了过来。")
+    judge = BlindJudge(AppSettings(), _FakeBlindJudgeLLM(BlindJudgeDecision(suspected_excerpt_id="A")))
+    result = await judge.judge(
+        challenge=challenge, style_bible=StyleBibleBuilder().build("孤篇。"),
+    )
+    assert judge.report(rounds=[result], confidence_threshold=0.6).status == "skipped"
+
+
+def _skeleton() -> ChapterSkeleton:
+    return ChapterSkeleton(
+        chapter_number=3, chapter_theme="查账",
+        scenes=[SceneNode(scene_type="调查", scene_purpose="查账", participants=["沈照"])],
+    )
+
+
+async def test_quality_verdict_keeps_positive_reason_out_of_revision_issues() -> None:
+    prompts = []
+
+    class Judge:
+        async def complete_structured(self, *, response_model, messages, **kwargs):
+            prompts.append(messages[0]["content"])
+            return response_model(score=9, reason="情节前后连贯。")
+
+    quality = await QualityChecker(AppSettings(), Judge()).evaluate(
+        skeleton=_skeleton(), draft_text="沈照推门。", style_samples=["沈照看着他。"],
+        revision_notes=["沈照故意说反日期，试探顾行舟。"],
+    )
+    assert "沈照故意说反日期，试探顾行舟。" in prompts[-1]
+    assert '"续写汉字数": 4' in prompts[-1]
+    assert quality.used_deepeval
+    assert quality.verdict == "pass"
+    assert quality.issues == []
+    report = TrustReportBuilder().build(
+        manifest=SimpleNamespace(chapters=[SimpleNamespace(quality_report=quality)]),
+    )
+    check = next(item for item in report.checks if item.id == "quality_report")
+    assert check.status == "pass"
+    assert "情节前后连贯。" in check.evidence
+
+
+async def test_failed_evaluator_never_fabricates_a_score() -> None:
+    class OfflineJudge:
+        async def complete_structured(self, **kwargs):
+            raise TimeoutError("offline")
+
+    checker = QualityChecker(AppSettings(), OfflineJudge())
+    quality = await checker.evaluate(skeleton=_skeleton(), draft_text="沈照推门。" * 200, style_samples=[])
+    assert quality.score is None
+    assert quality.verdict == "unavailable"
+    assert quality.issues == []
+    report = TrustReportBuilder().build(
+        manifest=SimpleNamespace(chapters=[SimpleNamespace(quality_report=quality)]),
+    )
+    check = next(item for item in report.checks if item.id == "quality_report")
+    assert check.status == "warning"
+    assert "未评分" in check.observed
+    short = await checker.evaluate(skeleton=_skeleton(), draft_text="很短。", style_samples=[])
+    assert short.verdict == "revise"
+    assert "正文过短。" in short.issues

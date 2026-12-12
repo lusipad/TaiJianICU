@@ -320,7 +320,7 @@ class WebRunManager:
         safe_name = self._slugify_session(Path(filename).stem)
         upload_id = uuid4().hex[:8]
         path = self.settings.web_uploads_dir / f"{safe_name}-{upload_id}.txt"
-        path.write_text(normalized_text, encoding="utf-8")
+        path.write_text(normalized_text, encoding="utf-8", newline="")
         return path, safe_name
 
     def list_runs(self) -> list[WebRunSummary]:
@@ -514,6 +514,20 @@ class WebRunManager:
             if example and example.showcase:
                 return example.showcase.output_excerpt
         raise ApiError("找不到当前任务的章节文件。", 404, "Not Found")
+
+    def _read_candidate(self, session_name: str, chapter_number: int) -> str | None:
+        path = (self._session_dir(session_name) / f"chapter_{chapter_number}_revival_candidate.md").resolve()
+        if path.is_relative_to(self.settings.sessions_dir.resolve()) and path.is_file():
+            return path.read_text(encoding="utf-8")
+        return None
+
+    def get_run_latest_candidate_text(self, run_id: str) -> str:
+        run = self.get_run(run_id)
+        if run.status == "failed" and run.latest_candidate_preview and run.metrics.latest_chapter_number:
+            text = self._read_candidate(run.session_name, run.metrics.latest_chapter_number)
+            if text:
+                return text
+        raise ApiError("当前任务没有可供修订的候选稿。", 404, "Not Found")
 
     def list_benchmarks(self) -> list[WebBenchmarkSummary]:
         items: list[WebBenchmarkSummary] = []
@@ -1101,10 +1115,15 @@ class WebRunManager:
 
         future.add_done_callback(_cleanup)
 
-    def _schedule_revival_generation(self, run_id: str, run_settings: AppSettings | None = None) -> None:
+    def _schedule_revival_generation(
+        self,
+        run_id: str,
+        run_settings: AppSettings | None = None,
+        revision_notes: list[str] | None = None,
+    ) -> None:
         loop = self._ensure_async_runtime()
         future = asyncio.run_coroutine_threadsafe(
-            self._run_revival_generation_async(run_id, run_settings),
+            self._run_revival_generation_async(run_id, run_settings, revision_notes),
             loop,
         )
         with self._runtime_lock:
@@ -1139,7 +1158,7 @@ class WebRunManager:
             current = self._runs[run_id]
             progress = current.progress.model_copy(
                 update={
-                    "completed_steps": min(current.progress.total_steps, current.progress.completed_steps + 1),
+                    "completed_steps": min(max(current.progress.total_steps - 1, 0), current.progress.completed_steps + 1),
                     "message": message,
                 }
             )
@@ -1148,7 +1167,7 @@ class WebRunManager:
                 update={
                     "progress": progress,
                     "log_messages": logs,
-                    "status": "running",
+                    "status": "running" if current.status == "queued" else current.status,
                     "updated_at": datetime.now(timezone.utc),
                 }
             )
@@ -1391,6 +1410,21 @@ class WebRunManager:
         if run_status not in {"completed", "completed_with_warnings", "failed"}:
             run_status = "completed"
         latest_summary = chapter_summaries[-1] if chapter_summaries else None
+        candidate = None
+        failure = None
+        if run_status == "failed" and result.chapters:
+            last_result = result.chapters[-1]
+            failure = {
+                "failed_blind_judge": "盲测识别出了续写片段",
+                "failed_clean_prose": "正文未通过文本检查",
+            }.get(last_result.status)
+            if failure:
+                if last_result.status == "failed_clean_prose":
+                    blind_challenge = None
+                candidate = self._read_candidate(result.session_name, last_result.chapter_number)
+                failure += "，可查看候选稿并修订。" if candidate else "。"
+                latest_evaluation = None
+                latest_evaluation_path = None
         metrics = WebRunMetrics(
             total_calls=(manifest.total_usage.calls if manifest else result.total_usage.calls),
             total_tokens=(manifest.total_usage.total_tokens if manifest else result.total_usage.total_tokens),
@@ -1416,10 +1450,11 @@ class WebRunManager:
         self._update_run(
             run_id,
             status=run_status,
+            error_message=failure,
             progress=current_run.progress.model_copy(
                 update={
                     "completed_steps": current_run.progress.total_steps,
-                    "message": "运行完成",
+                    "message": failure or "运行完成",
                 }
             ),
             manifest_path=str(manifest_path),
@@ -1450,6 +1485,7 @@ class WebRunManager:
             latest_source_preview_label=latest_source_preview_label,
             latest_source_preview=latest_source_preview,
             latest_output_preview=latest_output_preview,
+            latest_candidate_preview=candidate[:6000] if candidate else None,
             latest_quality_report=latest_quality,
             latest_consistency_report=latest_consistency,
             latest_chapter_goal=latest_chapter_goal,
@@ -1494,7 +1530,7 @@ class WebRunManager:
                 ),
                 blind_challenge=(
                     str(session_dir / "blind_challenge.json")
-                    if (session_dir / "blind_challenge.json").exists()
+                    if blind_challenge
                     else None
                 ),
                 latest_skeleton=latest_skeleton_path,
@@ -1679,6 +1715,7 @@ class WebRunManager:
                 "status": "generating",
                 "owner_pid": os.getpid(),
                 "selected_arc": selected_arc,
+                "error_message": None,
                 "director_constraints": director_constraints,
                 "artifact_paths": current.artifact_paths.model_copy(
                     update={
@@ -1796,7 +1833,7 @@ class WebRunManager:
             self._runs[run_id] = updated
             self._persist(updated)
         try:
-            self._schedule_revival_generation(run_id, run_settings)
+            self._schedule_revival_generation(run_id, run_settings, revision_notes)
         except Exception as exc:
             self._update_run(
                 run_id,
@@ -1959,6 +1996,7 @@ class WebRunManager:
         self,
         run_id: str,
         run_settings: AppSettings | None = None,
+        revision_notes: list[str] | None = None,
     ) -> None:
         current = self.get_run(run_id)
         orchestrator = TaiJianOrchestrator(run_settings or self._settings_for_request(current.request))
@@ -1984,18 +2022,10 @@ class WebRunManager:
                 use_existing_index=True,
                 overwrite=current.request.overwrite,
                 start_chapter=current.request.start_chapter,
-                revision_notes=current.trust_report.revision_notes if current.trust_report else None,
+                revision_notes=revision_notes,
                 progress_callback=lambda message: self._append_log(run_id, message),
             )
             self._populate_outputs(run_id, result)
-            if result.status == "failed":
-                failed = self.get_run(run_id)
-                self._update_run(
-                    run_id,
-                    status="failed",
-                    error_message="正文未通过 clean-prose gate。",
-                    progress=failed.progress.model_copy(update={"message": "正文质检失败"}),
-                )
         except Exception as exc:
             current_after_error = self.get_run(run_id)
             trust_report, trust_report_path = self._write_failure_trust_report(

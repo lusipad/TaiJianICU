@@ -222,29 +222,14 @@ class TaiJianOrchestrator:
         manifest: PipelineRunResult | None = None,
         diagnosis: RevivalDiagnosis | None = None,
         blind_judge_report: BlindJudgeReport | None = None,
+        blind_challenge: BlindChallenge | None = None,
         chapter_number: int | None = None,
     ) -> RevivalTrustReport:
-        if diagnosis is None:
-            diagnosis = self.session_store.load_model(
-                self.session_store.revival_diagnosis_path(session_name),
-                RevivalDiagnosis,
-            )
-        if blind_judge_report is None:
-            blind_judge_report = self.session_store.load_model(
-                self.session_store.blind_judge_report_path(session_name),
-                BlindJudgeReport,
-            )
-        blind_challenge = self.session_store.load_model(
-            self.session_store.blind_challenge_path(session_name),
-            BlindChallenge,
-        )
         report = self.trust_report_builder.build(
             manifest=manifest,
             diagnosis=diagnosis,
-            blind_judge_report=blind_judge_report
-            if isinstance(blind_judge_report, BlindJudgeReport)
-            else None,
-            blind_challenge=blind_challenge if isinstance(blind_challenge, BlindChallenge) else None,
+            blind_judge_report=blind_judge_report,
+            blind_challenge=blind_challenge,
             chapter_number=chapter_number,
         )
         self.session_store.save_model(self.session_store.trust_report_path(session_name), report)
@@ -807,22 +792,37 @@ class TaiJianOrchestrator:
         draft_text: str,
         style_samples: list[str],
         source_text: str | None = None,
+        revision_notes: list[str] | None = None,
     ) -> tuple[str, QualityReport]:
-        final_text = await self.chapter_generator.polish(
-            draft_text=draft_text,
-            style_profile=snapshot.style_profile,
-            world_model=world_model,
-            chapter_brief=chapter_brief,
-            lorebook_context=lorebook_context,
-        )
+        if revision_notes:
+            final_text = await self.chapter_generator.revise(
+                draft_text=draft_text,
+                issues=revision_notes,
+                skeleton=skeleton,
+                style_profile=snapshot.style_profile,
+                style_samples=style_samples,
+                world_model=world_model,
+                chapter_brief=chapter_brief,
+                lorebook_context=lorebook_context,
+            )
+        else:
+            final_text = await self.chapter_generator.polish(
+                draft_text=draft_text,
+                style_profile=snapshot.style_profile,
+                style_samples=style_samples,
+                world_model=world_model,
+                chapter_brief=chapter_brief,
+                lorebook_context=lorebook_context,
+            )
         quality_report = await self.quality_checker.evaluate(
             skeleton=skeleton,
             draft_text=final_text,
             style_samples=style_samples,
+            revision_notes=revision_notes,
         )
         retry_count = 0
         while (
-            quality_report.verdict != "pass"
+            quality_report.verdict == "revise"
             and retry_count < self.settings.tuning.quality_retry_limit
         ):
             retry_count += 1
@@ -840,6 +840,7 @@ class TaiJianOrchestrator:
                 skeleton=skeleton,
                 draft_text=final_text,
                 style_samples=style_samples,
+                revision_notes=revision_notes,
             )
         source_voice_gate = self._source_voice_gate(source_text)
         gate_result = None
@@ -868,6 +869,7 @@ class TaiJianOrchestrator:
                     skeleton=skeleton,
                     draft_text=final_text,
                     style_samples=style_samples,
+                    revision_notes=revision_notes,
                 )
                 gate_result = source_voice_gate.check(final_text)
         repetition_issues = self._recent_repetition_issues(
@@ -898,6 +900,7 @@ class TaiJianOrchestrator:
                 skeleton=skeleton,
                 draft_text=final_text,
                 style_samples=style_samples,
+                revision_notes=revision_notes,
             )
             if source_voice_gate is not None:
                 gate_result = source_voice_gate.check(final_text)
@@ -914,7 +917,7 @@ class TaiJianOrchestrator:
             quality_report = quality_report.model_copy(
                 update={
                     "verdict": "revise",
-                    "score": min(
+                    "score": None if quality_report.score is None else min(
                         quality_report.score,
                         max(0.0, self.settings.tuning.quality_threshold - 0.01),
                     ),
@@ -1197,6 +1200,18 @@ class TaiJianOrchestrator:
             chapter_brief=chapter_brief,
             revision_notes=revision_notes,
         )
+        if len(revival_workspace.chapters) > 1:
+            metrics = revival_workspace.style_bible.style_metrics
+            mean_length = metrics.chinese_char_count // len(revival_workspace.chapters)
+            if mean_length:
+                chapter_brief.constraints.append(ChapterConstraint(
+                    label="原作单章篇幅",
+                    content=(
+                        f"原作平均每章约 {mean_length} 个汉字。按这一节奏安排场景篇幅，"
+                        "全章至少 1000 个汉字。不要为凑场景字数重述已知线索。"
+                    ),
+                    priority="soft",
+                ))
         self.session_store.save_model(
             self.session_store.chapter_brief_path(session_name, chapter_number),
             chapter_brief,
@@ -1249,23 +1264,37 @@ class TaiJianOrchestrator:
             source_text=context.source_text,
         )
 
-        self._emit(progress_callback, f"章节{chapter_number}：生成草稿")
-        draft_text, saved_draft_path = await self._prepare_draft(
-            session_name=session_name,
-            chapter_number=chapter_number,
-            skeleton=skeleton,
-            world_model=world_model,
-            chapter_brief=chapter_brief,
-            lorebook_context=lorebook_context,
-            snapshot=snapshot,
-            style_samples=style_samples,
-            candidate_count=draft_candidate_count,
-            resume=True,
-            overwrite=overwrite,
-        )
-        chapter_result.draft_path = str(saved_draft_path)
-
-        self._emit(progress_callback, f"章节{chapter_number}：润色与质检")
+        if revision_notes:
+            manifest = self.session_store.load_model(
+                self.session_store.run_manifest_path(session_name), PipelineRunResult
+            )
+            chapters = manifest.chapters if isinstance(manifest, PipelineRunResult) else []
+            previous = next((chapter for chapter in chapters if chapter.chapter_number == chapter_number), None)
+            if previous is None:
+                raise ValueError("没有可供修订的章节记录，请先生成正文。")
+            reviewed_path = revival_candidate_path if previous.status.startswith("failed") else output_path
+            if not reviewed_path.is_file():
+                raise ValueError("找不到本次评审对应的正文，请重新生成。")
+            draft_text = reviewed_path.read_text(encoding="utf-8")
+            chapter_result.draft_path = previous.draft_path
+            self._emit(progress_callback, f"章节{chapter_number}：按评审意见修订与质检")
+        else:
+            self._emit(progress_callback, f"章节{chapter_number}：生成草稿")
+            draft_text, saved_draft_path = await self._prepare_draft(
+                session_name=session_name,
+                chapter_number=chapter_number,
+                skeleton=skeleton,
+                world_model=world_model,
+                chapter_brief=chapter_brief,
+                lorebook_context=lorebook_context,
+                snapshot=snapshot,
+                style_samples=style_samples,
+                candidate_count=draft_candidate_count,
+                resume=True,
+                overwrite=overwrite,
+            )
+            chapter_result.draft_path = str(saved_draft_path)
+            self._emit(progress_callback, f"章节{chapter_number}：润色与质检")
         final_text, quality_report = await self._finalize_output(
             session_name=session_name,
             chapter_number=chapter_number,
@@ -1277,6 +1306,7 @@ class TaiJianOrchestrator:
             draft_text=draft_text,
             style_samples=style_samples,
             source_text=context.source_text,
+            revision_notes=revision_notes,
         )
         gate_result = clean_prose_gate.check(final_text)
         clean_retry_count = 0
@@ -1288,8 +1318,9 @@ class TaiJianOrchestrator:
             final_text = await self.chapter_generator.revise(
                 draft_text=final_text,
                 style_profile=snapshot.style_profile,
-                issues=[hit.label for hit in gate_result.hits],
+                issues=self._gate_revision_issues(gate_result),
                 skeleton=skeleton,
+                style_samples=style_samples,
                 world_model=world_model,
                 chapter_brief=chapter_brief,
                 lorebook_context=lorebook_context,
@@ -1298,13 +1329,13 @@ class TaiJianOrchestrator:
                 skeleton=skeleton,
                 draft_text=final_text,
                 style_samples=style_samples,
+                revision_notes=revision_notes,
             )
             gate_result = clean_prose_gate.check(final_text)
         self.session_store.save_text(revival_candidate_path, final_text)
 
         diagnosis = self.revival_diagnosis_builder.build(
             gate_result=gate_result,
-            quality_score=quality_report.score,
             retry_count=clean_retry_count,
         )
         self.session_store.save_model(
@@ -1313,7 +1344,12 @@ class TaiJianOrchestrator:
         )
         chapter_result.quality_report = quality_report
 
-        def finish_failed_chapter(status: str) -> PipelineRunResult:
+        def finish_failed_chapter(
+            status: str,
+            *,
+            blind_judge_report: BlindJudgeReport | None = None,
+            blind_challenge: BlindChallenge | None = None,
+        ) -> PipelineRunResult:
             chapter_result.status = status
             chapter_result.quality_report = quality_report
             chapter_result.usage_summary = self.llm_service.usage_summary(chapter_usage_mark)
@@ -1333,6 +1369,8 @@ class TaiJianOrchestrator:
                 session_name=session_name,
                 manifest=session_manifest,
                 diagnosis=diagnosis,
+                blind_judge_report=blind_judge_report,
+                blind_challenge=blind_challenge,
                 chapter_number=chapter_number,
             )
             return result
@@ -1353,23 +1391,29 @@ class TaiJianOrchestrator:
                 round_number=blind_round_number,
             )
             blind_judge_rounds.append(blind_round)
-            if blind_round.passed:
+            if blind_round.passed or blind_round.skipped:
                 break
             if blind_round_number > self.settings.tuning.blind_judge_retry_limit:
                 break
-            final_text = await self.chapter_generator.revise(
+            rewritten = await self.chapter_generator.revise(
                 draft_text=final_text,
                 style_profile=snapshot.style_profile,
                 issues=blind_round.failure_reasons or ["盲测判别器识别出生成片段，请进一步贴近原作声纹。"],
                 skeleton=skeleton,
+                style_samples=style_samples,
                 world_model=world_model,
                 chapter_brief=chapter_brief,
                 lorebook_context=lorebook_context,
             )
+            if rewritten.strip() == final_text.strip():
+                self._emit(progress_callback, "自动修订未改变正文，保留本轮盲测结果")
+                break
+            final_text = rewritten
             quality_report = await self.quality_checker.evaluate(
                 skeleton=skeleton,
                 draft_text=final_text,
                 style_samples=style_samples,
+                revision_notes=revision_notes,
             )
             gate_result = clean_prose_gate.check(final_text)
             clean_retry_count_after_blind = 0
@@ -1382,8 +1426,9 @@ class TaiJianOrchestrator:
                 final_text = await self.chapter_generator.revise(
                     draft_text=final_text,
                     style_profile=snapshot.style_profile,
-                    issues=[hit.label for hit in gate_result.hits],
+                    issues=self._gate_revision_issues(gate_result),
                     skeleton=skeleton,
+                    style_samples=style_samples,
                     world_model=world_model,
                     chapter_brief=chapter_brief,
                     lorebook_context=lorebook_context,
@@ -1392,6 +1437,7 @@ class TaiJianOrchestrator:
                     skeleton=skeleton,
                     draft_text=final_text,
                     style_samples=style_samples,
+                    revision_notes=revision_notes,
                 )
                 gate_result = clean_prose_gate.check(final_text)
             self.session_store.save_text(revival_candidate_path, final_text)
@@ -1416,7 +1462,6 @@ class TaiJianOrchestrator:
         )
         diagnosis = self.revival_diagnosis_builder.build(
             gate_result=gate_result,
-            quality_score=quality_report.score,
             retry_count=clean_retry_count,
         )
         self.session_store.save_model(
@@ -1426,8 +1471,12 @@ class TaiJianOrchestrator:
         chapter_result.quality_report = quality_report
         if not gate_result.passed:
             return finish_failed_chapter("failed_clean_prose")
-        if not blind_judge_report.passed:
-            return finish_failed_chapter("failed_blind_judge")
+        if blind_judge_report.status == "fail":
+            return finish_failed_chapter(
+                "failed_blind_judge",
+                blind_judge_report=blind_judge_report,
+                blind_challenge=blind_challenge,
+            )
 
         self._emit(progress_callback, f"章节{chapter_number}：写回会话")
         self.session_store.save_text(output_path, final_text)
@@ -1463,7 +1512,7 @@ class TaiJianOrchestrator:
         )
         chapter_result.status = (
             "completed"
-            if quality_report.verdict == "pass" and consistency_report.passed
+            if quality_report.verdict == "pass" and consistency_report.passed and blind_judge_report.passed
             else "completed_with_warnings"
         )
         chapter_result.usage_summary = self.llm_service.usage_summary(chapter_usage_mark)
@@ -1479,6 +1528,7 @@ class TaiJianOrchestrator:
             manifest=session_manifest,
             diagnosis=diagnosis,
             blind_judge_report=blind_judge_report,
+            blind_challenge=blind_challenge,
             chapter_number=chapter_number,
         )
         return result

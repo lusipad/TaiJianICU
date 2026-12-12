@@ -1,7 +1,7 @@
 "use strict";
 
 const cachePrefix = "taijianicu-manuscript-shell-";
-const cacheName = cachePrefix + "v2";
+const cacheName = cachePrefix + "v3";
 const files = ["manuscript.html", "manuscript.css", "manuscript-transfer.js", "manuscript.js", "favicon.svg"];
 const urls = files.map((file) => new URL("/static/" + file, self.location.origin).href);
 

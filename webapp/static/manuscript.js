@@ -23,7 +23,7 @@ function refreshActions() {
   element("transfer").disabled = !hasBody;
   element("export-notes").disabled = !fields.notes.value.trim();
   const text = fields[activePage].value.replace(/\s/g, "");
-  element("count").textContent = `${text.length.toLocaleString("zh-CN")} 字`;
+  element("count").textContent = `${text.length.toLocaleString("zh-CN")} 字符（不含空白）`;
 }
 
 function showPage(name) {

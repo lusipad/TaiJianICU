@@ -91,8 +91,15 @@ def test_candidate_ranker_prefers_higher_quality_draft() -> None:
                 draft_text="天气不错。",
                 quality_report=QualityReport(score=0.3, verdict="revise"),
             ),
+            DraftCandidate(
+                candidate_number=3,
+                draft_text="沈照拿到线索。" * 80,
+                quality_report=QualityReport(score=None, verdict="unavailable"),
+            ),
         ],
     )
 
     assert ranked[0].candidate_number == 1
     assert ranked[0].score > ranked[1].score
+    unscored = next(item for item in ranked if item.candidate_number == 3)
+    assert "模型质检未评分" in unscored.reasons

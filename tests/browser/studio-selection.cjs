@@ -14,7 +14,7 @@ test("迟到的任务、轮询、计划与约束响应不会覆盖当前选择",
   }
   function run(id, title = id) {
     return {
-      id, session_name: title, input_filename: id + ".txt", status: id === "A" ? "running" : "completed",
+      id, session_name: id, input_filename: title + ".txt", status: id === "A" ? "running" : "completed",
       latest_source_preview: "原稿", request: {}, metrics: {}, progress: {},
     };
   }

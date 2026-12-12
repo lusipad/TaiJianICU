@@ -393,14 +393,14 @@ def test_web_health_and_index() -> None:
     assert "AI 生成的续写章节" in studio.text
     assert "拼接预览" in studio.text
     assert "导演人物走向" in studio.text
-    assert "盲看 1000 字" in studio.text
+    assert 'id="blind-challenge"' in studio.text
     assert "studio-overview.png" not in studio.text
     assert "先读一段原创样例" in studio.text
     assert "按当前配置试跑样例" in studio.text
     assert "模型连接与运行参数" in studio.text
     assert "fonts.googleapis.com" not in studio.text
     styles = client.get("/static/styles.css")
-    assert "studio.css?v=studio-workflow-v7" in styles.text
+    assert "studio.css?v=studio-workflow-v8" in styles.text
     favicon = client.get("/static/favicon.svg")
     assert favicon.status_code == 200
     assert "image/svg+xml" in favicon.headers["content-type"]
@@ -508,7 +508,7 @@ def test_studio_static_assets_support_workflow_home() -> None:
     assert 'data-page-section="start"' in html
     assert 'id="bring-your-own-api"' in html
     assert 'data-page-section="settings"' in html
-    assert 'app.js?v=studio-workflow-v7' in html
+    assert 'app.js?v=studio-workflow-v8' in html
     assert ".empty-state::before" not in styles
     assert ".empty-state::after" not in styles
     assert "onboarding-overlay" not in html

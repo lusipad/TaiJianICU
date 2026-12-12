@@ -14,6 +14,7 @@ from core.models.revival import (
     DirectorArcOptions,
     RevivalChapter,
     RevivalStyleBible,
+    RevivalTrustReport,
     RevivalWorkspaceArtifacts,
     SelectedArc,
     StyleMetrics,
@@ -90,10 +91,11 @@ class _FakeStyleSampler:
 class _FakeChapterGenerator:
     def __init__(self) -> None:
         self.revise_calls = []
+        self.revised_text = "改后正文。"
 
     async def revise(self, **kwargs) -> str:
         self.revise_calls.append(kwargs)
-        return "改后正文。"
+        return self.revised_text
 
 
 class _FakeFinalizeChapterGenerator:
@@ -857,6 +859,41 @@ async def test_revival_generation_rewrites_and_persists_blind_judge_failure(tmp_
     assert isinstance(manifest, PipelineRunResult)
     assert [chapter.chapter_number for chapter in manifest.chapters] == [1, 2]
     assert [chapter.status for chapter in manifest.chapters] == ["completed", "failed_blind_judge"]
+
+    chapter_generator.revised_text = "初稿正文。"
+    await orchestrator.run_revival_generation(input_path=input_path, session_name="demo", start_chapter=2)
+    assert blind_judge.round_numbers == [1, 2, 1]
+    assert quality_checker.evaluated_texts == ["改后正文。"]
+
+    output = settings.output_dir / "demo" / "chapter_2.md"
+    store.save_text(output, "旧版已通过的正文。")
+    orchestrator.settings.tuning.blind_judge_retry_limit = 0
+    del orchestrator._prepare_draft
+    del orchestrator._finalize_output
+    orchestrator._source_voice_gate = lambda source: None
+    chapter_generator.revised_text = "作者要求修订的新结尾。"
+    notes = ["只改最后一句。"]
+    await orchestrator.run_revival_generation(
+        input_path=input_path, session_name="demo", start_chapter=2, revision_notes=notes,
+    )
+    assert chapter_generator.revise_calls[-1]["draft_text"] == "初稿正文。"
+    assert chapter_generator.revise_calls[-1]["issues"] == notes
+    assert quality_checker.evaluated_texts[-1] == challenge_builder.texts[-1] == "作者要求修订的新结尾。"
+
+    manifest.chapters[-1].status = "completed"
+    manifest.chapters[-1].output_path = str(output)
+    store.save_model(store.run_manifest_path("demo"), manifest)
+    orchestrator.settings.tuning.quality_retry_limit = 0
+    orchestrator._clean_prose_gate_for_workspace = lambda workspace: CleanProseGate(min_chinese_chars=1000)
+    revision = await orchestrator.run_revival_generation(
+        input_path=input_path, session_name="demo", start_chapter=2, revision_notes=notes,
+    )
+    assert chapter_generator.revise_calls[-1]["draft_text"] == "旧版已通过的正文。"
+    assert revision.chapters[0].status == "failed_clean_prose"
+    report = store.load_model(store.trust_report_path("demo"), RevivalTrustReport)
+    blind_check = next(check for check in report.checks if check.id == "blind_judge")
+    assert blind_check.status == "warning"
+    assert not blind_check.evidence
 
 
 def test_settings_candidate_counts_can_be_overridden() -> None:

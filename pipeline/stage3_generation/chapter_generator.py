@@ -171,6 +171,7 @@ class ChapterGenerator:
         *,
         draft_text: str,
         style_profile: StyleProfile,
+        style_samples: list[str] | None = None,
         world_model: WorldModel | None = None,
         chapter_brief: ChapterBrief | None = None,
         lorebook_context: LorebookBundle | None = None,
@@ -178,6 +179,7 @@ class ChapterGenerator:
         prompt = render_prompt(
             "generation/style_polish.txt",
             style_profile=style_profile.model_dump(mode="json"),
+            style_samples=style_samples or [],
             world_model=self._world_context_text(world_model),
             chapter_brief=(
                 self.sanitize_generation_payload(chapter_brief.model_dump(mode="json"))
@@ -210,11 +212,15 @@ class ChapterGenerator:
     ) -> str:
         issue_guidance = self._revision_issue_guidance(issues)
         prompt = (
-            "请基于以下问题修订正文，保持剧情事实与章节骨架一致，不要输出说明。\n\n"
+            "在待修订正文上逐条落实修改意见。局部修订保留无关段落。若指出全章声口、节奏或叙述方式偏离，"
+            "可重排段落、合并对白、重写场面，只保留约定的事件和因果。"
+            "依原文决定叙述者何时直接点明心理，何时通过行动揭示，勿把所有段落改成逐句问答。"
+            "核对原稿末段中人物的位置、物件归属和已经发生的动作，避免重新演一遍。"
+            "只返回完整修订正文。\n\n"
             f"[问题]\n{json.dumps(issues, ensure_ascii=False, indent=2)}\n\n"
             f"[修订动作]\n{issue_guidance}\n\n"
             f"[风格画像]\n{style_profile.model_dump_json(indent=2)}\n\n"
-            f"[参考原著片段]\n{json.dumps(style_samples or [], ensure_ascii=False, indent=2)}\n\n"
+            f"[参考原著片段，首段为原稿末尾]\n{json.dumps(style_samples or [], ensure_ascii=False, indent=2)}\n\n"
             f"[世界约束]\n{self._world_context_text(world_model)}\n\n"
             "[章节 brief]\n"
             f"{json.dumps(self.sanitize_generation_payload(chapter_brief.model_dump(mode='json')), ensure_ascii=False, indent=2) if chapter_brief else '无'}\n\n"
@@ -239,19 +245,18 @@ class ChapterGenerator:
             "- 修订必须落在场面、对白、动作、旧物、景物和转场上，不要写成提纲或评论。",
         ]
         joined = "\n".join(issues)
-        if "低于源文本章节长度基线" in joined:
-            match = re.search(r"(\d+)\s*/\s*(\d+)", joined)
+        if "低于源文本章节长度基线" in joined or "正文过短" in joined:
+            match = re.search(r"(?:低于源文本章节长度基线|正文过短)[：:]\s*(\d+)\s*/\s*(\d+)", joined)
             target = f"至少 {match.group(2)} 个中文字符" if match else "达到原作章节常规篇幅"
             guidance.append(
-                f"- 正文短于源文本章节基线：必须补足到{target}，低于该长度仍视为失败；"
+                f"- 正文篇幅不足：必须补足到{target}，低于该长度仍视为失败；"
                 "不要只替换词句，也不要靠开篇回顾凑字；应补足当前场面的"
-                "人物进退、旁人传话、屋舍器物、对话回合和章回转场。"
+                "人物进退、具体动作、对话回合和场景转换。"
             )
         if "近章开头重复" in joined:
             guidance.append(
                 "- 近章开头重复：必须重写当前正文开头前两段，换入场人物、地点、物件或转场焦点；"
-                "不得保留待修订正文开头的起句、句序、同一串事件回顾，尤其不要仍以同一病后出门、"
-                "同一丫鬟叮嘱、同一园中行路作为开篇。"
+                "不得保留待修订正文开头的起句、句序、同一串事件回顾。"
             )
         if "对白比例偏离原文" in joined:
             match = re.search(r"对白比例偏离原文：\s*([0-9.]+)\s*/\s*([0-9.]+)", joined)

@@ -17,6 +17,9 @@ const state = {
   runtimeConfig: null,
   runCache: [],
   sourceTextCache: {},
+  revisionDrafts: new Map(),
+  readingChapter: false,
+  actionBusy: false,
 };
 
 const elements = {
@@ -24,6 +27,8 @@ const elements = {
   submitButton: document.getElementById("submit-button"),
   formStatus: document.getElementById("form-status"),
   fileInput: document.getElementById("file-input"),
+  startChapter: document.querySelector('[name="start_chapter"]'),
+  chapterSuggestion: document.getElementById("chapter-suggestion"),
   selectedFileName: document.getElementById("selected-file-name"),
   tryExampleButton: document.getElementById("try-example-button"),
   loadExampleButton: document.getElementById("load-example-button"),
@@ -105,6 +110,7 @@ const elements = {
   outputPreviewMeta: document.getElementById("output-preview-meta"),
   outputPath: document.getElementById("output-path"),
   outputPreview: document.getElementById("output-preview"),
+  readChapter: document.getElementById("read-chapter"),
   runLogs: document.getElementById("run-logs"),
   styleModelInput: document.getElementById("style-model-input"),
   plotModelInput: document.getElementById("plot-model-input"),
@@ -372,6 +378,10 @@ function formatRunStatus(value) {
       return "已完成，有警告";
     case "failed":
       return "失败";
+    case "failed_blind_judge":
+      return "盲测未通过";
+    case "failed_clean_prose":
+      return "正文检查未通过";
     default:
       return value || "-";
   }
@@ -380,13 +390,15 @@ function formatRunStatus(value) {
 function formatTrustStatus(value) {
   switch (value) {
     case "pass":
-      return "可信通过";
+      return "已通过";
     case "warning":
       return "需要修订";
     case "fail":
-      return "可信失败";
+      return "未通过";
     case "not_ready":
       return "尚未评审";
+    case "skipped":
+      return "本次未评";
     default:
       return value || "-";
   }
@@ -458,7 +470,7 @@ function formatTrustEvidenceItem(item) {
   if (TRUST_EVIDENCE_LABELS[value]) return TRUST_EVIDENCE_LABELS[value];
   if (value.startsWith("verdict=")) return `质量结论：${value.slice("verdict=".length) || "-"}`;
   if (value.startsWith("score=")) return `质量模型原始值：${value.slice("score=".length)}（仅作分项证据）`;
-  if (value.startsWith("status=")) return `检查状态：${value.slice("status=".length) || "-"}`;
+  if (value.startsWith("status=")) return `检查状态：${formatTrustStatus(value.slice("status=".length))}`;
   if (value.startsWith("retry_count=")) return `自动重试次数：${value.slice("retry_count=".length) || "0"}`;
   if (value.startsWith("confidence=")) return `盲测置信度：${value.slice("confidence=".length) || "-"}`;
   if (value.startsWith("run_status=")) return `运行状态：${formatRunStatus(value.slice("run_status=".length))}`;
@@ -473,7 +485,8 @@ function describeTrustCheck(check) {
   const label = check.label || check.id || "检查项";
   if (status === "fail") return `${label}没有通过，先修这里再考虑交付。`;
   if (status === "warning") return `${label}存在风险，建议修订或补验后再采用。`;
-  if (status === "not_ready") return `${label}还缺少产物，完成生成后再判断。`;
+  if (status === "not_ready" && check.id === "human_blind_rating") return "可选。读完匿名片段后，给出你的判断。";
+  if (status === "not_ready") return `${label}尚未完成。`;
   return `${label}未发现阻断风险。`;
 }
 
@@ -489,12 +502,8 @@ function buildTrustRevisionNotes(report, checks) {
   if (Array.isArray(report?.revision_notes) && report.revision_notes.length) {
     return report.revision_notes.map((item) => String(item || "").trim()).filter(Boolean);
   }
-  const risky = (checks || []).filter((check) => ["fail", "warning"].includes(check.status));
-  if (!risky.length) return [];
-  const notes = [
-    "只输出修订后的正文，不要解释你做了什么。",
-    "保留已锁定的人物走向和章节事实，只修 warning/fail 对应的问题。",
-  ];
+  const risky = (checks || []).filter((check) => check.id !== "run_manifest" && ["fail", "warning"].includes(check.status));
+  const notes = [];
   for (const check of risky) {
     const action = check.recommended_action || check.observed || "按该项证据修订。";
     const evidence = Array.isArray(check.evidence)
@@ -931,7 +940,7 @@ function formatEvaluationSummary(evaluation) {
   const score = evaluation.score || {};
   const lines = [
     `摘要：${evaluation.summary || "-"}`,
-    `连贯性：${Number(score.continuity_score || 0).toFixed(2)}`,
+    `连贯性：${score.continuity_score == null ? "未评估" : formatScore(score.continuity_score)}`,
     `人物一致性：${Number(score.character_score || 0).toFixed(2)}`,
     `世界一致性：${Number(score.world_consistency_score || 0).toFixed(2)}`,
     `新意：${Number(score.novelty_score || 0).toFixed(2)}`,
@@ -946,8 +955,12 @@ function formatEvaluationSummary(evaluation) {
 
 function formatQualitySummary(report) {
   if (!report) return "-";
-  const lines = [`分数：${Number(report.score || 0).toFixed(3)}`, `结论：${report.verdict || "-"}`];
-  if (report.used_deepeval != null) lines.push(`DeepEval：${report.used_deepeval ? "是" : "否"}`);
+  const verdict = { pass: "通过", revise: "需修订", unavailable: "暂时无法评审" };
+  const lines = [
+    `分数：${report.score == null ? "未评估" : Number(report.score).toFixed(3)}`,
+    `结论：${verdict[report.verdict] || report.verdict || "-"}`,
+  ];
+  if (report.reason) lines.push(`评语：${report.reason}`);
   if (report.issues?.length) lines.push(`问题：\n- ${report.issues.join("\n- ")}`);
   return lines.join("\n");
 }
@@ -962,9 +975,6 @@ function formatConsistencySummary(report) {
 function formatRevivalDiagnosis(diagnosis) {
   if (!diagnosis) return "-";
   const lines = [`状态：${diagnosis.status || "-"}`, `重试：${diagnosis.retry_count || 0}`];
-  if (diagnosis.voice_fit != null) lines.push(`声口贴合：${Number(diagnosis.voice_fit).toFixed(2)}`);
-  if (diagnosis.plot_alignment != null) lines.push(`剧情贴合：${Number(diagnosis.plot_alignment).toFixed(2)}`);
-  if (diagnosis.character_fit != null) lines.push(`人物贴合：${Number(diagnosis.character_fit).toFixed(2)}`);
   if (diagnosis.contamination_hits?.length) {
     lines.push(`污染命中：\n- ${diagnosis.contamination_hits.map((hit) => hit.label).join("\n- ")}`);
   }
@@ -991,7 +1001,8 @@ function renderTrustReport(report, previousReport = null) {
   const readyChecks = checks.filter((check) => check.status !== "not_ready").length;
   const passChecks = checks.filter((check) => check.status === "pass").length;
   const primaryAction = priorityChecks[0]?.recommended_action || report.recommended_actions?.[0] || "";
-  const revisionNotes = buildTrustRevisionNotes(report, checks);
+  const run = state.activeRunDetail;
+  const revisionNotes = state.revisionDrafts.get(run.id) ?? buildTrustRevisionNotes(report, checks).join("\n");
   const comparisonHtml = renderTrustReportComparison(report, previousReport);
   const checkHtml = checks.length
     ? checks.map((check) => renderTrustCheck(check)).join("")
@@ -1017,18 +1028,18 @@ function renderTrustReport(report, previousReport = null) {
       </div>
     `
     : "";
-  const revisionNotesHtml = revisionNotes.length
+  const revisionNotesHtml = run.selected_arc && !isLiveRunStatus(run.status)
     ? `
       <section class="trust-revision-panel">
         <div class="trust-report-section-head">
-          <strong>修订提示草稿</strong>
+          <strong><label for="trust-revision-notes">修订要求</label></strong>
           <div class="trust-revision-actions">
             <button id="trust-revision-save-button" type="button" class="utility-button">保存草稿</button>
             <button id="trust-revision-run-button" type="button">保存并再生成</button>
           </div>
         </div>
-        <p>可编辑后保存回可信报告，后续可粘入导演备注或修订提示。</p>
-        <textarea id="trust-revision-notes" rows="6" spellcheck="false">${escapeHtml(revisionNotes.join("\n"))}</textarea>
+        <p>每行写一项改动。保存草稿后可继续编辑，再生成会调用模型。</p>
+        <textarea id="trust-revision-notes" rows="5" placeholder="例如，保留结尾的悬念，删去重复交代的背景。" spellcheck="false">${escapeHtml(revisionNotes)}</textarea>
       </section>
     `
     : "";
@@ -1045,17 +1056,17 @@ function renderTrustReport(report, previousReport = null) {
           <span>${escapeHtml(passChecks)} / ${escapeHtml(readyChecks || checks.length)} 项已通过</span>
         </div>
       </section>
+      ${revisionNotesHtml}
       ${comparisonHtml}
       ${primaryAction ? `<section class="trust-next-action"><strong>下一步</strong><span>${escapeHtml(primaryAction)}</span></section>` : ""}
       <section class="trust-report-section">
         <div class="trust-report-section-head">
           <strong>优先处理</strong>
-          <span>${priorityChecks.length ? "先修这些，再看其他细节" : "当前没有 warning/fail"}</span>
+          <span>${priorityChecks.length ? "先看这些，再核对其他细节" : "没有需优先处理的问题"}</span>
         </div>
         <div class="trust-check-grid">${priorityHtml}</div>
       </section>
       ${actions}
-      ${revisionNotesHtml}
       <section class="trust-report-section">
         <div class="trust-report-section-head">
           <strong>检查明细</strong>
@@ -1082,7 +1093,7 @@ async function saveTrustRevisionNotes() {
     .map((item) => item.trim())
     .filter(Boolean);
   const selection = state.selectionVersion;
-  await fetchJson(
+  const saved = await fetchJson(
     `/api/revival/runs/${encodeURIComponent(state.activeRunId)}/trust-report/revision-notes`,
     {
       method: "POST",
@@ -1090,7 +1101,9 @@ async function saveTrustRevisionNotes() {
       body: JSON.stringify({ revision_notes: revisionNotes }),
     }
   );
-  if (selection !== state.selectionVersion || !await loadRun(state.activeRunId)) return;
+  if (selection !== state.selectionVersion) return;
+  state.activeRunDetail = saved;
+  if (textarea.value.trim() === revisionNotes.join("\n")) state.revisionDrafts.delete(saved.id);
   setFormStatus("修订提示草稿已保存。", "tone-success");
 }
 
@@ -1121,8 +1134,10 @@ async function runTrustRevision() {
       body: JSON.stringify({ revision_notes: revisionNotes, ...taskConnectionFields() }),
     }
   );
+  state.revisionDrafts.delete(summary.id);
   if (selection !== state.selectionVersion || !await loadRun(summary.id)) return;
-  setFormStatus("已按修订提示重新开始生成。");
+  setFormStatus("");
+  navigateStudio("/studio");
   await refreshRuns();
 }
 
@@ -1371,6 +1386,46 @@ async function receiveManuscript() {
   }
 }
 
+const chapterHeading = /^[\t 　]*(?:#{1,6}[\t ]*)?第[\t 　]*([0-9０-９一二三四五六七八九十百千〇零两]+)[\t 　]*([章回节])/gm;
+
+function lastChapterHeading(text) {
+  let last;
+  for (const match of text.matchAll(chapterHeading)) last = match;
+  return last;
+}
+
+function manuscriptDraft(run, source, chapter) {
+  const { body } = splitOutputMarkdown(chapter);
+  const number = run.metrics?.latest_chapter_number || run.request?.start_chapter;
+  if (!number || run.id.startsWith("example-preview-") || body.matchAll(chapterHeading).next().value?.index === 0) {
+    return body;
+  }
+  const unit = lastChapterHeading(source)?.[2] || "章";
+  return `第${number}${unit}\n\n${body}`;
+}
+
+async function readChapterText(run) {
+  if (run.fullChapterText) return run.fullChapterText;
+  const endpoint = run.latest_candidate_preview ? "latest-candidate-text" : "latest-output-text";
+  const { text_content: text } = await fetchJson(`/api/runs/${encodeURIComponent(run.id)}/${endpoint}`);
+  if (!text?.trim()) throw new Error("续章正文为空");
+  run.fullChapterText = text;
+  return text;
+}
+
+elements.readChapter.addEventListener("click", async () => {
+  const run = state.activeRunDetail;
+  elements.readChapter.disabled = true;
+  try {
+    await readChapterText(run);
+    if (state.activeRunDetail === run) renderOutputPanel(run);
+  } catch (error) {
+    if (state.activeRunDetail === run) setFormStatus(`读取续章失败：${error.message}`, "tone-error");
+  } finally {
+    elements.readChapter.disabled = false;
+  }
+});
+
 async function openInManuscript() {
   const run = state.activeRunDetail;
   if (!run) return;
@@ -1380,21 +1435,21 @@ async function openInManuscript() {
     const path = `/api/runs/${encodeURIComponent(run.id)}`;
     const [source, chapter] = await Promise.all([
       fetchJson(`${path}/source-text`),
-      fetchJson(`${path}/latest-output-text`),
+      readChapterText(run),
     ]);
-    if (!source.text_content || !chapter.text_content) throw new Error("原稿或续章正文为空");
-    if (state.activeRunId !== run.id || state.currentStudioPage !== "review") return;
+    if (!source.text_content) throw new Error("原稿正文为空");
+    if (state.activeRunDetail !== run || state.currentStudioPage !== "review") return;
     const token = await window.manuscriptTransfer.write("manuscript", {
       title: String(run.input_filename || run.session_name || "原稿").replace(/\.txt$/i, ""),
       source: source.text_content,
-      draft: splitOutputMarkdown(chapter.text_content).body,
+      draft: manuscriptDraft(run, source.text_content, chapter),
     });
     location.assign(`/static/manuscript.html#import=${token}`);
   } catch (error) {
     setFormStatus(`无法带入本机稿本：${error.message}。也可在本机稿本中导入 TXT。`, "tone-error");
     elements.formStatus.scrollIntoView({ block: "nearest" });
   } finally {
-    elements.openManuscriptButton.disabled = !state.activeRunDetail?.latest_output_preview;
+    elements.openManuscriptButton.disabled = !canEditChapter(state.activeRunDetail);
     elements.openManuscriptButton.textContent = "在本机修订";
   }
 }
@@ -1457,7 +1512,8 @@ function collectRunFormData() {
 }
 
 function setActionBusy(isBusy) {
-  elements.submitButton.disabled = isBusy;
+  state.actionBusy = isBusy;
+  elements.submitButton.disabled = isBusy || state.readingChapter;
   if (elements.tryExampleButton) elements.tryExampleButton.disabled = isBusy;
   if (elements.loadExampleButton) elements.loadExampleButton.disabled = isBusy;
   if (elements.emptyExampleButton) elements.emptyExampleButton.disabled = isBusy;
@@ -1638,6 +1694,10 @@ function isBundledExcerpt(run) {
   return run?.id?.startsWith("example-preview-") && !run.output_paths?.length && Boolean(run.latest_output_preview);
 }
 
+function canEditChapter(run) {
+  return run && !isLiveRunStatus(run.status) && Boolean(run.latest_candidate_preview || run.latest_output_preview);
+}
+
 function getPrimaryActionForRun(run) {
   if (!run) {
     return {
@@ -1655,6 +1715,14 @@ function getPrimaryActionForRun(run) {
       detail: "读完随附评语，可把原稿与节选带入本机稿本继续修订。",
     };
   }
+  if (run.latest_candidate_preview && !isLiveRunStatus(run.status)) {
+    return {
+      label: "查看候选稿",
+      href: "/studio/review",
+      step: "复核未通过的候选稿",
+      detail: "这版尚未定稿。可按评审意见重新生成，或带到本机修订。",
+    };
+  }
   switch (run.status) {
     case "awaiting_arc_selection":
       return {
@@ -1670,8 +1738,8 @@ function getPrimaryActionForRun(run) {
       return {
         label: "查看进度",
         href: "/studio/chapters",
-        step: "等待生成完成",
-        detail: run.progress?.message || "系统正在分析原稿、规划章节或生成正文。",
+        step: run.selected_arc ? "正在续写章节" : "正在分析原稿",
+        detail: run.selected_arc ? "完成后可对照原稿与新章，查看评审结果。" : "分析完成后，选择人物走向以生成续章。",
       };
     case "completed":
     case "completed_with_warnings":
@@ -1706,16 +1774,28 @@ function getPrimaryActionForRun(run) {
   }
 }
 
+function workTitle(run) {
+  if (run.id === "example-preview-sample_novel") return "雨夜追魂 · 原创样例";
+  return run.input_filename?.replace(/\.txt$/i, "") || run.session_name;
+}
+
 function renderWorkbenchHome(run) {
   const action = getPrimaryActionForRun(run);
+  const live = isLiveRunStatus(run.status);
+  document.getElementById("chapter-progress").textContent = run.progress?.message || formatRunStatus(run.status);
+  const chapterNext = document.getElementById("chapter-next");
+  chapterNext.textContent = live ? "返回工作台" : action.label;
+  chapterNext.href = live ? "/studio" : action.href;
   if (elements.workbenchCurrentTitle) {
-    elements.workbenchCurrentTitle.textContent = run?.session_name || "当前没有任务";
+    elements.workbenchCurrentTitle.textContent = workTitle(run);
   }
   if (elements.workbenchCurrentSummary) {
-    const trustLabel = run?.trust_report ? `可信状态：${formatTrustStatus(run.trust_report.status)}。` : "";
-    elements.workbenchCurrentSummary.textContent = run
-      ? `状态：${formatRunStatus(run.status)}。${trustLabel}${run.progress?.message || "可以继续检查下一步。"}`
-      : "先快速试看样例，或导入自己的原稿开始一轮真实续写。";
+    const chapter = run.request?.start_chapter;
+    elements.workbenchCurrentSummary.textContent = [
+      run.id.startsWith("example-preview-") ? "" : run.request?.session_name,
+      chapter && !isBundledExcerpt(run) ? `第 ${chapter} 章` : "",
+      formatRunStatus(run.status),
+    ].filter(Boolean).join(" · ");
   }
   if (elements.workbenchPrimaryAction) {
     elements.workbenchPrimaryAction.textContent = action.label;
@@ -1733,6 +1813,8 @@ function renderWorkbenchHome(run) {
   if (elements.workbenchLatestDetail) {
     elements.workbenchLatestDetail.textContent = isBundledExcerpt(run)
       ? "已载入随附节选与评语。"
+      : run.latest_candidate_preview
+      ? "本轮保留了候选稿，可查看内容和未通过原因。"
       : run?.output_paths?.length
       ? "最新正文、报告和候选稿已保存在产物页。"
       : "生成章节后，这里会提示是否进入单章评审。";
@@ -1783,14 +1865,20 @@ function arrayToLines(value) {
   return Array.isArray(value) ? value.join("\n") : "";
 }
 
-function renderDirectorConstraints(constraints) {
+function renderDirectorConstraints(constraints, { preserveEdits = false } = {}) {
   if (!elements.directorConstraintsRaw) return;
   const payload = constraints || {};
-  elements.directorConstraintsRaw.value = payload.raw_intent || "";
-  elements.directorConstraintsActions.value = arrayToLines(payload.internalized_actions);
-  elements.directorConstraintsScene.value = arrayToLines(payload.scene_constraints);
-  elements.directorConstraintsForbidden.value = arrayToLines(payload.forbidden_leaks);
-  elements.directorConstraintsStyle.value = arrayToLines(payload.style_register);
+  const fields = [
+    [elements.directorConstraintsRaw, payload.raw_intent || ""],
+    [elements.directorConstraintsActions, arrayToLines(payload.internalized_actions)],
+    [elements.directorConstraintsScene, arrayToLines(payload.scene_constraints)],
+    [elements.directorConstraintsForbidden, arrayToLines(payload.forbidden_leaks)],
+    [elements.directorConstraintsStyle, arrayToLines(payload.style_register)],
+  ];
+  for (const [field, value] of fields) {
+    if (!preserveEdits || field.value === field.defaultValue) field.value = value;
+    field.defaultValue = value;
+  }
   const status = payload.status ? `当前状态：${payload.status}` : "选择任务后，可编辑并保存生成前约束。";
   setDirectorConstraintsStatus(status);
 }
@@ -2041,11 +2129,13 @@ function renderRunList(runs) {
   elements.runList.innerHTML = runs
     .map((run) => {
       const activeClass = run.id === state.activeRunId ? " active" : "";
+      const created = run.created_at && new Date(run.created_at).toLocaleString("zh-CN", { hour12: false });
+      const description = [run.request?.session_name, created].filter(Boolean).join(" · ");
       return `
         <button type="button" class="run-item${activeClass}" data-run-id="${escapeHtml(run.id)}">
           <span class="label">${escapeHtml(formatRunStatus(run.status))}</span>
-          <strong>${escapeHtml(run.session_name)}</strong>
-          <span>${escapeHtml(run.input_filename)}</span>
+          <strong>${escapeHtml(workTitle(run))}</strong>
+          <span>${escapeHtml(description || run.session_name)}</span>
           <span>${escapeHtml(run.progress?.message || "等待开始")}</span>
         </button>
       `;
@@ -2442,30 +2532,32 @@ function renderThreadsLibrary(run) {
 function renderArcList(run) {
   elements.arcList.innerHTML = "";
   const directorOptions = run.arc_options?.options || [];
+  const guide = document.getElementById("director-guide");
+  guide.textContent = "原稿分析完成后，可在这里选择人物走向。";
   if (directorOptions.length) {
     const selectedId = run.selected_arc?.selected_option_id;
     const canSelect = ["awaiting_arc_selection", "failed"].includes(run.status);
+    guide.textContent = canSelect
+      ? "选择走向后会立即生成章节。如需调整人物动作或场景，先编辑下方的导演约束。"
+      : "已锁定本章走向。需要调整正文时，可在单章评审里补充修订要求。";
     elements.arcList.innerHTML = directorOptions
       .map((arc) => {
         const isSelected = selectedId === arc.id;
+        const direction = [...new Set([arc.emotional_direction, ...(arc.must_happen || [])].filter(Boolean))];
+        const risk = arc.risk_flags?.[0];
         const buttonHtml = canSelect
-          ? `<button type="button" class="utility-button arc-select-button" data-arc-id="${escapeHtml(arc.id)}">选择</button>`
+          ? `<button type="button" class="arc-select-button" data-arc-id="${escapeHtml(arc.id)}">选择并生成</button>`
           : isSelected
             ? `<span class="status-pill">已选择</span>`
             : "";
         return `
           <div class="chapter-item ${isSelected ? "is-selected" : ""}">
-            <strong>${escapeHtml(arc.title)} · ${escapeHtml(arc.id)}</strong>
+            <strong>${escapeHtml(arc.title)}</strong>
             <div class="chapter-meta">
               <span>${escapeHtml((arc.character_focus || []).join("、") || "人物未指定")}</span>
-              <span>${escapeHtml((arc.risk_flags || []).join("；") || "无风险标记")}</span>
+              ${risk ? `<span>${escapeHtml(risk)}</span>` : ""}
             </div>
-            <span>${escapeHtml(arc.emotional_direction || "-")}</span>
-            ${
-              arc.consequences?.length
-                ? `<span>${escapeHtml(arc.consequences.join("；"))}</span>`
-                : ""
-            }
+            <div class="arc-direction">${direction.map((item) => `<p>${escapeHtml(item)}</p>`).join("")}</div>
             ${buttonHtml}
           </div>
         `;
@@ -2509,17 +2601,17 @@ function renderBlindChallenge(run) {
     ? excerpts
         .map(
           (item) => `
-            <div class="thread-item">
-              <strong>片段 ${escapeHtml(item.excerpt_id || "")}</strong>
-              <span>${escapeHtml((item.text || "").slice(0, 360))}${(item.text || "").length > 360 ? "..." : ""}</span>
-            </div>
+            <details class="blind-excerpt">
+              <summary>片段 ${escapeHtml(item.excerpt_id || "")}${item.excerpt_char_count ? ` · ${escapeHtml(item.excerpt_char_count)} 字` : ""}</summary>
+              <p>${escapeHtml(item.text || "")}</p>
+            </details>
           `
         )
         .join("")
     : '<div class="thread-item"><span>暂无可展示片段</span></div>';
   elements.blindChallenge.innerHTML = `
     <div class="thread-item">
-      <strong>${escapeHtml(challenge.excerpt_char_count || 0)} 字盲看挑战</strong>
+      <strong>展开对照全文，按 1 至 5 分评价</strong>
       ${ratedText}
       ${excerptItems}
       <div class="field-grid">
@@ -2682,11 +2774,11 @@ function renderOutputPanel(run) {
     return;
   }
 
-  const latestOutputPath =
-    run.artifact_paths?.latest_output ||
-    (Array.isArray(run.output_paths) && run.output_paths.length ? run.output_paths[run.output_paths.length - 1] : "-");
-  const { body, noteBody } = splitOutputMarkdown(run.latest_output_preview);
-  const outputBody = body || run.latest_output_preview;
+  const latestOutputPath = run.latest_candidate_preview ? "" : run.artifact_paths?.latest_output || run.output_paths?.at(-1) || "-";
+  const preview = run.fullChapterText || run.latest_candidate_preview || run.latest_output_preview;
+  elements.readChapter.classList.toggle("hidden", !canEditChapter(run) || !!run.fullChapterText || preview.length < 6000);
+  const { body, noteBody } = splitOutputMarkdown(preview);
+  const outputBody = body || preview;
   const sourceLabel = run.latest_source_preview_label === "原文断点"
     ? "原稿片段"
     : run.latest_source_preview_label || "原稿片段";
@@ -2697,16 +2789,15 @@ function renderOutputPanel(run) {
   elements.outputPath.textContent = latestOutputPath;
   elements.outputPath.title = latestOutputPath;
   const sample = isBundledExcerpt(run);
-  const outputLabel = sample ? "样例续写节选" : "续写章节";
-  elements.outputPreviewLabel.textContent = sample ? outputLabel : "续写预览";
+  const outputLabel = run.latest_candidate_preview ? "候选稿 · 尚未通过评审" : sample ? "样例续写节选" : "续写章节";
+  elements.outputPreviewLabel.textContent = outputLabel;
 
   if (state.activeOutputTab === "chapter") {
-    elements.outputPreviewMeta.textContent = sample ? "随应用附带 · 预先生成" : outputBody ? "最新一章 · 正文预览" : "正在等待续章";
+    elements.outputPreviewMeta.textContent = sample ? "随应用附带 · 预先生成" : outputBody ? "最新一章 · 正文预览" : "尚无可阅读的续章";
+    if (run.fullChapterText) elements.outputPreviewMeta.textContent = "已加载全文";
+    if (isLiveRunStatus(run.status) && outputBody) elements.outputPreviewMeta.textContent = "正在重新生成，此处为上一版。";
     elements.outputPreview.innerHTML = `
       <section class="stitched-preview-section stitched-preview-section-output stitched-preview-section-single">
-        <div class="stitched-preview-heading">
-          <p class="label">${outputLabel}</p>
-        </div>
         <div class="markdown-preview">${outputPreviewHtml}</div>
       </section>
       ${noteHtml}
@@ -2777,6 +2868,11 @@ async function ensureSourceTextLoaded(runId) {
 }
 
 function renderRun(run) {
+  const previous = state.activeRunDetail;
+  if (previous?.id === run.id && isLiveRunStatus(previous.status) && run.status === "awaiting_arc_selection") {
+    state.constraintsVersion++;
+    renderDirectorConstraints(run.director_constraints, { preserveEdits: true });
+  }
   state.activeRunDetail = run;
   document.getElementById("reconnect-notice").classList.toggle("hidden", !run.requires_runtime_connection);
   const sample = isBundledExcerpt(run);
@@ -2785,6 +2881,9 @@ function renderRun(run) {
   document.getElementById("sample-evaluation-copy").textContent = sample ? run.latest_chapter_evaluation?.summary || "此样例未附评语。" : "";
   document.getElementById("review-description").textContent = sample ? "本次展示随附的原稿、续写节选和评语。" : "对照章节目标，检查人物、伏笔和行文中的偏差。";
   document.getElementById("transfer-description").textContent = sample ? "将原稿和这段样例节选带入本机稿本，继续写作或导出。" : "将原稿和最新续章带入本机稿本，继续修订、批注或导出。";
+  if (run.latest_candidate_preview) {
+    document.getElementById("transfer-description").textContent = "本轮候选稿尚未通过评审。可带到本机手动修订或导出。";
+  }
   elements.emptyState.classList.add("hidden");
   elements.runView.classList.remove("hidden");
   applyStudioPageVisibility();
@@ -2796,11 +2895,13 @@ function renderRun(run) {
   elements.runSession.title = run.session_name;
   elements.runStatus.className = `status-${run.status}`;
 
+  const live = isLiveRunStatus(run.status);
   const percent = Number(run.progress?.percent || 0);
-  elements.progressFill.style.width = `${percent}%`;
+  elements.progressFill.classList.toggle("in-progress", live);
+  elements.progressFill.style.width = live ? "" : `${percent}%`;
   elements.progressMessage.textContent = run.progress?.message || "等待开始";
-  elements.progressPercent.textContent = `${percent}%`;
-  elements.progressCount.textContent = run.progress?.completed_label || "0/0";
+  elements.progressPercent.textContent = live ? "" : `${percent}%`;
+  elements.progressCount.textContent = live ? "" : run.progress?.completed_label || "";
 
   elements.metricCalls.textContent = formatNumber(run.metrics?.total_calls || 0);
   elements.metricTokens.textContent = formatNumber(run.metrics?.total_tokens || 0);
@@ -2831,6 +2932,8 @@ function renderRun(run) {
   elements.consistencySummary.textContent = formatConsistencySummary(run.latest_consistency_report);
   elements.revivalDiagnosisSummary.textContent = formatRevivalDiagnosis(run.revival_diagnosis);
   renderTrustReport(run.trust_report, run.previous_trust_report);
+  document.getElementById("review-chapter-button").classList.toggle("hidden", !canEditChapter(run));
+  document.getElementById("revise-chapter-button").classList.toggle("hidden", !document.getElementById("trust-revision-notes"));
   renderLibraryOverview(run);
   renderWorldLibrary(run);
   renderCharactersLibrary(run);
@@ -2838,7 +2941,7 @@ function renderRun(run) {
   renderWorkbenchHome(run);
   renderSourcePanel(run);
   renderOutputPanel(run);
-  elements.openManuscriptButton.disabled = !run.latest_output_preview;
+  elements.openManuscriptButton.disabled = !canEditChapter(run);
 
   renderArtifacts(run.artifact_paths);
   renderCandidatePaths(elements.skeletonCandidateList, run.latest_skeleton_candidate_paths, "暂无提纲草稿");
@@ -2950,7 +3053,8 @@ async function selectArcOption(optionId) {
     }),
   });
   if (selection !== state.selectionVersion || !await loadRun(payload.id)) return;
-  setFormStatus("人物走向已选择，开始生成章节。");
+  setFormStatus("");
+  navigateStudio("/studio");
   await refreshRuns();
 }
 
@@ -2972,7 +3076,8 @@ async function submitBlindChallengeRating() {
       notes,
     }),
   });
-  if (selection !== state.selectionVersion || !await loadRun(state.activeRunId)) return;
+  if (selection !== state.selectionVersion) return;
+  renderRun(detail);
   const trustStatus = detail.trust_report?.status;
   const trustLabel = trustStatus ? `，可信状态：${formatTrustStatus(trustStatus)}` : "";
   setFormStatus(`盲测评分已保存${trustLabel}。`, trustStatus === "pass" ? "tone-success" : "");
@@ -2985,26 +3090,89 @@ function stopPolling() {
   }
 }
 
-function startPolling(runId) {
+function startPolling(runId, retry = false) {
   stopPolling();
   const version = state.selectionVersion;
   state.pollTimer = window.setTimeout(async () => {
     try {
       const run = await fetchJson(`/api/runs/${encodeURIComponent(runId)}`);
       if (version !== state.selectionVersion) return;
+      if (retry) setFormStatus("");
       renderRun(run);
       await refreshRuns();
       if (version === state.selectionVersion && isLiveRunStatus(run.status)) startPolling(runId);
     } catch (error) {
       if (version !== state.selectionVersion) return;
-      setFormStatus(`轮询失败：${error.message}`, "tone-error");
+      setFormStatus(`暂时无法更新任务，正在重试。${error.message}`, "tone-error");
+      startPolling(runId, true);
     }
-  }, 2200);
+  }, retry ? 5000 : 2200);
 }
 
-elements.fileInput.addEventListener("change", () => {
+function parseChapterNumber(value) {
+  const digits = "零一二三四五六七八九";
+  const units = { 十: 10, 百: 100, 千: 1000 };
+  const normalized = value.normalize("NFKC").replaceAll("〇", "零").replaceAll("两", "二");
+  if (/^\d+$/.test(normalized)) return Number(normalized);
+  let total = 0;
+  let number = 0;
+  for (const char of normalized) {
+    if (units[char]) {
+      total += (number || 1) * units[char];
+      number = 0;
+    } else {
+      number = number * 10 + digits.indexOf(char);
+    }
+  }
+  return total + number;
+}
+
+async function suggestChapter(file) {
+  const start = Math.max(0, file.size - 512 * 1024);
+  const bytes = new Uint8Array(await file.slice(start).arrayBuffer());
+  const tail = start ? bytes.subarray(bytes.indexOf(10) + 1) : bytes;
+  let text = new TextDecoder().decode(tail);
+  if (text.includes("\uFFFD")) text = new TextDecoder("gb18030").decode(tail);
+  const heading = lastChapterHeading(text);
+  return heading ? parseChapterNumber(heading[1]) + 1 : null;
+}
+
+elements.startChapter.addEventListener("input", () => {
+  elements.startChapter.dataset.manual = "true";
+  elements.chapterSuggestion.textContent = "已手动指定续写章节。";
+});
+
+elements.fileInput.addEventListener("change", async () => {
   const file = elements.fileInput.files?.[0];
   elements.selectedFileName.textContent = file ? file.name : "尚未选择文件";
+  state.readingChapter = Boolean(file && !elements.startChapter.dataset.manual);
+  elements.submitButton.disabled = state.actionBusy || state.readingChapter;
+  if (elements.startChapter.dataset.manual) return;
+  elements.startChapter.value = "1";
+  if (!file) {
+    elements.chapterSuggestion.textContent = "选择原稿后自动识别，可手动修改。";
+    return;
+  }
+  elements.chapterSuggestion.textContent = "正在识别章节标题…";
+  try {
+    const next = await suggestChapter(file);
+    if (elements.fileInput.files[0] !== file || elements.startChapter.dataset.manual) return;
+    if (next && next <= 9999) {
+      elements.startChapter.value = String(next);
+      elements.chapterSuggestion.textContent = `识别到第 ${next - 1} 章，将从第 ${next} 章续写。`;
+    } else {
+      elements.chapterSuggestion.textContent = "未识别到可用的章节号，请确认续写章号。";
+    }
+  } catch {
+    if (elements.fileInput.files[0] === file && !elements.startChapter.dataset.manual) {
+      elements.chapterSuggestion.textContent = "无法识别原稿标题，请手动确认章节号。";
+    }
+  } finally {
+    if (elements.fileInput.files[0] === file) {
+      state.readingChapter = false;
+      elements.submitButton.disabled = state.actionBusy;
+    }
+  }
 });
 
 if (elements.arcList) {
@@ -3035,6 +3203,9 @@ if (elements.blindChallenge) {
 }
 
 if (elements.trustReportSummary) {
+  elements.trustReportSummary.addEventListener("input", (event) => {
+    if (event.target.id === "trust-revision-notes") state.revisionDrafts.set(state.activeRunId, event.target.value);
+  });
   elements.trustReportSummary.addEventListener("click", async (event) => {
     if (!["trust-revision-save-button", "trust-revision-run-button"].includes(event.target.id)) return;
     event.target.disabled = true;
@@ -3045,7 +3216,8 @@ if (elements.trustReportSummary) {
         await saveTrustRevisionNotes();
       }
     } catch (error) {
-      setFormStatus(`保存修订提示失败：${error.message}`, "tone-error");
+      setFormStatus(`修订失败：${error.message}`, "tone-error");
+    } finally {
       event.target.disabled = false;
     }
   });
@@ -3074,7 +3246,7 @@ elements.form.addEventListener("submit", async (event) => {
       method: "POST",
       body: formData,
     });
-    setFormStatus("分析任务已创建，生成 3 条人物走向后会等待选择。");
+    setFormStatus("");
     await refreshRuns();
     if (await loadRun(payload.id)) navigateStudio("/studio");
   } catch (error) {
@@ -3087,6 +3259,12 @@ elements.form.addEventListener("submit", async (event) => {
 window.addEventListener("load", async () => {
   try {
     elements.openManuscriptButton.addEventListener("click", openInManuscript);
+    document.getElementById("review-chapter-button").addEventListener("click", () => {
+      document.getElementById("review").focus();
+    });
+    document.getElementById("revise-chapter-button").addEventListener("click", () => {
+      document.getElementById("trust-revision-notes")?.focus();
+    });
     for (const tab of elements.sourceTabButtons) {
       tab.addEventListener("click", () => setSourceTab(tab.dataset.sourceTabTarget));
     }

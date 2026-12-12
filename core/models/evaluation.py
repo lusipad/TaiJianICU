@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class EvaluationScore(BaseModel):
-    continuity_score: float = 0.0
+    continuity_score: float | None = 0.0
     character_score: float = 0.0
     world_consistency_score: float = 0.0
     novelty_score: float = 0.0

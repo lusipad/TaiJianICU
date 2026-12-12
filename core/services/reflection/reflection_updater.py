@@ -20,7 +20,7 @@ class ReflectionUpdater:
         quality_report: QualityReport,
         final_text: str,
     ) -> ChapterEvaluation:
-        continuity_score = self._clamp(quality_report.score)
+        continuity_score = self._clamp(quality_report.score) if quality_report.score is not None else None
         character_score = self._character_score(world_model, skeleton, final_text)
         world_consistency_score = 0.9 if consistency_report.passed else 0.45
         novelty_score = self._novelty_score(chapter_brief, skeleton)
@@ -31,7 +31,9 @@ class ReflectionUpdater:
         )
 
         flags: list[EvaluationFlag] = []
-        if quality_report.verdict != "pass":
+        if quality_report.score is None:
+            flags.append(EvaluationFlag(code="QUALITY_UNAVAILABLE", message="模型质检未评分，需要补评。"))
+        if quality_report.verdict == "revise":
             flags.append(
                 EvaluationFlag(
                     code="LOW_QUALITY",

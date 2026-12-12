@@ -6,7 +6,7 @@
     <title>TaiJianICU Studio · 续写工作台</title>
     <script src="/static/offline-entry.js" defer></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
-    <link rel="stylesheet" href="/static/styles.css?v=studio-workflow-v7" />
+    <link rel="stylesheet" href="/static/styles.css?v=studio-workflow-v8" />
   </head>
   <body class="studio-body">
     <a class="studio-skip-link" href="#studio-page-title">跳到工作区</a>
@@ -184,7 +184,7 @@
                   <h2 id="output-preview-label">续写预览</h2>
                   <p id="output-preview-meta">AI 生成的续写章节</p>
                 </div>
-                <span class="preview-state">正文预览</span>
+                <button id="read-chapter" type="button" class="utility-button hidden">阅读全文</button>
               </div>
               <span id="output-path" class="workspace-path">-</span>
               <div class="story-preview-tabs" role="group" aria-label="续写视图切换">
@@ -197,7 +197,11 @@
 
           <div class="accept-row" data-tab-panel="review">
             <p id="transfer-description">将原稿和最新续章带入本机稿本，继续修订、批注或导出。</p>
-            <button id="open-manuscript-button" type="button" disabled>在本机修订</button>
+            <div class="chapter-actions">
+              <button id="review-chapter-button" class="utility-button hidden" type="button">查看评审</button>
+              <button id="revise-chapter-button" class="utility-button hidden" type="button">填写修订要求</button>
+              <button id="open-manuscript-button" type="button" disabled>在本机修订</button>
+            </div>
           </div>
 
           <section class="workspace-block workspace-block-primary meta-panel" data-tab-panel="stats">
@@ -259,12 +263,12 @@
 
           <section id="director" class="workspace-block detail-panel" data-tab-panel="director">
             <div class="panel-head">
-              <p class="section-kicker">创作区</p>
-              <h2>阶段导演计划</h2>
-              <p class="panel-copy">
-                把世界观、人物和伏笔变成接下来多章的导演约束，而不是孤立资料。
-              </p>
+              <p class="panel-copy" id="director-guide">阶段导演计划会随原稿分析更新。</p>
             </div>
+            <section class="result-card">
+              <p class="label">导演人物走向</p>
+              <div id="arc-list" class="chapter-list"></div>
+            </section>
             <section class="director-plan-editor" aria-label="阶段导演计划编辑">
               <div class="director-plan-editor-head">
                 <div>
@@ -348,10 +352,6 @@
               </article>
             </div>
             <div class="result-grid">
-              <article class="result-card">
-                <p class="label">导演人物走向</p>
-                <div id="arc-list" class="chapter-list"></div>
-              </article>
               <article class="result-card">
                 <p class="label">参考资料</p>
                 <div id="reference-list" class="thread-list"></div>
@@ -513,7 +513,8 @@
             <div class="panel-head">
               <p class="section-kicker">创作区</p>
               <h2>章节队列</h2>
-              <p class="panel-copy">多章续写应按队列推进：每章有目标、候选、结果和回写到导演计划的反馈。</p>
+              <p class="panel-copy" id="chapter-progress" role="status"></p>
+              <a class="studio-text-link" id="chapter-next" href="/studio">返回工作台</a>
             </div>
             <div class="result-grid">
               <article class="result-card">
@@ -531,7 +532,7 @@
             </article>
           </section>
 
-          <section id="review" class="workspace-block detail-panel" data-tab-panel="review">
+          <section id="review" class="workspace-block detail-panel" data-tab-panel="review" tabindex="-1">
             <div class="panel-head">
               <p class="section-kicker">创作区</p>
               <h2>单章评审</h2>
@@ -563,7 +564,7 @@
                 <pre id="revival-diagnosis-summary">-</pre>
               </article>
               <article class="result-card">
-                <p class="label">盲看 1000 字</p>
+                <p class="label">盲看评分</p>
                 <div id="blind-challenge" class="thread-list"></div>
               </article>
             </div>
@@ -640,8 +641,9 @@
 
               <div class="field-grid model-grid">
                 <label class="field">
-                  <span>起始章节</span>
-                  <input name="start_chapter" type="number" min="1" max="9999" value="1" required />
+                  <span>续写第几章</span>
+                  <input name="start_chapter" type="number" min="1" max="9999" value="1" required aria-describedby="chapter-suggestion" />
+                  <small id="chapter-suggestion" role="status">选择原稿后自动识别，可手动修改。</small>
                 </label>
                 <label class="field">
                   <span>章节目标提示</span>
@@ -817,6 +819,6 @@
     </div>
 
     <script src="/static/manuscript-transfer.js" defer></script>
-    <script src="/static/app.js?v=studio-workflow-v7" defer></script>
+    <script src="/static/app.js?v=studio-workflow-v8" defer></script>
   </body>
 </html>
