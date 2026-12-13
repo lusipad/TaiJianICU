@@ -128,7 +128,7 @@ taijianicu benchmark-multi --dataset hongloumeng-111-120-revival-trust --source-
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-当前结果：`214 passed`（已在 `pyproject.toml` 约束 `sentry-sdk<3` 并在 pytest 配置中隔离 `deepeval` 插件，避免依赖升级导致 pytest 启动失败）。
+当前结果：`216 passed`（已在 `pyproject.toml` 约束 `sentry-sdk<3` 并在 pytest 配置中隔离 `deepeval` 插件，避免依赖升级导致 pytest 启动失败）。
 
 新增验证覆盖：
 - `tests/test_story_tree.py`：分支树初始化、多候选并行变体、S/L 读档切换、主线导出、无 Key 分岔兜底与 VisualBible 更新。

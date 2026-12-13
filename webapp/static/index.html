@@ -375,147 +375,259 @@
             </div>
           </section>
 
-          <section id="theater" class="workspace-block detail-panel" data-tab-panel="theater" aria-label="互动影游与分支树">
-            <div id="theater-empty" class="chapter-item hidden">
-              <strong>请先打开一部作品或内置样例</strong>
-              <p class="hint">在工作台点击「打开样例评审」或导入原稿后，即可在此以 GALGAME / 影游方式逐章择线、渲染场景 CG 并自由回溯平行世界线。</p>
+          <section id="theater" class="workspace-block detail-panel" data-tab-panel="theater" aria-label="互动影游与世界线星图">
+            <div id="theater-empty" class="cinema-empty-card hidden">
+              <p class="cinema-overlay-kicker">TaiJianICU Cinema Theater</p>
+              <h2>从断更处，步入你的互动影游</h2>
+              <p class="hint">先在工作台点击「打开样例评审」体验《雨夜追魂》全套电影 CG 与多线分支，或上传你自己的原稿开启互动续写。</p>
+              <div style="display:flex;justify-content:center;gap:12px;margin-top:8px;">
+                <a class="cinema-btn is-primary" href="/studio">返回工作台</a>
+                <a class="cinema-btn" href="/studio/start">上传原稿</a>
+              </div>
             </div>
-            <div id="theater-shell" class="theater-shell">
-              <div class="theater-topbar">
-                <div id="theater-breadcrumbs" class="theater-breadcrumbs" aria-label="当前世界线路径"></div>
-                <div class="theater-top-actions">
-                  <button id="theater-export-txt" type="button" class="utility-button">导出当前世界线 TXT</button>
-                  <a class="utility-button" href="/studio/review">切到创作者评审</a>
+
+            <div id="theater-shell" class="cinema-viewport hidden">
+              <!-- Layer 0-2: Full-bleed Cinema Canvas, Atmosphere Rain/Ember, Film Grain & Optical Vignette -->
+              <div id="theater-backdrop" class="cinema-media-layer is-motion-on"></div>
+              <canvas id="theater-atmosphere" class="cinema-atmosphere-canvas" aria-hidden="true"></canvas>
+              <div class="cinema-film-grain" aria-hidden="true"></div>
+              <div class="cinema-vignette" aria-hidden="true"></div>
+
+              <!-- Layer 3: Dynamic Left/Right Character Portrait Staging -->
+              <div id="theater-cast-stage" class="cinema-cast-stage" aria-label="人物立绘演出"></div>
+
+              <!-- Layer 4: Minimal Floating Glass HUD Stack (Never overlaps on narrow viewports) -->
+              <div class="cinema-hud-stack">
+                <header class="cinema-hud-top">
+                  <div class="cinema-hud-group">
+                    <a class="cinema-pill" href="/studio" title="返回 Studio 工作台">← 工作台</a>
+                    <div class="cinema-title-capsule">
+                      <span id="theater-work-mark" class="cinema-work-mark">雨夜追魂</span>
+                      <span class="cinema-dot-sep" aria-hidden="true"></span>
+                      <span id="theater-stage-title" class="cinema-chapter-crumb">正在载入剧场…</span>
+                    </div>
+                    <div id="theater-hud-badges" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+                  </div>
+                  <div class="cinema-hud-group">
+                    <button id="theater-toggle-sound" type="button" class="cinema-pill">🔇 声音：关</button>
+                    <button id="theater-open-choices" type="button" class="cinema-pill is-gold">✦ 命运抉择</button>
+                    <button id="theater-open-flowchart" type="button" class="cinema-pill">❖ 世界线星图</button>
+                    <button id="theater-open-drawer" type="button" class="cinema-pill">⚙ 制片工坊</button>
+                    <a class="cinema-pill" href="/studio/review">单章评审 ↗</a>
+                  </div>
+                </header>
+
+                <!-- Parallel Sibling Worldline Quick-Switch -->
+                <div id="theater-siblings-bar" class="cinema-sibling-ribbon hidden" aria-label="本章平行候选切换"></div>
+              </div>
+
+              <!-- Floating Glass Status Toast -->
+              <p id="theater-status" class="cinema-toast is-empty" role="status" aria-live="polite"></p>
+
+              <!-- Layer 5: Editorial Dialogue / Visual Novel Stage -->
+              <div class="cinema-dialogue-dock">
+                <div id="theater-dialogue-stage" class="cinema-dialogue-stage">
+                  <div class="cinema-speaker-row">
+                    <div class="cinema-speaker-plate">
+                      <span class="cinema-speaker-line" aria-hidden="true"></span>
+                      <span id="theater-speaker-name" class="cinema-speaker-name">序幕</span>
+                    </div>
+                    <span id="theater-beat-label" class="cinema-beat-label"></span>
+                  </div>
+                  <div id="theater-vn-body" class="cinema-dialogue-text"></div>
+                  <div class="cinema-progress-track">
+                    <div id="theater-progress-fill" class="cinema-progress-fill" style="width: 10%;"></div>
+                    <div id="theater-beat-markers"></div>
+                  </div>
+                  <div class="cinema-dialogue-controls">
+                    <span id="theater-vn-progress" class="cinema-progress-caption">-</span>
+                    <div class="cinema-control-cluster">
+                      <button id="theater-toggle-readmode" type="button" class="cinema-btn">展开全章</button>
+                      <button id="theater-autoplay-btn" type="button" class="cinema-btn">自动播放</button>
+                      <button id="theater-beat-prev" type="button" class="cinema-btn">← 上一段</button>
+                      <button id="theater-beat-next" type="button" class="cinema-btn is-primary">下一段 →</button>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <p id="theater-status" class="theater-status-bar" role="status" aria-live="polite"></p>
 
-              <div class="theater-stage">
-                <div id="theater-backdrop" class="theater-backdrop is-motion-on"></div>
-                <div class="theater-vignette"></div>
-
-                <div class="theater-stage-header">
-                  <div class="theater-stage-heading">
-                    <div id="theater-stage-kicker" class="theater-stage-kicker"></div>
-                    <h2 id="theater-stage-title" class="theater-stage-title">正在载入剧场…</h2>
-                  </div>
-                  <div class="theater-stage-tools">
-                    <button id="theater-gen-image" type="button" class="utility-button">渲染场景 CG</button>
-                    <button id="theater-gen-video" type="button" class="utility-button">渲染动态镜头 (I2V)</button>
-                    <button id="theater-toggle-motion" type="button" class="utility-button">微动镜：开</button>
-                  </div>
-                </div>
-
-                <div id="theater-cast-strip" class="theater-cast-strip" aria-label="登场人物视觉锚点"></div>
-
-                <div class="theater-vn-box">
-                  <div class="theater-vn-toolbar">
-                    <div class="theater-mode-tabs" role="group" aria-label="影游阅读模式">
-                      <button id="theater-mode-step" type="button" class="theater-mode-tab is-active">逐段影游模式</button>
-                      <button id="theater-mode-full" type="button" class="theater-mode-tab">全章沉浸阅读</button>
+              <!-- Overlay 1: Cinematic Choice Ceremony (Poster Cards) -->
+              <div id="theater-choices-overlay" class="cinema-overlay hidden" role="dialog" aria-label="命运抉择时刻">
+                <div class="cinema-overlay-inner">
+                  <div class="cinema-overlay-head">
+                    <div>
+                      <p class="cinema-overlay-kicker">Fate Divergence · 抉择时刻</p>
+                      <h2 id="theater-choices-heading">选择下一章命运走向</h2>
+                      <p class="cinema-overlay-sub">不用一次盲写几十章：挑一条分支精写，或勾选多条并行抽卡横评定稿。</p>
                     </div>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                      <button id="theater-refresh-choices" type="button" class="cinema-btn">重新构思 3 个分岔</button>
+                      <button id="theater-close-choices" type="button" class="cinema-btn">返回剧场 (Esc)</button>
+                    </div>
+                  </div>
+
+                  <div id="theater-choice-grid" class="cinema-poster-grid"></div>
+
+                  <div class="cinema-choice-bar">
                     <input
-                      id="theater-media-custom-prompt"
+                      id="theater-branch-note"
                       type="text"
-                      placeholder="可选：补充本幕镜头画面或运镜提示（如：雨丝特写、推近手部铜扣）"
-                      style="max-width: 420px; width: 100%; font-size: 12px; padding: 6px 10px;"
+                      placeholder="可选导演指令：例如「让顾行舟露出一处破绽，但别提前揭开黑玉全貌」"
                     />
-                  </div>
-                  <div id="theater-vn-body" class="theater-vn-body is-step-mode"></div>
-                  <div class="theater-vn-footer">
-                    <span id="theater-vn-progress" class="theater-vn-progress">-</span>
-                    <div class="theater-vn-controls">
-                      <button id="theater-beat-prev" type="button" class="utility-button">上一段</button>
-                      <button id="theater-beat-next" type="button">下一段 →</button>
-                    </div>
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#ead9c7;">
+                      <span>单线抽</span>
+                      <select id="theater-candidate-count">
+                        <option value="1" selected>1 版</option>
+                        <option value="2">2 版候选</option>
+                        <option value="3">3 版候选</option>
+                      </select>
+                    </label>
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#ead9c7;">
+                      <input id="theater-auto-image" type="checkbox" checked />
+                      <span>自动配镜</span>
+                    </label>
+                    <button id="theater-branch-selected" type="button" class="cinema-btn is-primary">并行生成所选候选</button>
                   </div>
                 </div>
               </div>
 
-              <div id="theater-siblings-bar" class="theater-siblings-bar hidden"></div>
+              <!-- Overlay 2: Detroit-style SVG Bezier Interactive Story Star-Map -->
+              <div id="theater-flowchart-overlay" class="cinema-overlay hidden" role="dialog" aria-label="世界线星图">
+                <div class="cinema-overlay-inner">
+                  <div class="cinema-overlay-head">
+                    <div>
+                      <p class="cinema-overlay-kicker">Worldline Flowchart · Save &amp; Load</p>
+                      <h2>世界线星图</h2>
+                      <p class="cinema-overlay-sub">鎏金光脉为当前正史主线，点击任意节点即刻读档切换；点击虚线星点可直接开启新分支。</p>
+                    </div>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                      <button id="theater-export-txt-flow" type="button" class="cinema-btn is-primary">导出正史全文 TXT</button>
+                      <button id="theater-close-flowchart" type="button" class="cinema-btn">返回剧场 (Esc)</button>
+                    </div>
+                  </div>
+                  <div class="cinema-flowchart-canvas">
+                    <div id="theater-flowchart-stage" class="cinema-flowchart-stage"></div>
+                  </div>
+                </div>
+              </div>
 
-              <section class="theater-section-card" aria-label="章末分岔抉择">
-                <div class="theater-section-head">
-                  <div>
-                    <p class="label">交互抉择 · 下一章</p>
-                    <h3 id="theater-choices-heading">选择下一章走向</h3>
-                    <p>不需要一次硬写几十章：挑一条分支精写，或勾选多条 / 选择多份候选一次生成后横评定稿。</p>
-                  </div>
-                  <div class="theater-choice-controls">
-                    <button id="theater-refresh-choices" type="button" class="utility-button">重新构思 3 个分岔</button>
-                  </div>
+              <!-- Right Glass Producer Drawer (LibTV / Metaso / Google Flow + Upload + Beats + VisualBible) -->
+              <aside id="theater-producer-drawer" class="cinema-drawer hidden" aria-label="制片与三平台工坊">
+                <div class="cinema-drawer-head">
+                  <h3>制片工坊 · 多平台视觉</h3>
+                  <button id="theater-close-drawer" type="button" class="cinema-btn" style="height:30px;padding:0 10px;">关闭</button>
                 </div>
-                <div id="theater-choice-grid" class="theater-choice-grid"></div>
-                <div class="theater-branch-toolbar">
-                  <input
-                    id="theater-branch-note"
-                    type="text"
-                    placeholder="可选导演指令：例如「让顾行舟露出一处破绽，但别提前揭开黑玉全貌」"
-                  />
-                  <label class="theater-choice-check">
-                    <span>单分支抽</span>
-                    <select id="theater-candidate-count" style="width: auto; padding: 5px 8px;">
-                      <option value="1" selected>1 版</option>
-                      <option value="2">2 版候选</option>
-                      <option value="3">3 版候选</option>
-                    </select>
-                  </label>
-                  <label class="theater-choice-check">
-                    <input id="theater-auto-image" type="checkbox" checked />
-                    <span>自动配场景图</span>
-                  </label>
-                  <button id="theater-branch-selected" type="button">并行生成所选候选</button>
+                <div class="cinema-drawer-tabs" role="tablist">
+                  <button type="button" class="cinema-drawer-tab is-active" data-drawer-tab="render">三平台渲染</button>
+                  <button type="button" class="cinema-drawer-tab" data-drawer-tab="handoff">分镜 &amp; 回传</button>
+                  <button type="button" class="cinema-drawer-tab" data-drawer-tab="beats">多幕拆镜</button>
+                  <button type="button" class="cinema-drawer-tab" data-drawer-tab="bible">视觉圣经</button>
                 </div>
-              </section>
 
-              <section class="theater-section-card" aria-label="世界线分支树">
-                <div class="theater-section-head">
-                  <div>
-                    <p class="label">世界线总览 · Save / Load</p>
-                    <h3>互动剧情树（点击任意节点即时读档或切平行线）</h3>
-                    <p>所有探索过的分岔与平行候选稿都会保留在树上，互不覆盖。高亮路径为当前正史主线。</p>
-                  </div>
-                </div>
-                <div id="theater-tree-lanes" class="theater-tree-lanes"></div>
-              </section>
+                <div class="cinema-drawer-body">
+                  <!-- Tab 1: Direct API Render -->
+                  <div class="cinema-drawer-panel" data-drawer-panel="render">
+                    <div class="cinema-card-mini">
+                      <label>
+                        <span>首选视频平台</span>
+                        <select id="theater-quick-video-provider">
+                          <option value="auto">自动检测已配置的平台</option>
+                          <option value="libtv">LibTV（liblib.tv · 可灵 / Seedance / 万相）</option>
+                          <option value="metaso">秘塔（MiniMax H3 · 高性价比长镜头）</option>
+                          <option value="gemini_flow">Google Flow / Gemini Veo（电影光影 + 原生音轨）</option>
+                          <option value="openai_compat">通用 OpenAI 兼容视频接口</option>
+                        </select>
+                      </label>
+                      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                        <label>
+                          <span>镜头时长（秒）</span>
+                          <select id="theater-quick-duration">
+                            <option value="5" selected>5 秒微动态循环</option>
+                            <option value="8">8 秒电影镜头</option>
+                            <option value="10">10 秒叙事镜头</option>
+                            <option value="15">15 秒长镜头（秘塔 H3）</option>
+                          </select>
+                        </label>
+                        <label style="display:flex;align-items:center;gap:8px;padding-top:18px;">
+                          <input id="theater-quick-audio" type="checkbox" checked style="width:auto;" />
+                          <span>启用原生环境音轨</span>
+                        </label>
+                      </div>
+                      <label>
+                        <span>补充画面或运镜提示（可选）</span>
+                        <textarea id="theater-media-custom-prompt" rows="2" placeholder="例如：缓慢推近手中铜扣，雨丝划过镜头，暖色灯火微晃"></textarea>
+                      </label>
+                      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                        <button id="theater-gen-image" type="button" class="cinema-btn">渲染本幕 CG</button>
+                        <button id="theater-gen-video" type="button" class="cinema-btn is-primary">渲染动态视频</button>
+                      </div>
+                    </div>
 
-              <details class="theater-visual-bible-details">
-                <summary>
-                  <span>全书视觉圣经（VisualBible · 锁定画风与人物外观锚点）</span>
-                  <span class="hint">展开编辑</span>
-                </summary>
-                <div class="theater-visual-bible-body">
-                  <div class="field-grid model-grid">
-                    <label class="field">
-                      <span>统一画风</span>
-                      <input id="vb-art-style" type="text" />
-                    </label>
-                    <label class="field">
-                      <span>主色调</span>
-                      <input id="vb-palette" type="text" />
-                    </label>
-                    <label class="field">
-                      <span>光影风格</span>
-                      <input id="vb-lighting" type="text" />
-                    </label>
-                    <label class="field">
-                      <span>镜头语言</span>
-                      <input id="vb-camera" type="text" />
-                    </label>
+                    <div class="cinema-card-mini">
+                      <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <span class="hint">静图微动镜与导出</span>
+                        <button id="theater-toggle-motion" type="button" class="cinema-btn" style="height:30px;padding:0 10px;">微动镜：开</button>
+                      </div>
+                      <div style="display:flex;gap:8px;">
+                        <button id="theater-export-txt" type="button" class="cinema-btn" style="flex:1;">导出当前世界线 TXT</button>
+                        <a class="cinema-btn" href="/studio/settings#visual-media-settings" style="text-decoration:none;">配置平台 Key</a>
+                      </div>
+                    </div>
                   </div>
-                  <label class="field">
-                    <span>禁止画面元素（Negative Prompt）</span>
-                    <input id="vb-negative" type="text" />
-                  </label>
-                  <label class="field">
-                    <span>人物外观锚点（每行一人：姓名 | 外貌神态 | 服饰 | 主色调）</span>
-                    <textarea id="vb-characters" rows="4"></textarea>
-                  </label>
-                  <div class="action-row">
-                    <button id="theater-save-vb" type="button">保存视觉圣经</button>
+
+                  <!-- Tab 2: Storyboard Pack Export & Drag-Drop Upload -->
+                  <div class="cinema-drawer-panel hidden" data-drawer-panel="handoff">
+                    <div id="theater-upload-dropzone" class="cinema-dropzone">
+                      <strong>拖拽或点击上传成品图片 / MP4</strong>
+                      <span>在 Google Flow / LibTV / 秘塔网页端出片后，直接拖进剧场即可秒绑播放（支持原生音轨）</span>
+                      <input id="theater-upload-media-input" type="file" accept="image/*,video/mp4,video/webm,video/quicktime" style="display:none;" />
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <strong style="font-size:13.5px;">三平台专属导演分镜卡</strong>
+                      <button id="theater-refresh-pack" type="button" class="cinema-btn" style="height:30px;padding:0 10px;">刷新 Prompt</button>
+                    </div>
+                    <div id="theater-pack-cards" style="display:grid;gap:12px;"></div>
+                  </div>
+
+                  <!-- Tab 3: Multi-Beat Staging -->
+                  <div class="cinema-drawer-panel hidden" data-drawer-panel="beats">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                      <div>
+                        <strong style="font-size:13.5px;">本章节拍分镜（Beats）</strong>
+                        <div class="hint">逐段阅读跨入新节拍时，舞台背景自动切镜</div>
+                      </div>
+                      <button id="theater-split-beats" type="button" class="cinema-btn is-primary" style="height:32px;padding:0 12px;">自动拆 3 幕</button>
+                    </div>
+                    <div id="theater-beats-list" style="display:grid;gap:10px;"></div>
+                  </div>
+
+                  <!-- Tab 4: VisualBible & Character Lock Portraits -->
+                  <div class="cinema-drawer-panel hidden" data-drawer-panel="bible">
+                    <div class="cinema-card-mini">
+                      <strong style="font-size:13.5px;">角色定妆锁脸图（立绘与一致性参考）</strong>
+                      <div id="theater-character-anchors-list" style="display:grid;gap:8px;"></div>
+                    </div>
+                    <div class="cinema-card-mini">
+                      <label><span>全书统一画风</span><input id="vb-art-style" type="text" /></label>
+                      <label><span>主色调</span><input id="vb-palette" type="text" /></label>
+                      <label><span>光影风格</span><input id="vb-lighting" type="text" /></label>
+                      <label><span>镜头语言</span><input id="vb-camera" type="text" /></label>
+                      <label><span>禁止画面元素</span><input id="vb-negative" type="text" /></label>
+                      <label><span>人物锚点（每行：姓名 | 外貌 | 服饰 | 主色）</span><textarea id="vb-characters" rows="4"></textarea></label>
+                      <button id="theater-save-vb" type="button" class="cinema-btn is-primary">保存视觉圣经</button>
+                    </div>
                   </div>
                 </div>
-              </details>
+              </aside>
+
+              <!-- Global Drag & Drop Curtain -->
+              <div id="theater-drag-curtain" class="cinema-drag-curtain hidden">
+                <div>
+                  <p class="cinema-overlay-kicker">Drop To Bind Scene Asset</p>
+                  <h2 style="font-family:var(--font-display);font-size:28px;margin:8px 0;">松手即刻绑定到当前剧场</h2>
+                  <p class="hint">支持 LibTV / 秘塔 / Google Flow 导出的 MP4 / WebM 视频与 PNG / JPG 场景 CG</p>
+                </div>
+              </div>
             </div>
           </section>
 
@@ -863,53 +975,89 @@
               <div class="quickstart-panel-head">
                 <div>
                   <p class="label">视觉与视频模型</p>
-                  <strong>生图（CG）与图生视频（I2V）配置</strong>
+                  <strong>LibTV · 秘塔 · Google Flow（Gemini Veo）与通用生图配置</strong>
                 </div>
               </div>
               <p class="field-note">
-                用于「互动影游」页的场景 CG 与微动态镜头渲染。留空时默认使用内置电影感氛围分镜图与慢推镜动效，零 Key 也可体验。
+                用于「互动影游」页的场景 CG 与动态视频渲染。如果不填写 Key，也可在影游「制片工坊」直接复制三平台导演分镜卡去网页端出片，再把成品图/MP4 拖回舞台。
               </p>
               <div class="field-grid model-grid">
                 <label class="field">
+                  <span>首选视频平台</span>
+                  <select id="media-video-provider">
+                    <option value="auto">自动检测（LibTV → 秘塔 → Google Flow）</option>
+                    <option value="libtv">LibTV（liblib.tv OpenAPI）</option>
+                    <option value="metaso">秘塔（MiniMax H3 视频 API）</option>
+                    <option value="gemini_flow">Google Flow / Gemini Veo API</option>
+                    <option value="openai_compat">通用 OpenAI 兼容视频接口</option>
+                    <option value="disabled">关闭直连视频（仅拖拽回传与慢推镜）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>LibTV Access Key</span>
+                  <input id="media-libtv-key" type="password" placeholder="LIBTV_ACCESS_KEY（liblib.tv 获取）" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>LibTV 模型 / Endpoint</span>
+                  <input id="media-libtv-model" type="text" placeholder="例如 kling-v2 / seedance-pro" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>LibTV Base URL</span>
+                  <input id="media-libtv-base-url" type="url" placeholder="默认 https://im.liblib.tv" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>秘塔 API Key</span>
+                  <input id="media-metaso-key" type="password" placeholder="METASO_API_KEY（MiniMax H3）" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>秘塔视频模型</span>
+                  <input id="media-metaso-model" type="text" placeholder="默认 minimax-h3" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>秘塔 Base URL</span>
+                  <input id="media-metaso-base-url" type="url" placeholder="默认 https://api.metaso.cn/v1" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>Google Flow / Gemini Key</span>
+                  <input id="media-gemini-key" type="password" placeholder="GEMINI_API_KEY（Veo / Imagen）" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>Gemini 视频模型</span>
+                  <input id="media-gemini-video-model" type="text" placeholder="默认 veo-3.1-generate-preview" autocomplete="off" />
+                </label>
+                <label class="field">
                   <span>生图提供方</span>
                   <select id="media-image-provider">
-                    <option value="auto">自动检测（无 Key 则用氛围分镜）</option>
-                    <option value="openai">OpenAI 兼容（gpt-image / Flux / 即梦代理）</option>
-                    <option value="gemini">Google Gemini 图像</option>
+                    <option value="auto">自动检测（无 Key 则用内置电影分镜）</option>
+                    <option value="libtv">LibTV（liblib.tv）</option>
+                    <option value="gemini">Google Gemini / Nano Banana</option>
+                    <option value="openai">OpenAI 兼容（gpt-image / Flux）</option>
                     <option value="comfyui">本地 ComfyUI</option>
                     <option value="storyboard_svg">内置电影氛围分镜（免 Key）</option>
                   </select>
                 </label>
                 <label class="field">
-                  <span>生图模型名</span>
-                  <input id="media-image-model" type="text" placeholder="例如 gpt-image-1 / flux-pro" autocomplete="off" />
+                  <span>通用生图模型 / Endpoint</span>
+                  <input id="media-image-model" type="text" placeholder="例如 gpt-image-1 / gemini-2.5-flash-image-preview" autocomplete="off" />
                 </label>
                 <label class="field">
-                  <span>生图 API Endpoint</span>
-                  <input id="media-image-base-url" type="url" placeholder="例如 https://api.openai.com/v1" autocomplete="off" />
+                  <span>通用生图 API Base URL</span>
+                  <input id="media-image-base-url" type="url" placeholder="留空使用平台默认地址" autocomplete="off" />
                 </label>
                 <label class="field">
-                  <span>生图 API Key</span>
+                  <span>通用生图 API Key</span>
                   <input id="media-image-api-key" type="password" placeholder="仅当前页有效，不落盘" autocomplete="off" />
                 </label>
                 <label class="field">
-                  <span>视频提供方（I2V）</span>
-                  <select id="media-video-provider">
-                    <option value="auto">自动检测（未配置时启用 CSS 慢推镜）</option>
-                    <option value="openai_compat">OpenAI 兼容视频接口（可灵 / 即梦 / Sora 代理）</option>
-                    <option value="disabled">关闭视频生成</option>
-                  </select>
-                </label>
-                <label class="field">
-                  <span>视频模型名</span>
-                  <input id="media-video-model" type="text" placeholder="例如 sora-2 / kling-v2-i2v" autocomplete="off" />
-                </label>
-                <label class="field">
-                  <span>视频 API Endpoint</span>
+                  <span>通用视频 Endpoint</span>
                   <input id="media-video-base-url" type="url" placeholder="兼容 /videos/generations 接口地址" autocomplete="off" />
                 </label>
                 <label class="field">
-                  <span>视频 API Key</span>
+                  <span>通用视频模型 / Key</span>
+                  <input id="media-video-model" type="text" placeholder="例如 sora-2" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>通用视频 Key</span>
                   <input id="media-video-api-key" type="password" placeholder="仅当前页有效，不落盘" autocomplete="off" />
                 </label>
                 <label class="field model-span-wide">
@@ -1029,7 +1177,7 @@
     </div>
 
     <script src="/static/manuscript-transfer.js" defer></script>
-    <script src="/static/story-theater.js?v=theater-v1" defer></script>
+    <script src="/static/story-theater.js?v=theater-v2" defer></script>
     <script src="/static/app.js?v=studio-workflow-v10" defer></script>
   </body>
 </html>

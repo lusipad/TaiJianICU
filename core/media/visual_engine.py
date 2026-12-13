@@ -137,7 +137,7 @@ class DirectorStoryboardPackBuilder:
                 recommended_role="高性价比 10–15 秒长镜头连贯叙事主力",
                 aspect_ratio="16:9",
                 duration_hint="10s–15s",
-                prompt=f"[15秒一镜到底·互动剧场镜头] {base_scene}\n节奏推进：{motion_zh}。前5秒建立环境氛围，中段人物微转头/抬手互动，后5秒停留在悬念细节上。",
+                prompt=f"[15秒一镜到底·互动剧场镜头] {base_scene}\n节奏推进：{motion_zh.rstrip('。')}。前5秒建立环境氛围，中段人物微转头/抬手互动，后5秒停留在悬念细节上。",
                 negative_prompt=visual_bible.negative_prompt,
                 audio_note="适合连续镜头直出，避免中段突然切景",
                 workflow_tip="可直接配置 METASO_API_KEY 一键渲染，或在网页端出片后拖回舞台替换。",
@@ -195,16 +195,17 @@ class VisualPromptComposer:
             )
             if desc:
                 character_lines.append(desc)
+        clean = lambda s: (s or "").strip().rstrip("。.;； ")
         parts = [
-            f"作品《{work_title}》互动影游关键场景：{node_title}。",
-            f"画风：{visual_bible.art_style}。",
-            f"色彩：{visual_bible.palette}。" if visual_bible.palette else "",
-            f"光影：{visual_bible.lighting}。" if visual_bible.lighting else "",
-            f"构图：{visual_bible.camera_language}。" if visual_bible.camera_language else "",
+            f"作品《{work_title}》互动影游关键场景：{clean(node_title)}。",
+            f"画风：{clean(visual_bible.art_style)}。",
+            f"色彩：{clean(visual_bible.palette)}。" if clean(visual_bible.palette) else "",
+            f"光影：{clean(visual_bible.lighting)}。" if clean(visual_bible.lighting) else "",
+            f"构图：{clean(visual_bible.camera_language)}。" if clean(visual_bible.camera_language) else "",
             ("出场人物外观锚点：" + "；".join(character_lines) + "。") if character_lines else "",
-            f"画面剧情：{excerpt}。" if excerpt else "",
-            f"导演补充要求：{custom_prompt.strip()}。" if custom_prompt.strip() else "",
-            f"禁止出现：{visual_bible.negative_prompt}。" if visual_bible.negative_prompt else "",
+            f"画面剧情：{clean(excerpt)}。" if clean(excerpt) else "",
+            f"导演补充要求：{clean(custom_prompt)}。" if clean(custom_prompt) else "",
+            f"禁止出现：{clean(visual_bible.negative_prompt)}。" if clean(visual_bible.negative_prompt) else "",
         ]
         return " ".join(part for part in parts if part).strip()
 
@@ -217,13 +218,14 @@ class VisualPromptComposer:
         custom_prompt: str = "",
     ) -> str:
         excerpt = re.sub(r"\s+", " ", (scene_text or "").strip())[:160]
+        clean = lambda s: (s or "").strip().rstrip("。.;； ")
         parts = [
-            f"为互动视觉小说《{node_title}》生成 4–5 秒电影感微动态循环镜头（I2V）。",
+            f"为互动视觉小说《{clean(node_title)}》生成 4–5 秒电影感微动态循环镜头（I2V）。",
             "镜头缓慢推进或轻微呼吸晃动，保持人物容貌、服饰与画面构图高度稳定，不切镜、不剧烈形变。",
             "重点表现环境微动态：细雨斜落、灯火或烛光轻晃、薄雾流动、衣袂或发丝微动、人物眼神轻移。",
-            f"光影氛围：{visual_bible.lighting}。" if visual_bible.lighting else "",
-            f"对应剧情：{excerpt}。" if excerpt else "",
-            f"附加运镜要求：{custom_prompt.strip()}。" if custom_prompt.strip() else "",
+            f"光影氛围：{clean(visual_bible.lighting)}。" if clean(visual_bible.lighting) else "",
+            f"对应剧情：{clean(excerpt)}。" if clean(excerpt) else "",
+            f"附加运镜要求：{clean(custom_prompt)}。" if clean(custom_prompt) else "",
         ]
         return " ".join(part for part in parts if part).strip()
 

@@ -139,7 +139,8 @@ test("互动影游支持逐段推进、平行线切换与多候选分支派发",
   await page.locator("#theater-beat-next").click();
   assert.match(await page.locator("#theater-vn-body").innerText(), /第二段/);
 
-  // Select two choices for parallel candidate generation
+  // Open Fate Divergence overlay and select two choices for parallel candidate generation
+  await page.locator("#theater-open-choices").click();
   await page.locator('[data-theater-check-choice="c1"]').check();
   await page.locator('[data-theater-check-choice="c2"]').check();
   await page.locator("#theater-branch-selected").click();
