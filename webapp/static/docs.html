@@ -3,41 +3,167 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>指南 · TaiJianICU</title>
+    <title>文档中心 · TaiJianICU</title>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="stylesheet" href="/static/base.css">
     <link rel="stylesheet" href="/static/landing.css">
   </head>
   <body class="landing-body">
     <a class="skip-link" href="#main">跳到正文</a>
-    <header class="site-header">
-      <a class="site-brand" href="/"><span class="brand-mark" aria-hidden="true">笔</span>TaiJianICU</a>
-      <nav aria-label="主导航">
-        <a href="/product">产品</a>
-        <a href="/showcase">案例</a>
-        <a href="/docs" aria-current="page">指南</a>
-        <a href="/about">关于</a>
-      </nav>
-      <a class="site-studio" href="/studio">工作台 <span aria-hidden="true">↗</span></a>
-    </header>
+
+    <div class="site-header-wrap">
+      <header class="site-header">
+        <a class="site-brand" href="/">
+          <span class="brand-mark" aria-hidden="true">笔</span>
+          <span>
+            TaiJianICU
+            <span class="brand-sub">Cinema &amp; Studio</span>
+          </span>
+        </a>
+        <nav class="site-nav" aria-label="主导航">
+          <a href="/play">互动大厅</a>
+          <a href="/product">产品方案</a>
+          <a href="/showcase">实测案例</a>
+          <a href="/docs" aria-current="page">文档中心</a>
+          <a href="/about">关于</a>
+        </nav>
+        <div class="site-actions">
+          <a class="nav-cta-play" href="/play/sample_novel">立即试玩</a>
+          <a class="nav-cta-studio" href="/studio">创作工作台</a>
+        </div>
+      </header>
+    </div>
+
     <main id="main" class="public-page">
-      <header class="page-intro"><h1>文档中心</h1><p>从一份原稿开始，选择适合这次写作的方式。</p></header><section class="guide-list" aria-label="使用指南">
-        <article class="guide-row">
-          <h2>第一次打开</h2><p>进入 Studio，选择原创样例试看。随附的原稿和续写节选可直接对照阅读，无需配置模型。</p><a class="text-link" href="/studio/start#quickstart-sample">打开样例 <span aria-hidden="true">↗</span></a>
+      <header class="page-intro">
+        <span class="eyebrow-pill">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          USER GUIDE · 阅读者游玩 × 创作者制片指南
+        </span>
+        <h1>文档中心</h1>
+        <p>
+          无论你是想马上试玩互动影游的阅读者，还是要把长篇原稿做成可发布互动剧的创作者，都可以按下面指南直接上手。
+        </p>
+      </header>
+
+      <section class="docs-grid" aria-label="使用指南">
+        <article class="doc-card">
+          <p class="eyebrow">READER GUIDE · 游玩与存档</p>
+          <h2>阅读者游玩与 S/L 存档</h2>
+          <p>
+            从互动大厅点选任意作品即可入场。内置的《雨夜追魂》无需任何模型密钥即可完整通关全部 8 幕节点与 4 重结局。
+          </p>
+          <ol class="doc-steps">
+            <li><strong>推进与抉择</strong>：点击画面或按空格推进逐句台词，遇到分支选项时按你的判断决定人物走向。</li>
+            <li><strong>线索门槛与世界线星图</strong>：搜集到的关键物证会解锁隐藏选项，打开星图可随时跳回历史节点探索新支线。</li>
+            <li><strong>本地 S/L 存档与离线导出</strong>：支持 3 槽位浏览器本地存读档与雨夜声景开关；点击「离线 HTML」可下载零依赖单文件版本，断网双击浏览器即可游玩。</li>
+          </ol>
+          <div class="doc-card-foot">
+            <a class="text-link" href="/play/sample_novel">试玩《雨夜追魂》 <span aria-hidden="true">→</span></a>
+            <a class="text-link" href="/play">打开互动大厅 <span aria-hidden="true">↗</span></a>
+          </div>
         </article>
-        <article class="guide-row">
-          <h2>断网继续写</h2><p>先在联网时打开本机稿本，等页面提示可以离线重开后，收藏稿本地址。稿件保存在当前浏览器，换设备前请导出 TXT。</p><a class="text-link" href="/static/manuscript.html">打开本机稿本 <span aria-hidden="true">↗</span></a>
+
+        <article class="doc-card">
+          <p class="eyebrow">PUBLISHING · 创作者上线</p>
+          <h2>一键发布到互动大厅</h2>
+          <p>
+            在创作工作台完成续写并展开互动剧场后，只需一步即可把你的故事分享给阅读者，同时保障隐私与密钥安全。
+          </p>
+          <ol class="doc-steps">
+            <li>在 Studio 互动剧场顶部工具栏点击<strong>「发布给阅读者」</strong>按钮。</li>
+            <li>填写作品标题、副标题、作者署名、题材标签与简介，并决定是否开启「允许阅读者自由探索未生成支线」。</li>
+            <li>提交发布后立即获得独立链接 <code>/play/&lt;work_id&gt;</code> 与离线 HTML 下载地址；公开页仅暴露脱敏剧情树，绝不泄露本机路径或 API Key，随时支持更新或撤回下架。</li>
+          </ol>
+          <div class="doc-card-foot">
+            <a class="text-link" href="/studio/theater">进入互动剧场 <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href="/studio/start#quickstart-sample">先试看原创样例 <span aria-hidden="true">↗</span></a>
+          </div>
         </article>
-        <article class="guide-row">
-          <h2>调用模型</h2><p>打开设置，检查模型地址和连接。回到「在线续写」导入原稿，分析结束后在导演计划中选定走向。</p><a class="text-link" href="/studio/settings#bring-your-own-api">配置模型 <span aria-hidden="true">↗</span></a>
+
+        <article class="doc-card full-span">
+          <p class="eyebrow">CINEMA PRODUCTION · 视听工作流</p>
+          <h2>LibTV / 秘塔 / Google Flow 视听接入指南</h2>
+          <p>
+            想让每个关键剧幕动起来？互动剧场内置多平台分镜制片面板，将章节内容自动转译为可直接粘贴的镜头提示词，并支持本地 MP4 拖拽回填。
+          </p>
+          <div class="platform-grid" style="margin-top: 8px;">
+            <div class="platform-card">
+              <span class="meta-chip gold" style="align-self: flex-start;">Step A · LibTV</span>
+              <h3>角色一致分镜出片</h3>
+              <p>在剧场制片抽屉选择 <strong>LibTV</strong> 模式复制分镜脚本与角色锚点，生成 MP4 后拖入当前剧幕媒体槽，即刻替代静态底图循环播放。</p>
+            </div>
+            <div class="platform-card">
+              <span class="meta-chip sky" style="align-self: flex-start;">Step B · 秘塔（MiniMax H3）</span>
+              <h3>氛围空镜与动态演出</h3>
+              <p>选择 <strong>秘塔（MiniMax H3）</strong> 镜头词预设，快速生成雨夜街巷、烛火摇曳与人物情绪推镜视频，搭配 Web Audio 声景获得完整影游质感。</p>
+            </div>
+            <div class="platform-card">
+              <span class="meta-chip emerald" style="align-self: flex-start;">Step C · Google Flow（Veo）</span>
+              <h3>电影级高潮终幕渲染</h3>
+              <p>复制 <strong>Google Flow（Veo）</strong> 摄影机运镜与光影提示词渲染高潮片段，导出 MP4 回填至真结局节点；发布给阅读者后媒体资源将自动安全映射播放。</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="doc-card">
+          <p class="eyebrow">OFFLINE MANUSCRIPT · 离线写作</p>
+          <h2>断网继续写（本机稿本）</h2>
+          <p>
+            先在联网时打开本机稿本，等页面提示可以离线重开后收藏地址。原稿、续写和评语保存在当前浏览器中，无需服务器也能写作，换设备前导出 TXT 留存副本即可。
+          </p>
+          <div class="doc-card-foot">
+            <a class="text-link" href="/static/manuscript.html">打开本机稿本 <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+
+        <article class="doc-card">
+          <p class="eyebrow">MODEL SETUP · 自带模型配置</p>
+          <h2>调用模型与运行参数</h2>
+          <p>
+            打开 Studio 设置页配置自定义兼容端点、模型名称与 API Key 并执行连接测试。回到「在线续写」导入原稿，分析完成后即可在导演计划中选定走向；若读者在阅读页进行自由支线探索，也支持自带临时模型参数（绝不落盘）。
+          </p>
+          <div class="doc-card-foot">
+            <a class="text-link" href="/studio/settings#bring-your-own-api">配置模型 <span aria-hidden="true">↗</span></a>
+          </div>
         </article>
       </section>
-      <section id="standalone-download" class="download-strip"><div><h2>桌面版下载</h2><p>下载并解压，双击 Windows 的 TaiJianICU.exe 或 macOS 的 TaiJianICU.app。使用 DeepSeek 时可在 .env 中填写 DEEPSEEK_API_KEY。</p></div><div class="download-links" aria-label="下载桌面版">
-          <a href="https://github.com/lusipad/TaiJianICU/releases/latest/download/TaiJianICU-windows-x64.zip">Windows x64</a>
-          <a href="https://github.com/lusipad/TaiJianICU/releases/latest/download/TaiJianICU-macos-arm64.zip">macOS Apple Silicon</a>
-          <a href="https://github.com/lusipad/TaiJianICU/releases/latest/download/TaiJianICU-macos-x64.zip">macOS Intel</a>
-        </div></section>
+
+      <section id="standalone-download" style="margin-top: 40px;" aria-labelledby="docs-download-heading">
+        <div class="download-strip">
+          <div class="download-copy">
+            <p class="eyebrow">STANDALONE RELEASE · 桌面单文件包</p>
+            <h2 id="docs-download-heading">桌面版下载与本地环境变量</h2>
+            <p>
+              下载并解压对应系统发布包，双击 Windows 的 <code>TaiJianICU.exe</code> 或 macOS 的 <code>TaiJianICU.app</code> 即可启动完整本地服务。使用 DeepSeek 模型时，可在同目录 <code>.env</code> 中填写 <code>DEEPSEEK_API_KEY</code>，也可以启动后直接在页面设置中配置。
+            </p>
+          </div>
+          <div class="download-links" aria-label="下载桌面版">
+            <a class="download-pill" href="https://github.com/lusipad/TaiJianICU/releases/latest/download/TaiJianICU-windows-x64.zip">Windows x64</a>
+            <a class="download-pill" href="https://github.com/lusipad/TaiJianICU/releases/latest/download/TaiJianICU-macos-arm64.zip">macOS Apple Silicon</a>
+            <a class="download-pill" href="https://github.com/lusipad/TaiJianICU/releases/latest/download/TaiJianICU-macos-x64.zip">macOS Intel</a>
+            <a class="download-pill subtle" href="https://github.com/lusipad/TaiJianICU/releases/latest">全部版本 ↗</a>
+          </div>
+        </div>
+      </section>
     </main>
-    <footer class="site-footer"><span>TaiJianICU</span><a href="/docs#standalone-download">桌面版下载</a></footer>
+
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <div class="footer-brand">
+          <strong>TaiJianICU</strong>
+          <span>给阅读者的互动影游放映厅 · 给创作者的续写制片工坊</span>
+        </div>
+        <div class="footer-links">
+          <a href="/play">互动大厅</a>
+          <a href="/play/sample_novel">试玩《雨夜追魂》</a>
+          <a href="/studio">创作工作台</a>
+          <a href="/static/manuscript.html">本机稿本</a>
+          <a href="/docs#standalone-download">桌面版下载</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="/static/landing.js" defer></script>
   </body>
 </html>

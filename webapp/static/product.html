@@ -3,39 +3,191 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>产品 · TaiJianICU</title>
+    <title>产品方案 · TaiJianICU</title>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="stylesheet" href="/static/base.css">
     <link rel="stylesheet" href="/static/landing.css">
   </head>
   <body class="landing-body">
     <a class="skip-link" href="#main">跳到正文</a>
-    <header class="site-header">
-      <a class="site-brand" href="/"><span class="brand-mark" aria-hidden="true">笔</span>TaiJianICU</a>
-      <nav aria-label="主导航">
-        <a href="/product" aria-current="page">产品</a>
-        <a href="/showcase">案例</a>
-        <a href="/docs">指南</a>
-        <a href="/about">关于</a>
-      </nav>
-      <a class="site-studio" href="/studio">工作台 <span aria-hidden="true">↗</span></a>
-    </header>
+
+    <div class="site-header-wrap">
+      <header class="site-header">
+        <a class="site-brand" href="/">
+          <span class="brand-mark" aria-hidden="true">笔</span>
+          <span>
+            TaiJianICU
+            <span class="brand-sub">Cinema &amp; Studio</span>
+          </span>
+        </a>
+        <nav class="site-nav" aria-label="主导航">
+          <a href="/play">互动大厅</a>
+          <a href="/product" aria-current="page">产品方案</a>
+          <a href="/showcase">实测案例</a>
+          <a href="/docs">文档中心</a>
+          <a href="/about">关于</a>
+        </nav>
+        <div class="site-actions">
+          <a class="nav-cta-play" href="/play/sample_novel">立即试玩</a>
+          <a class="nav-cta-studio" href="/studio">创作工作台</a>
+        </div>
+      </header>
+    </div>
+
     <main id="main" class="public-page">
-      <header class="page-intro"><h1>从原稿到下一章</h1><p>按你的写作顺序使用工作台。随时可以带着稿本离开，也可以回来继续。</p></header><section class="guide-list" aria-label="创作流程">
-        <article class="guide-row">
-          <h2>打开原稿</h2><p>在本机稿本里导入或直接写作。需要模型分析时，从「在线续写」导入原著，或先用原创样例熟悉流程。</p><a class="text-link" href="/studio/start">开始任务 <span aria-hidden="true">↗</span></a>
+      <header class="page-intro">
+        <span class="eyebrow-pill">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          PRODUCTION PIPELINE · 五步影游制片工作流
+        </span>
+        <h1>从原稿到下一章，<br>再到<span>可发布的互动影游</span></h1>
+        <p>
+          按作者的真实创作顺序组织工作台：先锁住原著声纹与人物弧光，再逐幕产出多候选分支、配齐电影画面与声景，最后一键上架互动大厅或导出离线影游包。
+        </p>
+        <div class="page-intro-actions">
+          <a class="button primary" href="/studio/start#quickstart-sample">用原创样例走一遍流程 <span aria-hidden="true">→</span></a>
+          <a class="button secondary" href="/play/sample_novel">先体验最终影游成品</a>
+        </div>
+      </header>
+
+      <section class="workflow-timeline" aria-label="五步制片工作流">
+        <article class="workflow-step">
+          <div class="step-num">01</div>
+          <div>
+            <h2>导入原稿与声纹建档</h2>
+            <p>
+              在本机稿本里离线起稿，或在「在线续写」导入长篇 TXT 原稿；系统自动建立世界观事实、人物档案、作者声口特征与未回收伏笔库。也可以先用内置原创样例零门槛熟悉全流程。
+            </p>
+            <div class="step-tags">
+              <span class="meta-chip">TXT 原稿解析</span>
+              <span class="meta-chip">作者声纹提取</span>
+              <span class="meta-chip">伏笔与人物图谱</span>
+            </div>
+          </div>
+          <a class="text-link" href="/studio/start">开始任务 <span aria-hidden="true">↗</span></a>
         </article>
-        <article class="guide-row">
-          <h2>决定人物走向</h2><p>模型分析作者声纹、人物和伏笔后，你可以选择人物走向，在导演计划里写下本章要遵守的约束。</p><a class="text-link" href="/studio/director">查看导演计划 <span aria-hidden="true">↗</span></a>
+
+        <article class="workflow-step">
+          <div class="step-num">02</div>
+          <div>
+            <h2>导演定调与人物走向</h2>
+            <p>
+              模型完成原稿诊断后，你可以亲自选定人物弧光走向，并在导演计划中写下本章必须遵守的场景约束、禁写泄漏词与语言风格寄存器，确保下一章不跑偏、不 OOC。
+            </p>
+            <div class="step-tags">
+              <span class="meta-chip">人物弧光选择</span>
+              <span class="meta-chip">导演约束转译</span>
+              <span class="meta-chip">章节窗口编排</span>
+            </div>
+          </div>
+          <a class="text-link" href="/studio/director">查看导演计划 <span aria-hidden="true">↗</span></a>
         </article>
-        <article class="guide-row">
-          <h2>阅读与评审</h2><p>从章节队列打开最新结果，连读原文断点与续写，查看证据，记录修改意见。</p><a class="text-link" href="/studio/review">进入单章评审 <span aria-hidden="true">↗</span></a>
+
+        <article class="workflow-step">
+          <div class="step-num">03</div>
+          <div>
+            <h2>多候选续写与盲测评审</h2>
+            <p>
+              从章节队列打开最新候选结果，将原文断点与续写正文并排连读，逐项核查连贯性、人物声口、世界观一致性与剧情推进证据，记录修订意见并亲手裁定你的「正史」版本。
+            </p>
+            <div class="step-tags">
+              <span class="meta-chip">原文断点连读</span>
+              <span class="meta-chip">五维盲测报告</span>
+              <span class="meta-chip">修订提示重跑</span>
+            </div>
+          </div>
+          <a class="text-link" href="/studio/review">进入单章评审 <span aria-hidden="true">↗</span></a>
         </article>
-        <article class="guide-row">
-          <h2>留下你的定稿</h2><p>在本机稿本中修订文字、写评语、导出 TXT。下次在同一浏览器打开即可接着写。</p><a class="text-link" href="/static/manuscript.html">打开本机稿本 <span aria-hidden="true">↗</span></a>
+
+        <article class="workflow-step">
+          <div class="step-num">04</div>
+          <div>
+            <h2>分镜互动剧场 × 三大视频制片工作流</h2>
+            <p>
+              将章节文本展开为可玩的互动剧情树：设计多分支选项、隐藏线索门槛与人物羁绊，并在制片抽屉一键生成适配 <strong>LibTV</strong>、<strong>秘塔（MiniMax H3）</strong> 与 <strong>Google Flow（Veo）</strong> 的电影分镜提示词，渲染完成后的 MP4 片段直接拖拽回填到对应剧幕即可全屏播放。
+            </p>
+            <div class="step-tags">
+              <span class="meta-chip gold">互动剧情树</span>
+              <span class="meta-chip sky">LibTV / 秘塔 / Google Flow</span>
+              <span class="meta-chip">MP4 拖拽回填</span>
+              <span class="meta-chip">Web Audio 声景</span>
+            </div>
+          </div>
+          <a class="text-link" href="/studio/theater">打开互动剧场 <span aria-hidden="true">↗</span></a>
+        </article>
+
+        <article class="workflow-step">
+          <div class="step-num">05</div>
+          <div>
+            <h2>一键发布给阅读者 &amp; 离线单文件交付</h2>
+            <p>
+              在剧场顶栏点击「发布给阅读者」，填写标题、简介、题材标签与支线探索权限，即刻生成专属 <code>/play/&lt;work_id&gt;</code> 放映厅页面；读者可体验多槽位 S/L 存档与世界线星图，也能一键下载零依赖离线单文件影游 HTML 或在本机稿本导出 TXT 定稿。
+            </p>
+            <div class="step-tags">
+              <span class="meta-chip emerald">一键发布 /play</span>
+              <span class="meta-chip">单文件离线影游 HTML</span>
+              <span class="meta-chip">本机稿本 TXT 导出</span>
+            </div>
+          </div>
+          <a class="text-link" href="/play">逛互动大厅 <span aria-hidden="true">↗</span></a>
         </article>
       </section>
+
+      <section style="margin-top: 56px;" aria-labelledby="video-matrix-heading">
+        <div class="section-head">
+          <div class="section-head-copy">
+            <p class="eyebrow">VISUAL PRODUCTION · 视听分镜接入</p>
+            <h2 id="video-matrix-heading" class="section-title">三大 AI 视频平台分镜制片协同</h2>
+            <p class="section-desc">
+              互动剧场内置分镜导演台，自动按节点情绪、景别与角色外貌生成结构化视频提示词，无需手写冗长英文 Prompt，渲染好的 MP4 拖入节点即刻生效。
+            </p>
+          </div>
+        </div>
+
+        <div class="platform-grid">
+          <article class="platform-card">
+            <span class="meta-chip gold" style="align-self: flex-start;">中文影视分镜首选</span>
+            <h3>LibTV</h3>
+            <p>
+              一键导出贴合中文语境的镜头语言与角色一致性脚本，适合古风悬疑、都市言情与群像对峙场景的连续出片，生成 MP4 后直接拖回剧场节点。
+            </p>
+          </article>
+
+          <article class="platform-card">
+            <span class="meta-chip sky" style="align-self: flex-start;">高速动效与镜头运动</span>
+            <h3>秘塔（MiniMax H3）</h3>
+            <p>
+              针对光影氛围、雨夜空镜与细腻人物微表情优化镜头运动指令，快速产出高质感电影级循环背景视频，与剧场立绘和打字机台词无缝衔接。
+            </p>
+          </article>
+
+          <article class="platform-card">
+            <span class="meta-chip emerald" style="align-self: flex-start;">电影级光影与运镜</span>
+            <h3>Google Flow（Veo）</h3>
+            <p>
+              生成电影摄影机级别的景别、色调与镜头调度提示词，适合高潮转折与隐藏真结局终幕大片渲染，让每一部互动小说拥有院线级定格视觉。
+            </p>
+          </article>
+        </div>
+      </section>
     </main>
-    <footer class="site-footer"><span>TaiJianICU</span><a href="/docs#standalone-download">桌面版下载</a></footer>
+
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <div class="footer-brand">
+          <strong>TaiJianICU</strong>
+          <span>给阅读者的互动影游放映厅 · 给创作者的续写制片工坊</span>
+        </div>
+        <div class="footer-links">
+          <a href="/play">互动大厅</a>
+          <a href="/play/sample_novel">试玩《雨夜追魂》</a>
+          <a href="/studio">创作工作台</a>
+          <a href="/static/manuscript.html">本机稿本</a>
+          <a href="/docs#standalone-download">桌面版下载</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="/static/landing.js" defer></script>
   </body>
 </html>
