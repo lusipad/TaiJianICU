@@ -61,6 +61,32 @@ class StoryVisualBeat(_StrictTreeModel):
     media: StoryNodeMedia = Field(default_factory=StoryNodeMedia)
 
 
+class StoryRelationshipState(_StrictTreeModel):
+    character_name: str
+    role_tag: str = ""
+    trust: int = Field(default=0, ge=-5, le=5)
+    tension: int = Field(default=3, ge=0, le=10)
+    mood: str = "克制"
+    note: str = ""
+
+
+class StoryClueItem(_StrictTreeModel):
+    clue_id: str
+    name: str
+    category: Literal["物证", "暗号", "隐秘", "人物"] = "物证"
+    summary: str = ""
+    acquired_at_node: str = "root"
+    is_key: bool = False
+
+
+class StoryEndingInfo(_StrictTreeModel):
+    ending_code: str
+    title: str
+    tier: Literal["true", "good", "normal", "bad"] = "normal"
+    epilogue: str = ""
+    unlock_summary: str = ""
+
+
 class StoryChoiceOption(_StrictTreeModel):
     id: str
     title: str
@@ -75,6 +101,10 @@ class StoryChoiceOption(_StrictTreeModel):
     scene_visual_hint: str = ""
     preview_image_filename: str | None = None
     preview_image_url: str | None = None
+    required_clue_ids: list[str] = Field(default_factory=list)
+    stat_effects: list[str] = Field(default_factory=list)
+    is_secret: bool = False
+    is_custom_action: bool = False
     child_node_ids: list[str] = Field(default_factory=list)
 
 
@@ -83,12 +113,14 @@ class StoryBranchNode(_StrictTreeModel):
     parent_id: str | None = None
     chapter_number: int = Field(ge=0)
     title: str
+    chapter_subtitle: str = ""
     branch_label: str = ""
     choice_id: str | None = None
     choice_title: str = ""
     variant_index: int = Field(default=1, ge=1)
     text: str = ""
     summary: str = ""
+    ambience_preset: Literal["rain_night", "teahouse_ember", "river_fog", "dawn_tension", "silent"] = "rain_night"
     status: Literal[
         "root",
         "generating",
@@ -101,6 +133,10 @@ class StoryBranchNode(_StrictTreeModel):
     blind_summary: str = ""
     error_message: str | None = None
     source_run_id: str | None = None
+    relationships: list[StoryRelationshipState] = Field(default_factory=list)
+    clues: list[StoryClueItem] = Field(default_factory=list)
+    consequence_notices: list[str] = Field(default_factory=list)
+    ending: StoryEndingInfo | None = None
     choices: list[StoryChoiceOption] = Field(default_factory=list)
     beats: list[StoryVisualBeat] = Field(default_factory=list)
     media: StoryNodeMedia = Field(default_factory=StoryNodeMedia)
@@ -175,3 +211,28 @@ class StoryTree(_StrictTreeModel):
 
     def export_active_path_text(self) -> str:
         return self.export_path_text(self.active_node_id)
+
+    def exploration_stats(self) -> dict[str, int]:
+        nodes = list(self.nodes.values())
+        completed_nodes = sum(1 for item in nodes if item.status in {"root", "completed", "completed_with_warnings"})
+        total_choices = sum(len(item.choices) for item in nodes)
+        explored_choices = sum(
+            1 for item in nodes for choice in item.choices if choice.child_node_ids
+        )
+        endings = [item.ending for item in nodes if item.ending is not None]
+        active = self.nodes.get(self.active_node_id)
+        clue_count = len(active.clues) if active else 0
+        total_clues = len(
+            {clue.clue_id for item in nodes for clue in item.clues}
+        )
+        denominator = max(1, total_choices)
+        return {
+            "node_count": len(nodes),
+            "completed_nodes": completed_nodes,
+            "explored_choices": explored_choices,
+            "total_choices": total_choices,
+            "exploration_percent": min(100, round(explored_choices / denominator * 100)) if total_choices else 100,
+            "unlocked_endings": len(endings),
+            "active_clues": clue_count,
+            "total_clues": total_clues,
+        }

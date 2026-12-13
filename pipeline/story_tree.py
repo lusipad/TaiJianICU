@@ -19,12 +19,15 @@ from core.models.story_tree import (
     CharacterVisualAnchor,
     StoryBranchNode,
     StoryChoiceOption,
+    StoryClueItem,
     StoryNodeMedia,
+    StoryRelationshipState,
     StoryTree,
     StoryVisualBeat,
     VisualBible,
 )
 from pipeline.revival import ChapterSplitter, _chinese_char_count
+from pipeline.sample_theater_script import build_rainy_night_complete_tree
 
 _TONE_TAGS = ("稳健追查", "暗流试探", "破局险招")
 
@@ -277,16 +280,41 @@ class StoryTreeService:
             if arc_options and arc_options.options
             else []
         )
+        initial_relationships = [
+            StoryRelationshipState(
+                character_name=card.character_name,
+                role_tag="核心人物",
+                trust=0,
+                tension=4,
+                mood="初始状态",
+                note=(card.voice_summary or "")[:48],
+            )
+            for card in (work_skill.character_voice_map[:4] if work_skill else [])
+        ]
+        initial_clues = [
+            StoryClueItem(
+                clue_id=f"thread_{idx + 1}",
+                name=thread.split(":", 1)[0].strip()[:18] or f"线索 {idx + 1}",
+                category="隐秘",
+                summary=thread.strip(),
+                acquired_at_node="root",
+                is_key=(idx < 2),
+            )
+            for idx, thread in enumerate(work_skill.open_threads[:5] if work_skill else [])
+        ]
         root_node = StoryBranchNode(
             node_id="root",
             parent_id=None,
             chapter_number=root_chapter_number,
             title=f"原稿止步（共 {root_chapter_number} 章）" if root_chapter_number else "原稿起点",
+            chapter_subtitle=f"《{work_title}》原著起点",
             branch_label="原著正史",
             text=source_text.strip(),
             summary=_summarize_text(source_text[-360:] if source_text else "", limit=130),
             status="root",
             source_run_id=source_run_id,
+            relationships=initial_relationships,
+            clues=initial_clues,
             choices=root_choices,
         )
         if not root_node.choices:
@@ -321,6 +349,7 @@ class StoryTreeService:
                 parent_id="root",
                 chapter_number=chapter_num,
                 title=latest_chapter_title or (chosen_option.title if chosen_option else f"第{chapter_num}章续写"),
+                chapter_subtitle=f"第 {chapter_num} 章 · {chosen_option.tone_tag if chosen_option else '续写'}",
                 branch_label=chosen_option.tone_tag if chosen_option else "首条续写线",
                 choice_id=chosen_option.id if chosen_option else None,
                 choice_title=chosen_option.title if chosen_option else "",
@@ -331,6 +360,8 @@ class StoryTreeService:
                 trust_status=trust_report.status if trust_report else None,
                 quality_summary=quality_summary,
                 source_run_id=source_run_id,
+                relationships=[item.model_copy(deep=True) for item in initial_relationships],
+                clues=[item.model_copy(deep=True) for item in initial_clues],
             )
             child_node.choices = _fallback_choices_for_node(
                 work_title=work_title,
@@ -362,349 +393,13 @@ class StoryTreeService:
         evaluation_summary: str,
         source_run_id: str,
     ) -> StoryTree:
-        work_title = "雨夜追魂"
-        visual_bible = VisualBible(
-            art_style="东方悬疑武侠电影概念插画，青石城雨夜冷月、旧灯笼暖火与墨青劲装，写实电影颗粒感，无文字水印",
-            palette="青灰湿石板、深墨青、冷月银白、灯火暗铜金",
-            lighting="雨雾冷月轮廓光 + 室内摇曳豆灯暖光，高对比电影明暗",
-            camera_language="16:9 宽银幕影游镜头，前景门框与雨帘营造纵深",
-            negative_prompt="文字, 字幕, 水印, 现代服饰, 廉价光效, 多余手指",
-            character_anchors=[
-                CharacterVisualAnchor(
-                    name="沈照",
-                    appearance="清瘦沉静的年轻掌柜，眉峰微锁，眼底克制警觉，手里常拎一盏旧铜柄风灯",
-                    costume="深青粗布直裰外罩半湿油布短氅，袖口藏细刃",
-                    color_accent="深青与暗铜金",
-                    portrait_prompt="沈照，东方古风悬疑男主，手提旧风灯立于雨夜青石门廊下，沉静警觉，电影剧照半身像",
-                    portrait_url="/static/theater/portrait-shenzhao.jpg",
-                ),
-                CharacterVisualAnchor(
-                    name="苏晚",
-                    appearance="眉眼清冷、神色克制的女客卿，脸色微白却目光如刃",
-                    costume="墨青窄袖劲装，腰悬短刃，肩头带微湿雨痕",
-                    color_accent="墨青与冷银",
-                    portrait_prompt="苏晚，东方武侠女客卿，墨青劲装佩短刃，冷月微光映面，眼神复杂沉着，电影半身剧照",
-                    portrait_url="/static/theater/portrait-suwan.jpg",
-                ),
-                CharacterVisualAnchor(
-                    name="顾行舟",
-                    appearance="温雅世家公子皮相下藏着深重疲惫与城府，指节修长微紧",
-                    costume="月白长衫配暗纹玉带，立于窗影边缘半明半暗",
-                    color_accent="月白与阴影灰",
-                    portrait_prompt="顾行舟，月白长衫世家公子立于木窗阴影处，眉眼温润却透出戒备，电影半身剧照",
-                    portrait_url="/static/theater/portrait-guxingzhou.jpg",
-                ),
-            ],
-        )
-
-        root_choices = [
-            StoryChoiceOption(
-                id="branch_warehouse",
-                title="旧货栈暗会 · 先保苏晚并审顾行舟",
-                tone_tag="稳健追查",
-                hook_excerpt="雨停之后，城西旧货栈后院门虚掩着。沈照推门而入，先按住刀柄，把铜扣、假账和黑玉的疑点摆上桌面。",
-                character_focus=["沈照", "苏晚", "顾行舟"],
-                emotional_direction="克制压迫，三方各怀顾忌，在旧账与真假承诺间互探底牌。",
-                must_happen=["在旧货栈会合苏晚与顾行舟", "追问顾家半块黑玉的失踪真相", "定下子时南渡口的赴约之计"],
-                must_not_break=["沈照尚未见到真正黑玉全貌", "不直接揭开幕后黑手全部底牌"],
-                consequences=["保住三方脆弱同盟", "摸清城守司换人内情", "将决战压向子时南渡口"],
-                risk_flags=["顾行舟仍可能留有后手"],
-                scene_visual_hint="雨后青石城西旧货栈后院，半轮冷月与虚掩木门漏出豆大灯火，沈照推门望见桌边苏晚与窗影里的顾行舟",
-                preview_image_url="/static/theater/scene-warehouse.jpg",
-                child_node_ids=["node_ch3_warehouse"],
-            ),
-            StoryChoiceOption(
-                id="branch_tail_captain",
-                title="反盯黑线捕头 · 顺藤摸出第三股势力",
-                tone_tag="暗流试探",
-                hook_excerpt="沈照没有在铺子里与城守司硬耗，而是故意交出半本旧账册，转头借雨巷暗道尾随那名刀鞘缠黑线的捕头。",
-                character_focus=["沈照", "顾行舟"],
-                emotional_direction="孤身涉险的冷峻追踪，用市井暗巷与细节反衬城中暗流。",
-                must_happen=["借旧账脱身并盯梢黑线捕头", "发现黑线记号通向城守司之外的秘点", "截获一条关于南渡口火光颜色的暗号"],
-                must_not_break=["不能让苏晚提前脱离险境", "保持青石城压抑写实基调"],
-                consequences=["提前拿到第三股势力的接头信号", "顾行舟被迫独自面对城守司压力", "南渡口局势出现新变数"],
-                risk_flags=["可能误了救援苏晚的先机"],
-                scene_visual_hint="雨夜湿滑青石窄巷，屋檐滴水，沈照隐在廊柱暗影里盯着前方刀鞘缠黑线的带甲捕头",
-                preview_image_url="/static/theater/scene-tail.jpg",
-                child_node_ids=["node_ch3_tail"],
-            ),
-            StoryChoiceOption(
-                id="branch_confront_gate",
-                title="当街亮扣 · 逼城守司与顾家摊牌",
-                tone_tag="破局险招",
-                hook_excerpt="铺门被踹开的刹那，沈照不退反进，指间夹起那枚带刮痕的铜扣，当着整条长街的眼线问那捕头：‘这记号，城守大人认不认？’",
-                character_focus=["沈照", "顾行舟"],
-                emotional_direction="锋芒毕露的险招，在最窄的缝隙里把暗案炸到明面。",
-                must_happen=["在沈家铺门前正面试探黑线捕头", "借路人围观逼捕头露出破绽", "引发第三股势力提前收网"],
-                must_not_break=["沈照仍需凭智谋而非夸张神功脱身"],
-                consequences=["彻底打乱幕后势力节奏", "全城风声骤紧", "开启高烈度逃亡与反杀世界线"],
-                risk_flags=["极易暴露黑玉秘密并牵连沈家铺子"],
-                scene_visual_hint="清晨湿冷长街，被踹开的沈家木铺门前，带甲捕头按刀而立，沈照掌心托起暗铜扣与对方目光相撞",
-                preview_image_url="/static/theater/scene-yizhuan.jpg",
-                child_node_ids=[],
-            ),
-        ]
-
-        next_choices_warehouse = [
-            StoryChoiceOption(
-                id="ch4_fire_signal",
-                title="子时南渡口 · 先辨火光再现身",
-                tone_tag="稳健追查",
-                hook_excerpt="顾行舟临走前提醒过‘先看火光颜色’。子时雾起，江岸芦苇深处先后燃起青绿与赤红两簇火把。",
-                character_focus=["沈照", "苏晚"],
-                emotional_direction="极度警觉，在江雾与真假暗号之间做出致命判断。",
-                must_happen=["抵达雾锁南渡口", "辨别两处火光的真伪陷阱"],
-                must_not_break=["延续上一章关于铜扣与旧旗的伏笔"],
-                consequences=["识破假口令埋伏", "接近黑旗营真正遗部"],
-                risk_flags=["稍有迟疑便会失手"],
-                scene_visual_hint="子时大雾弥漫的南渡口江岸，乌篷船剪影与远岸青红两色微弱火光倒映江面",
-                preview_image_url="/static/theater/scene-ferry.jpg",
-            ),
-            StoryChoiceOption(
-                id="ch4_split_ambush",
-                title="兵分两路 · 让顾行舟做饵引出幕后人",
-                tone_tag="暗流试探",
-                hook_excerpt="沈照把铜扣递给顾行舟：‘你去渡口正岸赴约，我绕去上游废窑——看究竟是谁想借你的手杀我。’",
-                character_focus=["沈照", "顾行舟", "苏晚"],
-                emotional_direction="既合作又提防，把试探推进到生死一线。",
-                must_happen=["说服顾行舟充当明面诱饵", "沈照与苏晚从水路侧翼包抄"],
-                must_not_break=["保持顾行舟立场悬而未决"],
-                consequences=["看清顾行舟究竟忠奸", "有机会生擒第三股势力头目"],
-                risk_flags=["若顾行舟反水，沈照将腹背受敌"],
-                scene_visual_hint="夜雾渡口木栈道与上游废弃砖窑，一明一暗两盏孤灯遥相对峙",
-                preview_image_url="/static/theater/scene-tail.jpg",
-            ),
-            StoryChoiceOption(
-                id="ch4_burn_ledger",
-                title="火烧旧货栈 · 伪造灭口反客为主",
-                tone_tag="破局险招",
-                hook_excerpt="与其按敌人的时辰去送死，不如先让城西起一场大火——叫城守司和黑线人马自己撞在一起。",
-                character_focus=["沈照", "苏晚"],
-                emotional_direction="孤注一掷的凌厉决断，彻底改写青石城夜局。",
-                must_happen=["在货栈设下假死脱身之局", "借混乱反搜城守司证物房"],
-                must_not_break=["不能凭空出现未交代的帮手"],
-                consequences=["彻底跳出敌人剧本", "可能错失原定渡口接头人"],
-                risk_flags=["火势失控会引来全城戒严"],
-                scene_visual_hint="青石城西夜空骤起火光，浓烟映红雨后屋瓦，两道墨青身影翻墙隐入暗巷",
-                preview_image_url="/static/theater/scene-warehouse.jpg",
-            ),
-        ]
-
-        tail_branch_text = """第三章 黑线捕头
-
-铺门外的雨气混着铁甲锈味扑进堂屋。沈照没动柜台后的细刃，只将账房抽屉拉开半寸，抽出那本前年记旧货折损的蓝皮薄册，往柜面上一推。
-
-“城守司要查封，沈某不敢拦。”他抬眼看着为首的捕头，语气平得像谈一笔寻常盐茶生意，“只是昨夜义庄的尸身若真牵扯北境旧案，这本老账带回衙门，怕得由城守大人亲自画押才好交差。”
-
-那捕头目光在账册上顿了一息，又扫过一旁垂袖静立的顾行舟。刀鞘上那缕极细的黑线垂在虎口边，随着他拇指摩挲刀格微微晃动。
-
-“顾公子倒清闲，一大早来沈家铺子品茶？”捕头皮笑肉不笑。
-
-顾行舟轻掸袖口并不存在的灰：“城里商路要紧，沈东家的货若封了，顾家船行也得跟着误工。官爷拿了账册便请回吧，省得街坊看热闹，传出些不好听的风声。”
-
-捕头哼了一声，抬手示意两名衙役抄走账册，临出门前却回头深深看了沈照一眼：“少东家脚底干净些。今晚城南风大，别乱跑。”
-
-马蹄声才拐过街口，沈照便吹灭柜台上的残灯，抓起油布短氅绕进后院柴门。顾行舟在身后低唤了一声：“你真要一个人跟上去？”
-
-“铺子留给你盯着。”沈照头也不回，脚步已踩进湿滑的后巷青石板，“那根黑线不是官衙的系法——是军中绑夜袭箭囊的死结。他们若不是城守司的人，这本账册绝不会进衙门证物房。”
-
-雨丝又细细飘了下来。沈照沿着排水沟的屋檐影一路斜插过三条冷巷，果然在城隍庙后的荒茶寮外，看见那名捕头甩开了两名随行衙役，独自拐进一扇半塌的木门。
-
-茶寮里没有点灯，只有炭盆里余着几点暗红火星。门缝里飘出一句极低的话，声音沙哑得像砂纸擦过铁片：
-
-“顾家的人盯紧了。子时南渡口，只认青火，见红灯便动手——黑玉合不拢，就把姓沈的和姓苏的一并沉江。”
-
-沈照指节一紧，掌心铜扣硌进肉里。
-
-原来顾行舟没骗他。可炭盆边那只伸出来接账册的手，袖口绣的，偏偏是顾家船行管事才用的暗云纹。"""
-
-        next_choices_tail = [
-            StoryChoiceOption(
-                id="ch4_tail_ambush",
-                title="借青火伪装 · 混入渡口反制船行内鬼",
-                tone_tag="稳健追查",
-                hook_excerpt="知道了‘只认青火’和顾家船行内鬼的底细，沈照决定先按兵不动，在子时之前悄悄换掉渡口信号灯。",
-                character_focus=["沈照", "苏晚"],
-                emotional_direction="不动声色将计就计，把内鬼和外敌一网打尽。",
-                must_happen=["查明顾家船行内鬼身份", "利用青火暗号在南渡口设伏"],
-                must_not_break=["不能跳过救苏晚的关键冲突"],
-                consequences=["掌握最大信息优势", "有机会揭开顾家内部分裂真相"],
-                risk_flags=["一旦识破便退无可退"],
-                scene_visual_hint="城隍庙荒茶寮外的细雨长巷，沈照捏紧暗铜扣望向远处江岸雾色",
-            ),
-            StoryChoiceOption(
-                id="ch4_tail_confront_gu",
-                title="回返试探顾行舟 · 拆穿船行暗云纹",
-                tone_tag="暗流试探",
-                hook_excerpt="沈照提着一身冷雨折回沈家铺子，把看见的暗云纹抛给顾行舟——这一次，连温雅的面具也罩不住了。",
-                character_focus=["沈照", "顾行舟"],
-                emotional_direction="旧友反目边缘的尖锐对峙，句句见血。",
-                must_happen=["当面质问顾行舟关于船行管事勾结黑线捕头之事", "迫使顾行舟亮出真正底牌"],
-                must_not_break=["维持顾行舟复杂而非脸谱化反派的质感"],
-                consequences=["彻底厘清旧友立场", "可能逼出顾家另一半黑玉的下落"],
-                risk_flags=["若真是顾行舟设局，沈照会直接落入圈套"],
-                scene_visual_hint="微暗的沈家铺子堂屋，沈照满身雨气推门而入，与顾行舟隔柜相望",
-            ),
-            StoryChoiceOption(
-                id="ch4_tail_follow_sleeve",
-                title="紧咬暗云纹管事 · 提前突袭劫人",
-                tone_tag="破局险招",
-                hook_excerpt="不等子时，趁那暗云纹管事刚离茶寮，沈照抽出灯柄细刃，在无人渡巷拦住对方去路。",
-                character_focus=["沈照"],
-                emotional_direction="孤狼式的冷冽强攻，用快刀抢出苏晚关押地点。",
-                must_happen=["在冷巷截住暗云纹管事", "从对方口中撬出苏晚下落或黑玉线索"],
-                must_not_break=["打斗写实克制，符合原著尺度"],
-                consequences=["最快抢占先机", "必定惊动黑线势力提前反扑"],
-                risk_flags=["可能暴露自身行踪并受伤"],
-                scene_visual_hint="无人青石冷巷雨幕中，灯柄细刃寒光一闪，两人身影在湿壁投下长影",
-            ),
-        ]
-
-        root_node = StoryBranchNode(
-            node_id="root",
-            parent_id=None,
-            chapter_number=2,
-            title="原稿止步 · 义庄铜扣与捕头踹门（第1–2章）",
-            branch_label="原著正史",
-            text=source_text.strip(),
-            summary="青石城夜雨中，沈家半块黑玉失窃。沈照在义庄查出‘顾’字铜扣并遇苏晚暗助；次日顾行舟揭示密诏与南渡口之约，刀鞘缠黑线的捕头随即踹开铺门。",
-            status="root",
-            source_run_id=source_run_id,
-            choices=root_choices,
-            media=StoryNodeMedia(
-                image_url="/static/theater/scene-yizhuan.jpg",
-                image_provider="builtin:nano-banana",
-                image_status="ready",
-                source_mode="builtin_asset",
-            ),
-        )
-
-        node_warehouse = StoryBranchNode(
-            node_id="node_ch3_warehouse",
-            parent_id="root",
-            chapter_number=3,
-            title="旧货栈暗会",
-            branch_label="稳健追查",
-            choice_id="branch_warehouse",
-            choice_title="旧货栈暗会 · 先保苏晚并审顾行舟",
-            variant_index=1,
-            text=showcase_excerpt.strip(),
-            summary="雨停后三人在城西旧货栈秘会，围绕铜扣、城守司换防与南渡口暗号展开拉锯，为子时赴约埋下生死博弈。",
-            status="completed",
-            trust_status="pass",
-            quality_summary=evaluation_summary,
-            blind_summary="原创示范分岔 · 适合作为影游与盲测基准对照",
-            source_run_id=source_run_id,
-            choices=next_choices_warehouse,
-            media=StoryNodeMedia(
-                image_url="/static/theater/scene-warehouse.jpg",
-                image_provider="builtin:nano-banana",
-                image_status="ready",
-                source_mode="builtin_asset",
-            ),
-            beats=[
-                StoryVisualBeat(
-                    beat_id="beat_wh_1",
-                    label="第一幕 · 雨后旧货栈推门",
-                    start_paragraph=0,
-                    end_paragraph=5,
-                    focus_characters=["沈照", "苏晚", "顾行舟"],
-                    camera_note="中远景缓慢推镜：冷月照湿石板，虚掩木门透出豆大灯火",
-                    audio_note="雨停屋檐滴水声、木门轻吱呀声",
-                    media=StoryNodeMedia(
-                        image_url="/static/theater/scene-warehouse.jpg",
-                        image_provider="builtin:nano-banana",
-                        image_status="ready",
-                        source_mode="builtin_asset",
-                    ),
-                ),
-                StoryVisualBeat(
-                    beat_id="beat_wh_2",
-                    label="第二幕 · 铜扣对峙与渡口伏笔",
-                    start_paragraph=6,
-                    end_paragraph=99,
-                    focus_characters=["沈照", "顾行舟", "苏晚"],
-                    camera_note="低机位特写：火光摇曳，镜头转向雾锁南渡口意象",
-                    audio_note="低沉弦乐铺底、远处江雾风声",
-                    media=StoryNodeMedia(
-                        image_url="/static/theater/scene-ferry.jpg",
-                        image_provider="builtin:nano-banana",
-                        image_status="ready",
-                        source_mode="builtin_asset",
-                    ),
-                ),
-            ],
-        )
-
-        node_tail = StoryBranchNode(
-            node_id="node_ch3_tail",
-            parent_id="root",
-            chapter_number=3,
-            title="黑线捕头",
-            branch_label="暗流试探 · 平行线",
-            choice_id="branch_tail_captain",
-            choice_title="反盯黑线捕头 · 顺藤摸出第三股势力",
-            variant_index=1,
-            text=tail_branch_text.strip(),
-            summary="沈照交出旧账脱身并暗中尾随黑线捕头至荒茶寮，偷听到‘只认青火’暗号，却惊见接头人袖口绣着顾家船行暗云纹。",
-            status="completed",
-            trust_status="pass",
-            quality_summary="平行世界线示范：保留原著冷峻短句与悬念钩子，与旧货栈线形成清晰分岔。",
-            blind_summary="平行分支示范 · 可在分支树中与「旧货栈暗会」自由切换对照",
-            source_run_id=source_run_id,
-            choices=next_choices_tail,
-            media=StoryNodeMedia(
-                image_url="/static/theater/scene-tail.jpg",
-                image_provider="builtin:nano-banana",
-                image_status="ready",
-                source_mode="builtin_asset",
-            ),
-            beats=[
-                StoryVisualBeat(
-                    beat_id="beat_tail_1",
-                    label="第一幕 · 铺门交账脱身",
-                    start_paragraph=0,
-                    end_paragraph=6,
-                    focus_characters=["沈照", "顾行舟"],
-                    camera_note="室内侧逆光，铜扣与账册在柜面反光",
-                    audio_note="马蹄雨声渐远，铁甲摩擦轻响",
-                    media=StoryNodeMedia(
-                        image_url="/static/theater/scene-yizhuan.jpg",
-                        image_provider="builtin:nano-banana",
-                        image_status="ready",
-                        source_mode="builtin_asset",
-                    ),
-                ),
-                StoryVisualBeat(
-                    beat_id="beat_tail_2",
-                    label="第二幕 · 荒茶寮偷听青火暗号",
-                    start_paragraph=7,
-                    end_paragraph=99,
-                    focus_characters=["沈照"],
-                    camera_note="窄巷屋檐前景窥视构图，半塌木门内炭盆火星微明",
-                    audio_note="细雨敲瓦、沙哑低语、炭火噼啪",
-                    media=StoryNodeMedia(
-                        image_url="/static/theater/scene-tail.jpg",
-                        image_provider="builtin:nano-banana",
-                        image_status="ready",
-                        source_mode="builtin_asset",
-                    ),
-                ),
-            ],
-        )
-
-        return StoryTree(
+        return build_rainy_night_complete_tree(
             tree_id=tree_id,
-            work_title=work_title,
             source_filename=source_filename,
-            root_node_id="root",
-            active_node_id="node_ch3_warehouse",
-            visual_bible=visual_bible,
-            nodes={
-                "root": root_node,
-                "node_ch3_warehouse": node_warehouse,
-                "node_ch3_tail": node_tail,
-            },
+            source_text=source_text,
+            showcase_excerpt=showcase_excerpt,
+            evaluation_summary=evaluation_summary,
+            source_run_id=source_run_id,
         )
 
     async def generate_next_choices(
@@ -813,14 +508,19 @@ class StoryTreeService:
             parent_id=parent_node_id,
             chapter_number=next_chapter,
             title=choice.title,
+            chapter_subtitle=f"第 {next_chapter} 章 · {branch_label}",
             branch_label=branch_label,
             choice_id=choice.id,
             choice_title=choice.title,
             variant_index=variant_index,
             text="",
             summary=choice.hook_excerpt or f"正在按「{choice.title}」生成第{next_chapter}章…",
+            ambience_preset=parent.ambience_preset,
             status="generating",
             source_run_id=source_run_id,
+            relationships=[item.model_copy(deep=True) for item in parent.relationships],
+            clues=[item.model_copy(deep=True) for item in parent.clues],
+            consequence_notices=list(choice.stat_effects),
             media=StoryNodeMedia(),
         )
         tree.nodes[node_id] = node
@@ -885,6 +585,60 @@ class StoryTreeService:
         if candidate_text and candidate_text.strip():
             node.text = candidate_text.strip()
             node.summary = _summarize_text(candidate_text, limit=130)
+        node.updated_at = datetime.now(timezone.utc)
+        tree.updated_at = datetime.now(timezone.utc)
+        return node
+
+    def add_free_action_choice(
+        self,
+        *,
+        tree: StoryTree,
+        parent_node_id: str,
+        action_text: str,
+        title: str = "",
+    ) -> StoryChoiceOption:
+        parent = tree.nodes.get(parent_node_id)
+        if parent is None:
+            raise ValueError(f"找不到父节点：{parent_node_id}")
+        cleaned = action_text.strip()
+        if not cleaned:
+            raise ValueError("请输入你的自由行动描述。")
+        short_title = title.strip() or _summarize_text(cleaned, limit=18)
+        choice = StoryChoiceOption(
+            id=f"free_{parent.chapter_number + 1}_{uuid.uuid4().hex[:6]}",
+            title=f"自由行动 · {short_title}",
+            tone_tag="自由破局",
+            hook_excerpt=cleaned,
+            character_focus=[a.name for a in tree.visual_bible.character_anchors[:2]],
+            emotional_direction="由玩家/作者亲手指定的自由行动分支，严格贴合原著声口自然演绎其后果。",
+            must_happen=[cleaned],
+            consequences=["开辟自定义世界线", "人物关系将按你的行动实时偏移"],
+            stat_effects=[f"自定义行动：{short_title}"],
+            is_custom_action=True,
+        )
+        parent.choices.append(choice)
+        parent.updated_at = datetime.now(timezone.utc)
+        tree.updated_at = datetime.now(timezone.utc)
+        return choice
+
+    def update_node_text(
+        self,
+        *,
+        tree: StoryTree,
+        node_id: str,
+        new_text: str,
+        new_title: str | None = None,
+    ) -> StoryBranchNode:
+        node = tree.nodes.get(node_id)
+        if node is None:
+            raise ValueError(f"找不到分支节点：{node_id}")
+        cleaned = new_text.strip()
+        if not cleaned:
+            raise ValueError("章节正文不能为空。")
+        node.text = cleaned
+        if new_title and new_title.strip():
+            node.title = new_title.strip()
+        node.summary = _summarize_text(cleaned, limit=130)
         node.updated_at = datetime.now(timezone.utc)
         tree.updated_at = datetime.now(timezone.utc)
         return node

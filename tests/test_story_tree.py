@@ -123,24 +123,46 @@ def test_story_tree_supports_multi_candidate_branching_and_save_load_switch() ->
         source_run_id="example-preview-sample",
     )
 
-    assert len(tree.nodes) == 3
+    assert len(tree.nodes) == 8
     assert tree.active_node_id == "node_ch3_warehouse"
-    assert len(tree.siblings_of("node_ch3_warehouse")) == 2
+    assert len(tree.siblings_of("node_ch3_warehouse")) == 3
+    stats = tree.exploration_stats()
+    assert stats["unlocked_endings"] == 4
+    assert stats["active_clues"] >= 4
+    assert tree.nodes["node_ch4_true_end"].ending is not None
+    assert tree.nodes["node_ch4_true_end"].ending.tier == "true"
 
     # Switch (S/L) to parallel branch
     service.activate_node(tree, "node_ch3_tail")
     assert tree.active_node_id == "node_ch3_tail"
     assert "黑线捕头" in tree.export_active_path_text()
     assert "旧货栈" not in tree.export_active_path_text()
+    assert any(c.clue_id == "clue_green_fire_code" for c in tree.nodes["node_ch3_tail"].clues)
+
+    # Free action custom choice + inline text edit
+    free_choice = service.add_free_action_choice(
+        tree=tree,
+        parent_node_id="node_ch3_tail",
+        action_text="趁夜色在茶寮外留一枚假铜扣，引蛇出洞。",
+    )
+    assert free_choice.is_custom_action is True
+    assert free_choice in tree.nodes["node_ch3_tail"].choices
+    service.update_node_text(
+        tree=tree,
+        node_id="node_ch3_tail",
+        new_text="第三章 黑线捕头\n\n沈照捏紧铜扣，听清了茶寮里的每一句话。",
+    )
+    assert "听清了茶寮里的每一句话" in tree.nodes["node_ch3_tail"].text
 
     # Generate two candidate variants under the same parent choice
     root = tree.nodes["root"]
     third_choice = root.choices[2]
     node_v1 = service.create_pending_branch_node(tree=tree, parent_node_id="root", choice=third_choice)
     node_v2 = service.create_pending_branch_node(tree=tree, parent_node_id="root", choice=third_choice)
-    assert node_v1.variant_index == 1
-    assert node_v2.variant_index == 2
-    assert third_choice.child_node_ids == [node_v1.node_id, node_v2.node_id]
+    assert node_v1.variant_index == 2
+    assert node_v2.variant_index == 3
+    assert node_v1.node_id in third_choice.child_node_ids
+    assert node_v2.node_id in third_choice.child_node_ids
 
     service.complete_branch_node(
         tree=tree,
