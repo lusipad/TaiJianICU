@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from config.settings import AppSettings, get_settings
 from webapp.errors import ApiError, register_error_handlers
 from webapp.manager import WebRunManager
+from core.media.visual_engine import DirectorStoryboardPack
 from core.models.revival import DirectorIntentTranslation
 from core.models.story_tree import StoryTree, VisualBible
 from webapp.models import (
@@ -34,6 +35,7 @@ from webapp.models import (
     WebRunRequest,
     WebRunSourceText,
     WebRunSummary,
+    WebStoryNodeBeatsRequest,
     WebStoryNodeMediaRequest,
     WebStoryTreeActivateRequest,
     WebStoryTreeBranchRequest,
@@ -479,6 +481,49 @@ def create_app(
         request: WebStoryNodeMediaRequest,
     ) -> StoryTree:
         return await app.state.run_manager.generate_story_node_media(run_id, node_id, request)
+
+    @app.post("/api/runs/{run_id}/story-tree/nodes/{node_id}/media/upload", response_model=StoryTree)
+    async def upload_story_node_media(
+        run_id: str,
+        node_id: str,
+        file: UploadFile = File(...),
+        beat_id: str = Form(""),
+        choice_id: str = Form(""),
+        character_name: str = Form(""),
+    ) -> StoryTree:
+        content = await file.read()
+        return app.state.run_manager.upload_story_node_media(
+            run_id=run_id,
+            node_id=node_id,
+            filename=file.filename or "upload.png",
+            content=content,
+            beat_id=beat_id.strip() or None,
+            choice_id=choice_id.strip() or None,
+            character_name=character_name.strip() or None,
+        )
+
+    @app.get(
+        "/api/runs/{run_id}/story-tree/nodes/{node_id}/storyboard-pack",
+        response_model=DirectorStoryboardPack,
+    )
+    async def get_story_node_storyboard_pack(
+        run_id: str,
+        node_id: str,
+        custom_prompt: str = "",
+    ) -> DirectorStoryboardPack:
+        return app.state.run_manager.get_story_node_storyboard_pack(
+            run_id,
+            node_id,
+            custom_prompt=custom_prompt,
+        )
+
+    @app.post("/api/runs/{run_id}/story-tree/nodes/{node_id}/beats", response_model=StoryTree)
+    async def split_story_node_beats(
+        run_id: str,
+        node_id: str,
+        request: WebStoryNodeBeatsRequest,
+    ) -> StoryTree:
+        return app.state.run_manager.split_story_node_beats(run_id, node_id, request)
 
     @app.get("/api/runs/{run_id}/story-tree/export", response_model=WebStoryTreeExport)
     async def export_story_tree(run_id: str, node_id: str | None = None) -> WebStoryTreeExport:

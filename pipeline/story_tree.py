@@ -21,6 +21,7 @@ from core.models.story_tree import (
     StoryChoiceOption,
     StoryNodeMedia,
     StoryTree,
+    StoryVisualBeat,
     VisualBible,
 )
 from pipeline.revival import ChapterSplitter, _chinese_char_count
@@ -375,6 +376,7 @@ class StoryTreeService:
                     costume="深青粗布直裰外罩半湿油布短氅，袖口藏细刃",
                     color_accent="深青与暗铜金",
                     portrait_prompt="沈照，东方古风悬疑男主，手提旧风灯立于雨夜青石门廊下，沉静警觉，电影剧照半身像",
+                    portrait_url="/static/theater/portrait-shenzhao.jpg",
                 ),
                 CharacterVisualAnchor(
                     name="苏晚",
@@ -382,6 +384,7 @@ class StoryTreeService:
                     costume="墨青窄袖劲装，腰悬短刃，肩头带微湿雨痕",
                     color_accent="墨青与冷银",
                     portrait_prompt="苏晚，东方武侠女客卿，墨青劲装佩短刃，冷月微光映面，眼神复杂沉着，电影半身剧照",
+                    portrait_url="/static/theater/portrait-suwan.jpg",
                 ),
                 CharacterVisualAnchor(
                     name="顾行舟",
@@ -389,6 +392,7 @@ class StoryTreeService:
                     costume="月白长衫配暗纹玉带，立于窗影边缘半明半暗",
                     color_accent="月白与阴影灰",
                     portrait_prompt="顾行舟，月白长衫世家公子立于木窗阴影处，眉眼温润却透出戒备，电影半身剧照",
+                    portrait_url="/static/theater/portrait-guxingzhou.jpg",
                 ),
             ],
         )
@@ -406,6 +410,7 @@ class StoryTreeService:
                 consequences=["保住三方脆弱同盟", "摸清城守司换人内情", "将决战压向子时南渡口"],
                 risk_flags=["顾行舟仍可能留有后手"],
                 scene_visual_hint="雨后青石城西旧货栈后院，半轮冷月与虚掩木门漏出豆大灯火，沈照推门望见桌边苏晚与窗影里的顾行舟",
+                preview_image_url="/static/theater/scene-warehouse.jpg",
                 child_node_ids=["node_ch3_warehouse"],
             ),
             StoryChoiceOption(
@@ -420,6 +425,7 @@ class StoryTreeService:
                 consequences=["提前拿到第三股势力的接头信号", "顾行舟被迫独自面对城守司压力", "南渡口局势出现新变数"],
                 risk_flags=["可能误了救援苏晚的先机"],
                 scene_visual_hint="雨夜湿滑青石窄巷，屋檐滴水，沈照隐在廊柱暗影里盯着前方刀鞘缠黑线的带甲捕头",
+                preview_image_url="/static/theater/scene-tail.jpg",
                 child_node_ids=["node_ch3_tail"],
             ),
             StoryChoiceOption(
@@ -434,6 +440,7 @@ class StoryTreeService:
                 consequences=["彻底打乱幕后势力节奏", "全城风声骤紧", "开启高烈度逃亡与反杀世界线"],
                 risk_flags=["极易暴露黑玉秘密并牵连沈家铺子"],
                 scene_visual_hint="清晨湿冷长街，被踹开的沈家木铺门前，带甲捕头按刀而立，沈照掌心托起暗铜扣与对方目光相撞",
+                preview_image_url="/static/theater/scene-yizhuan.jpg",
                 child_node_ids=[],
             ),
         ]
@@ -451,6 +458,7 @@ class StoryTreeService:
                 consequences=["识破假口令埋伏", "接近黑旗营真正遗部"],
                 risk_flags=["稍有迟疑便会失手"],
                 scene_visual_hint="子时大雾弥漫的南渡口江岸，乌篷船剪影与远岸青红两色微弱火光倒映江面",
+                preview_image_url="/static/theater/scene-ferry.jpg",
             ),
             StoryChoiceOption(
                 id="ch4_split_ambush",
@@ -464,6 +472,7 @@ class StoryTreeService:
                 consequences=["看清顾行舟究竟忠奸", "有机会生擒第三股势力头目"],
                 risk_flags=["若顾行舟反水，沈照将腹背受敌"],
                 scene_visual_hint="夜雾渡口木栈道与上游废弃砖窑，一明一暗两盏孤灯遥相对峙",
+                preview_image_url="/static/theater/scene-tail.jpg",
             ),
             StoryChoiceOption(
                 id="ch4_burn_ledger",
@@ -477,6 +486,7 @@ class StoryTreeService:
                 consequences=["彻底跳出敌人剧本", "可能错失原定渡口接头人"],
                 risk_flags=["火势失控会引来全城戒严"],
                 scene_visual_hint="青石城西夜空骤起火光，浓烟映红雨后屋瓦，两道墨青身影翻墙隐入暗巷",
+                preview_image_url="/static/theater/scene-warehouse.jpg",
             ),
         ]
 
@@ -561,6 +571,12 @@ class StoryTreeService:
             status="root",
             source_run_id=source_run_id,
             choices=root_choices,
+            media=StoryNodeMedia(
+                image_url="/static/theater/scene-yizhuan.jpg",
+                image_provider="builtin:nano-banana",
+                image_status="ready",
+                source_mode="builtin_asset",
+            ),
         )
 
         node_warehouse = StoryBranchNode(
@@ -580,6 +596,44 @@ class StoryTreeService:
             blind_summary="原创示范分岔 · 适合作为影游与盲测基准对照",
             source_run_id=source_run_id,
             choices=next_choices_warehouse,
+            media=StoryNodeMedia(
+                image_url="/static/theater/scene-warehouse.jpg",
+                image_provider="builtin:nano-banana",
+                image_status="ready",
+                source_mode="builtin_asset",
+            ),
+            beats=[
+                StoryVisualBeat(
+                    beat_id="beat_wh_1",
+                    label="第一幕 · 雨后旧货栈推门",
+                    start_paragraph=0,
+                    end_paragraph=5,
+                    focus_characters=["沈照", "苏晚", "顾行舟"],
+                    camera_note="中远景缓慢推镜：冷月照湿石板，虚掩木门透出豆大灯火",
+                    audio_note="雨停屋檐滴水声、木门轻吱呀声",
+                    media=StoryNodeMedia(
+                        image_url="/static/theater/scene-warehouse.jpg",
+                        image_provider="builtin:nano-banana",
+                        image_status="ready",
+                        source_mode="builtin_asset",
+                    ),
+                ),
+                StoryVisualBeat(
+                    beat_id="beat_wh_2",
+                    label="第二幕 · 铜扣对峙与渡口伏笔",
+                    start_paragraph=6,
+                    end_paragraph=99,
+                    focus_characters=["沈照", "顾行舟", "苏晚"],
+                    camera_note="低机位特写：火光摇曳，镜头转向雾锁南渡口意象",
+                    audio_note="低沉弦乐铺底、远处江雾风声",
+                    media=StoryNodeMedia(
+                        image_url="/static/theater/scene-ferry.jpg",
+                        image_provider="builtin:nano-banana",
+                        image_status="ready",
+                        source_mode="builtin_asset",
+                    ),
+                ),
+            ],
         )
 
         node_tail = StoryBranchNode(
@@ -599,6 +653,44 @@ class StoryTreeService:
             blind_summary="平行分支示范 · 可在分支树中与「旧货栈暗会」自由切换对照",
             source_run_id=source_run_id,
             choices=next_choices_tail,
+            media=StoryNodeMedia(
+                image_url="/static/theater/scene-tail.jpg",
+                image_provider="builtin:nano-banana",
+                image_status="ready",
+                source_mode="builtin_asset",
+            ),
+            beats=[
+                StoryVisualBeat(
+                    beat_id="beat_tail_1",
+                    label="第一幕 · 铺门交账脱身",
+                    start_paragraph=0,
+                    end_paragraph=6,
+                    focus_characters=["沈照", "顾行舟"],
+                    camera_note="室内侧逆光，铜扣与账册在柜面反光",
+                    audio_note="马蹄雨声渐远，铁甲摩擦轻响",
+                    media=StoryNodeMedia(
+                        image_url="/static/theater/scene-yizhuan.jpg",
+                        image_provider="builtin:nano-banana",
+                        image_status="ready",
+                        source_mode="builtin_asset",
+                    ),
+                ),
+                StoryVisualBeat(
+                    beat_id="beat_tail_2",
+                    label="第二幕 · 荒茶寮偷听青火暗号",
+                    start_paragraph=7,
+                    end_paragraph=99,
+                    focus_characters=["沈照"],
+                    camera_note="窄巷屋檐前景窥视构图，半塌木门内炭盆火星微明",
+                    audio_note="细雨敲瓦、沙哑低语、炭火噼啪",
+                    media=StoryNodeMedia(
+                        image_url="/static/theater/scene-tail.jpg",
+                        image_provider="builtin:nano-banana",
+                        image_status="ready",
+                        source_mode="builtin_asset",
+                    ),
+                ),
+            ],
         )
 
         return StoryTree(
@@ -810,6 +902,57 @@ class StoryTreeService:
         tree.visual_bible = updated
         tree.updated_at = datetime.now(timezone.utc)
         return updated
+
+    def auto_split_beats(
+        self,
+        *,
+        tree: StoryTree,
+        node_id: str,
+        beat_count: int = 3,
+    ) -> list[StoryVisualBeat]:
+        node = tree.nodes.get(node_id)
+        if node is None:
+            raise ValueError(f"找不到节点：{node_id}")
+        paragraphs = [line.strip() for line in re.split(r"\r?\n\s*\r?\n|\r?\n", node.text or "") if line.strip()]
+        if not paragraphs:
+            return []
+        count = max(1, min(beat_count, len(paragraphs), 4))
+        step = max(1, len(paragraphs) // count)
+        anchors = [item.name for item in tree.visual_bible.character_anchors]
+        camera_presets = (
+            "建立全景缓慢推镜，定调光影与空间氛围",
+            "中近景切入人物神情与物件细节，强化对白张力",
+            "低机位推进特写，压迫感上升、落于关键悬念",
+            "慢速拉镜留白，为章末抉择制造呼吸感",
+        )
+        audio_presets = (
+            "轻柔环境底噪与空间回响",
+            "衣袂微动、器物轻响与克制呼吸",
+            "低频弦乐暗涌与紧张寂静",
+            "余韵渐弱，等待下一幕转场",
+        )
+        beats: list[StoryVisualBeat] = []
+        for idx in range(count):
+            start = idx * step
+            end = len(paragraphs) - 1 if idx == count - 1 else min(len(paragraphs) - 1, (idx + 1) * step - 1)
+            chunk = "\n".join(paragraphs[start : end + 1])
+            present = [name for name in anchors if name in chunk][:3]
+            beats.append(
+                StoryVisualBeat(
+                    beat_id=f"beat_{node_id}_{idx + 1}",
+                    label=f"第 {idx + 1} 幕 · {_summarize_text(paragraphs[start], limit=16)}",
+                    start_paragraph=start,
+                    end_paragraph=end,
+                    focus_characters=present or anchors[:2],
+                    camera_note=camera_presets[idx % len(camera_presets)],
+                    audio_note=audio_presets[idx % len(audio_presets)],
+                    media=node.media.model_copy(deep=True) if idx == 0 and node.media.image_url else StoryNodeMedia(),
+                )
+            )
+        node.beats = beats
+        node.updated_at = datetime.now(timezone.utc)
+        tree.updated_at = datetime.now(timezone.utc)
+        return beats
 
     def count_tree_chinese_chars(self, tree: StoryTree) -> int:
         return _chinese_char_count(tree.export_active_path_text())

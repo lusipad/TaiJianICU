@@ -45,7 +45,20 @@ class StoryNodeMedia(_StrictTreeModel):
     video_provider: str | None = None
     video_status: Literal["idle", "generating", "ready", "failed"] = "idle"
     video_error: str | None = None
+    has_audio: bool = False
+    source_mode: Literal["api", "manual_upload", "builtin_asset", "placeholder"] = "api"
     updated_at: datetime | None = None
+
+
+class StoryVisualBeat(_StrictTreeModel):
+    beat_id: str
+    label: str
+    start_paragraph: int = Field(default=0, ge=0)
+    end_paragraph: int = Field(default=0, ge=0)
+    focus_characters: list[str] = Field(default_factory=list)
+    camera_note: str = ""
+    audio_note: str = ""
+    media: StoryNodeMedia = Field(default_factory=StoryNodeMedia)
 
 
 class StoryChoiceOption(_StrictTreeModel):
@@ -89,6 +102,7 @@ class StoryBranchNode(_StrictTreeModel):
     error_message: str | None = None
     source_run_id: str | None = None
     choices: list[StoryChoiceOption] = Field(default_factory=list)
+    beats: list[StoryVisualBeat] = Field(default_factory=list)
     media: StoryNodeMedia = Field(default_factory=StoryNodeMedia)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

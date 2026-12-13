@@ -59,16 +59,24 @@ class ModelRoutes(BaseModel):
 
 
 class MediaRoutes(BaseModel):
-    image_provider: Literal["auto", "openai", "gemini", "comfyui", "storyboard_svg", "disabled"] = "auto"
+    image_provider: Literal["auto", "openai", "gemini", "libtv", "comfyui", "storyboard_svg", "disabled"] = "auto"
     image_model: str = "gpt-image-1"
     image_api_base_url: str | None = None
     image_api_key: str | None = None
     image_size: str = "1536x1024"
-    video_provider: Literal["auto", "openai_compat", "comfyui", "disabled"] = "auto"
+    video_provider: Literal["auto", "libtv", "metaso", "gemini_flow", "openai_compat", "comfyui", "disabled"] = "auto"
     video_model: str = "sora-2"
     video_api_base_url: str | None = None
     video_api_key: str | None = None
     video_duration_seconds: int = 5
+    libtv_access_key: str | None = None
+    libtv_base_url: str = "https://im.liblib.tv"
+    libtv_model: str = "kling-v2"
+    metaso_api_key: str | None = None
+    metaso_base_url: str = "https://api.metaso.cn/v1"
+    metaso_model: str = "minimax-h3"
+    gemini_video_model: str = "veo-3.1-generate-preview"
+    gemini_video_with_audio: bool = True
     comfyui_base_url: str = "http://127.0.0.1:8188"
     timeout_seconds: float = 120.0
 
@@ -273,6 +281,16 @@ def get_settings() -> AppSettings:
     settings.media.video_duration_seconds = int(
         getenv("TAIJIAN_VIDEO_DURATION_SECONDS", str(settings.media.video_duration_seconds))
     )
+    settings.media.libtv_access_key = getenv("LIBTV_ACCESS_KEY") or settings.media.libtv_access_key
+    settings.media.libtv_base_url = getenv("TAIJIAN_LIBTV_BASE_URL", settings.media.libtv_base_url)
+    settings.media.libtv_model = getenv("TAIJIAN_LIBTV_MODEL", settings.media.libtv_model)
+    settings.media.metaso_api_key = getenv("METASO_API_KEY") or settings.media.metaso_api_key
+    settings.media.metaso_base_url = getenv("TAIJIAN_METASO_BASE_URL", settings.media.metaso_base_url)
+    settings.media.metaso_model = getenv("TAIJIAN_METASO_MODEL", settings.media.metaso_model)
+    settings.media.gemini_video_model = getenv("TAIJIAN_GEMINI_VIDEO_MODEL", settings.media.gemini_video_model)
+    raw_audio = getenv("TAIJIAN_GEMINI_VIDEO_AUDIO")
+    if raw_audio is not None:
+        settings.media.gemini_video_with_audio = str(raw_audio).strip().lower() not in {"0", "false", "no", "off"}
     settings.media.comfyui_base_url = getenv("TAIJIAN_COMFYUI_BASE_URL", settings.media.comfyui_base_url)
     settings.ensure_directories()
     return settings

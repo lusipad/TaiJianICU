@@ -9,6 +9,7 @@ import pytest
 
 from config.settings import AppSettings
 from core.media.visual_engine import (
+    DirectorStoryboardPackBuilder,
     MediaGenerationEngine,
     MediaRuntimeOverride,
     VisualPromptComposer,
@@ -175,9 +176,123 @@ async def test_video_generation_without_endpoint_returns_clear_guidance(tmp_path
     settings.media.video_api_key = None
 
     engine = MediaGenerationEngine(settings)
-    with pytest.raises(RuntimeError, match="尚未配置图生视频"):
+    with pytest.raises(RuntimeError, match="尚未配置视频模型凭据"):
         await engine.generate_motion_video(
             output_dir=tmp_path / "media",
             filename_stem="clip_none",
             prompt="slow push",
         )
+
+
+@pytest.mark.asyncio
+async def test_libtv_metaso_and_gemini_flow_video_adapters(tmp_path: Path) -> None:
+    mp4_bytes = b"\x00\x00\x00\x18ftypmp42three-platform-clip"
+
+    # 1. LibTV adapter (im.liblib.tv + Bearer LIBTV_ACCESS_KEY)
+    def libtv_handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and str(request.url).endswith("/api/v1/video/generations"):
+            assert request.headers.get("authorization") == "Bearer libtv-secret"
+            return httpx.Response(200, json={"task_id": "ltv-1"})
+        if request.method == "GET" and str(request.url).endswith("/api/v1/tasks/ltv-1"):
+            return httpx.Response(200, json={"status": "succeeded", "video_url": "https://cdn.liblib.tv/v1.mp4"})
+        if str(request.url) == "https://cdn.liblib.tv/v1.mp4":
+            return httpx.Response(200, content=mp4_bytes)
+        return httpx.Response(404)
+
+    settings = AppSettings(work_dir=tmp_path)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(libtv_handler)) as client:
+        engine = MediaGenerationEngine(settings, http_client=client)
+        res = await engine.generate_motion_video(
+            output_dir=tmp_path / "media",
+            filename_stem="libtv_clip",
+            prompt="雨夜推镜",
+            override=MediaRuntimeOverride(
+                video_provider="libtv",
+                libtv_access_key="libtv-secret",
+                libtv_model="seedance-pro",
+            ),
+        )
+        assert res.provider == "libtv:seedance-pro"
+        assert res.path.read_bytes() == mp4_bytes
+
+    # 2. Metaso (MiniMax H3) adapter
+    def metaso_handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and "/videos/generations" in str(request.url):
+            assert request.headers.get("authorization") == "Bearer metaso-secret"
+            return httpx.Response(200, json={"video_url": "https://cdn.metaso.cn/h3.mp4"})
+        if str(request.url) == "https://cdn.metaso.cn/h3.mp4":
+            return httpx.Response(200, content=mp4_bytes)
+        return httpx.Response(404)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(metaso_handler)) as client:
+        engine = MediaGenerationEngine(settings, http_client=client)
+        res = await engine.generate_motion_video(
+            output_dir=tmp_path / "media",
+            filename_stem="metaso_clip",
+            prompt="15秒长镜头",
+            override=MediaRuntimeOverride(
+                video_provider="metaso",
+                metaso_api_key="metaso-secret",
+                metaso_model="minimax-h3",
+                video_duration_seconds=15,
+            ),
+        )
+        assert res.provider == "metaso:minimax-h3"
+        assert res.path.read_bytes() == mp4_bytes
+
+    # 3. Google Flow / Gemini Veo (:predictLongRunning + native audio)
+    def gemini_handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and ":predictLongRunning" in str(request.url):
+            assert request.headers.get("x-goog-api-key") == "gem-key"
+            body = json.loads(request.content.decode("utf-8"))
+            assert body["parameters"]["generateAudio"] is True
+            return httpx.Response(200, json={"name": "operations/veo-op-9", "done": False})
+        if request.method == "GET" and str(request.url).endswith("/operations/veo-op-9"):
+            return httpx.Response(
+                200,
+                json={
+                    "name": "operations/veo-op-9",
+                    "done": True,
+                    "response": {
+                        "generateVideoResponse": {
+                            "generatedSamples": [
+                                {"video": {"bytesBase64Encoded": base64.b64encode(mp4_bytes).decode("ascii")}}
+                            ]
+                        }
+                    },
+                },
+            )
+        return httpx.Response(404)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(gemini_handler)) as client:
+        engine = MediaGenerationEngine(settings, http_client=client)
+        res = await engine.generate_motion_video(
+            output_dir=tmp_path / "media",
+            filename_stem="flow_clip",
+            prompt="Cinematic rain shot",
+            override=MediaRuntimeOverride(
+                video_provider="gemini_flow",
+                gemini_api_key="gem-key",
+                gemini_video_model="veo-3.1-generate-preview",
+                gemini_video_with_audio=True,
+            ),
+        )
+        assert res.provider == "gemini_flow:veo-3.1-generate-preview"
+        assert res.has_audio is True
+        assert res.path.read_bytes() == mp4_bytes
+
+
+def test_director_storyboard_pack_covers_libtv_metaso_and_google_flow() -> None:
+    pack = DirectorStoryboardPackBuilder.build(
+        work_title="雨夜追魂",
+        node_id="node_ch3_warehouse",
+        node_title="旧货栈暗会",
+        scene_text="雨停后沈照推开虚掩木门，屋内豆灯摇曳。",
+        visual_bible=_sample_bible(),
+        focus_characters=["沈照"],
+        reference_image_url="/static/theater/scene-warehouse.jpg",
+    )
+    ids = [card.platform_id for card in pack.cards]
+    assert ids == ["libtv", "metaso", "gemini_flow"]
+    assert all(card.prompt for card in pack.cards)
+    assert "Ambient soundscape" in pack.cards[2].prompt

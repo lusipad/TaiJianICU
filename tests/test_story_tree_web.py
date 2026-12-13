@@ -54,12 +54,14 @@ def test_sample_preview_opens_interactive_story_tree_with_media_and_export(tmp_p
     assert tree["active_node_id"] == "node_ch3_warehouse"
     assert "node_ch3_tail" in tree["nodes"]
 
-    # Built-in SVG storyboard visual is generated and servable
+    # Built-in Nano Banana cinematic art asset is attached and servable
     image_url = tree["nodes"]["node_ch3_warehouse"]["media"]["image_url"]
-    assert image_url and image_url.startswith(f"/api/runs/{run_id}/media/")
+    assert image_url == "/static/theater/scene-warehouse.jpg"
     media_resp = client.get(image_url)
     assert media_resp.status_code == 200
-    assert "<svg" in media_resp.text
+    assert len(media_resp.content) > 10000
+    assert len(tree["nodes"]["node_ch3_warehouse"]["beats"]) == 2
+    assert tree["visual_bible"]["character_anchors"][0]["portrait_url"] == "/static/theater/portrait-shenzhao.jpg"
 
     # Path traversal is blocked
     bad_media = client.get(f"/api/runs/{run_id}/media/..%2Fstory_tree.json")
@@ -133,7 +135,41 @@ def test_story_tree_choices_visual_bible_and_choice_card_media(tmp_path: Path) -
         json={"kind": "video"},
     )
     assert vid_resp.status_code == 422
-    assert "尚未配置图生视频" in vid_resp.json()["detail"]
+    assert "尚未配置视频模型凭据" in vid_resp.json()["detail"]
+
+    # Director storyboard pack exports tailored prompts for LibTV, Metaso & Google Flow
+    pack_resp = client.get(f"/api/runs/{run_id}/story-tree/nodes/node_ch3_warehouse/storyboard-pack")
+    assert pack_resp.status_code == 200
+    pack = pack_resp.json()
+    assert [card["platform_id"] for card in pack["cards"]] == ["libtv", "metaso", "gemini_flow"]
+
+    # Manual upload (drag & drop workflow for Flow / LibTV / Metaso web exports)
+    up_mp4 = client.post(
+        f"/api/runs/{run_id}/story-tree/nodes/node_ch3_warehouse/media/upload",
+        files={"file": ("flow_clip.mp4", b"\x00\x00\x00\x18ftypmp42demo", "video/mp4")},
+    )
+    assert up_mp4.status_code == 200
+    uploaded_node = up_mp4.json()["nodes"]["node_ch3_warehouse"]
+    assert uploaded_node["media"]["video_provider"] == "manual_upload"
+    assert uploaded_node["media"]["has_audio"] is True
+    assert client.get(uploaded_node["media"]["video_url"]).status_code == 200
+
+    # Auto-split beats & upload character lock portrait
+    beats_resp = client.post(
+        f"/api/runs/{run_id}/story-tree/nodes/node_ch3_tail/beats",
+        json={"beat_count": 3},
+    )
+    assert beats_resp.status_code == 200
+    assert len(beats_resp.json()["nodes"]["node_ch3_tail"]["beats"]) == 3
+
+    portrait_resp = client.post(
+        f"/api/runs/{run_id}/story-tree/nodes/node_ch3_warehouse/media/upload",
+        data={"character_name": "沈照"},
+        files={"file": ("shenzhao.jpg", b"\xff\xd8\xff\xe0demojpg", "image/jpeg")},
+    )
+    assert portrait_resp.status_code == 200
+    anchor = portrait_resp.json()["visual_bible"]["character_anchors"][0]
+    assert anchor["portrait_url"].startswith(f"/api/runs/{run_id}/media/")
 
 
 def test_story_tree_multi_candidate_branch_execution_completes_asynchronously(

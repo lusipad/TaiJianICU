@@ -28,6 +28,15 @@ class MediaRuntimeOverride(BaseModel):
     video_api_base_url: str | None = None
     video_api_key: str | None = None
     video_duration_seconds: int | None = None
+    libtv_access_key: str | None = None
+    libtv_base_url: str | None = None
+    libtv_model: str | None = None
+    metaso_api_key: str | None = None
+    metaso_base_url: str | None = None
+    metaso_model: str | None = None
+    gemini_api_key: str | None = None
+    gemini_video_model: str | None = None
+    gemini_video_with_audio: bool | None = None
     comfyui_base_url: str | None = None
 
 
@@ -38,6 +47,121 @@ class MediaGenerationResult:
     prompt: str
     provider: str
     is_placeholder: bool = False
+    has_audio: bool = False
+
+
+class PlatformPromptCard(BaseModel):
+    platform_id: str
+    platform_name: str
+    recommended_role: str
+    aspect_ratio: str = "16:9"
+    duration_hint: str = "5s"
+    prompt: str
+    negative_prompt: str = ""
+    audio_note: str = ""
+    workflow_tip: str = ""
+
+
+class DirectorStoryboardPack(BaseModel):
+    work_title: str
+    node_id: str
+    node_title: str
+    reference_image_url: str | None = None
+    character_portraits: list[dict[str, str]] = []
+    cards: list[PlatformPromptCard] = []
+
+
+class DirectorStoryboardPackBuilder:
+    @staticmethod
+    def build(
+        *,
+        work_title: str,
+        node_id: str,
+        node_title: str,
+        scene_text: str,
+        visual_bible: VisualBible,
+        focus_characters: list[str] | None = None,
+        reference_image_url: str | None = None,
+        custom_prompt: str = "",
+    ) -> DirectorStoryboardPack:
+        base_scene = VisualPromptComposer.compose_scene_prompt(
+            visual_bible=visual_bible,
+            work_title=work_title,
+            node_title=node_title,
+            scene_text=scene_text,
+            focus_characters=focus_characters,
+            custom_prompt=custom_prompt,
+        )
+        motion_zh = VisualPromptComposer.compose_motion_prompt(
+            visual_bible=visual_bible,
+            node_title=node_title,
+            scene_text=scene_text,
+            custom_prompt=custom_prompt,
+        )
+        excerpt = re.sub(r"\s+", " ", (scene_text or "").strip())[:160]
+        portraits = [
+            {
+                "name": anchor.name,
+                "appearance": anchor.appearance,
+                "costume": anchor.costume,
+                "portrait_url": anchor.portrait_url or "",
+            }
+            for anchor in visual_bible.character_anchors
+            if not focus_characters or anchor.name in focus_characters or anchor.name in excerpt
+        ][:4]
+        char_names = ", ".join(item["name"] for item in portraits) or "lead protagonist"
+        flow_prompt = (
+            f"Cinematic 16:9 prestige drama film shot for '{work_title} — {node_title}'. "
+            f"Visual language: {visual_bible.art_style}. Palette: {visual_bible.palette}. "
+            f"Lighting: {visual_bible.lighting}. Camera: slow atmospheric dolly-in, locked character continuity ({char_names}), "
+            f"subtle rain mist, flickering lantern reflections, gentle cloth motion, no abrupt cuts. "
+            f"Scene beat: {excerpt}. "
+            + (f"Director note: {custom_prompt.strip()}. " if custom_prompt.strip() else "")
+            + "Ambient soundscape: soft night drizzle, creaking timber, restrained breathing, subtle low strings."
+        )
+        cards = [
+            PlatformPromptCard(
+                platform_id="libtv",
+                platform_name="LibTV（liblib.tv）",
+                recommended_role="国风/武侠角色一致性主力 · Seedance / 可灵 / 万相",
+                aspect_ratio="16:9",
+                duration_hint="5s",
+                prompt=f"{base_scene}\n运镜与动态：{motion_zh}",
+                negative_prompt=visual_bible.negative_prompt,
+                audio_note="如选用支持音效模型可开启低沉夜雨与木门环境音",
+                workflow_tip="可在 LibTV 无限画布上传本幕场景图与角色定妆图作为参考，生成完成后直接把 MP4 拖回左侧舞台绑定。",
+            ),
+            PlatformPromptCard(
+                platform_id="metaso",
+                platform_name="秘塔（MiniMax H3）",
+                recommended_role="高性价比 10–15 秒长镜头连贯叙事主力",
+                aspect_ratio="16:9",
+                duration_hint="10s–15s",
+                prompt=f"[15秒一镜到底·互动剧场镜头] {base_scene}\n节奏推进：{motion_zh}。前5秒建立环境氛围，中段人物微转头/抬手互动，后5秒停留在悬念细节上。",
+                negative_prompt=visual_bible.negative_prompt,
+                audio_note="适合连续镜头直出，避免中段突然切景",
+                workflow_tip="可直接配置 METASO_API_KEY 一键渲染，或在网页端出片后拖回舞台替换。",
+            ),
+            PlatformPromptCard(
+                platform_id="gemini_flow",
+                platform_name="Google Flow（Gemini Flow / Veo）",
+                recommended_role="电影级物理光影、原生环境音与首尾帧无缝转场旗舰",
+                aspect_ratio="16:9",
+                duration_hint="8s (With Native Audio)",
+                prompt=flow_prompt,
+                negative_prompt="text overlays, subtitles, watermarks, modern clothing, morphing faces, abrupt jump cuts",
+                audio_note="Native audio ON: subtle drizzle, distant thunder or low wooden creaks, quiet tension",
+                workflow_tip="在 Google Flow 网页端使用 Frames-to-Video / Ingredients 模式，拖入本幕参考图并粘贴上方英文 Prompt；出片后把 MP4 拖入本页即刻激活原生音轨播放。",
+            ),
+        ]
+        return DirectorStoryboardPack(
+            work_title=work_title,
+            node_id=node_id,
+            node_title=node_title,
+            reference_image_url=reference_image_url,
+            character_portraits=portraits,
+            cards=cards,
+        )
 
 
 class VisualPromptComposer:
@@ -257,18 +381,27 @@ class MediaGenerationEngine:
         size = (override.image_size if override and override.image_size else media.image_size).strip() or "1536x1024"
 
         if provider == "auto":
-            if base_url or api_key or self.settings.openai_api_key:
+            if override and override.libtv_access_key or media.libtv_access_key:
+                provider = "libtv"
+                api_key = (override.libtv_access_key if override else None) or media.libtv_access_key
+                base_url = (override.libtv_base_url if override else None) or media.libtv_base_url
+                model = (override.libtv_model if override else None) or media.libtv_model
+            elif base_url or api_key or self.settings.openai_api_key:
                 provider = "openai"
                 api_key = api_key or self.settings.openai_api_key or self.settings.runtime_api_key
-            elif self.settings.gemini_api_key:
+            elif (override and override.gemini_api_key) or self.settings.gemini_api_key:
                 provider = "gemini"
-                api_key = self.settings.gemini_api_key
+                api_key = (override.gemini_api_key if override else None) or self.settings.gemini_api_key
             else:
                 provider = "storyboard_svg"
         elif provider == "openai":
             api_key = api_key or self.settings.openai_api_key or self.settings.runtime_api_key
         elif provider == "gemini":
-            api_key = api_key or self.settings.gemini_api_key
+            api_key = api_key or (override.gemini_api_key if override else None) or self.settings.gemini_api_key
+        elif provider == "libtv":
+            api_key = api_key or (override.libtv_access_key if override else None) or media.libtv_access_key
+            base_url = base_url or (override.libtv_base_url if override else None) or media.libtv_base_url
+            model = (override.libtv_model if override and override.libtv_model else None) or model or media.libtv_model
 
         return provider, model, base_url, api_key, size
 
@@ -291,12 +424,35 @@ class MediaGenerationEngine:
             if override and override.video_duration_seconds
             else media.video_duration_seconds
         )
+        libtv_key = (override.libtv_access_key if override and override.libtv_access_key else media.libtv_access_key)
+        metaso_key = (override.metaso_api_key if override and override.metaso_api_key else media.metaso_api_key)
+        gemini_key = (override.gemini_api_key if override and override.gemini_api_key else self.settings.gemini_api_key)
+
         if provider == "auto":
-            if base_url and (api_key or self.settings.openai_api_key or self.settings.runtime_api_key):
+            if libtv_key:
+                provider = "libtv"
+            elif metaso_key:
+                provider = "metaso"
+            elif gemini_key:
+                provider = "gemini_flow"
+            elif base_url and (api_key or self.settings.openai_api_key or self.settings.runtime_api_key):
                 provider = "openai_compat"
                 api_key = api_key or self.settings.openai_api_key or self.settings.runtime_api_key
             else:
                 provider = "disabled"
+
+        if provider == "libtv":
+            api_key = libtv_key or api_key
+            base_url = (override.libtv_base_url if override and override.libtv_base_url else None) or base_url or media.libtv_base_url
+            model = (override.libtv_model if override and override.libtv_model else None) or media.libtv_model or model
+        elif provider == "metaso":
+            api_key = metaso_key or api_key
+            base_url = (override.metaso_base_url if override and override.metaso_base_url else None) or base_url or media.metaso_base_url
+            model = (override.metaso_model if override and override.metaso_model else None) or media.metaso_model or model
+        elif provider == "gemini_flow":
+            api_key = gemini_key or api_key
+            base_url = base_url or "https://generativelanguage.googleapis.com/v1beta"
+            model = (override.gemini_video_model if override and override.gemini_video_model else None) or media.gemini_video_model or model
         elif provider == "openai_compat":
             api_key = api_key or self.settings.openai_api_key or self.settings.runtime_api_key
         return provider, model, base_url, api_key, max(2, min(duration, 15))
@@ -408,6 +564,18 @@ class MediaGenerationEngine:
                 model=model if "imagen" in model.lower() or "gemini" in model.lower() else "gemini-2.5-flash-image-preview",
                 base_url=base_url or "https://generativelanguage.googleapis.com/v1beta",
                 api_key=api_key,
+            )
+
+        if provider == "libtv":
+            if not api_key:
+                raise RuntimeError("使用 LibTV 生图需要填写 LIBTV_ACCESS_KEY（在 liblib.tv 账户设置获取）。")
+            return await self._generate_libtv_image(
+                output_dir=output_dir,
+                stem=stem,
+                prompt=prompt,
+                model=model or self.settings.media.libtv_model,
+                base_url=base_url or self.settings.media.libtv_base_url,
+                access_key=api_key,
             )
 
         if provider == "comfyui":
@@ -630,16 +798,297 @@ class MediaGenerationEngine:
 
         if provider == "disabled":
             raise RuntimeError(
-                "尚未配置图生视频（I2V）模型 Endpoint / Key。当前舞台已启用电影慢推镜动效；"
-                "在「设置 → 视觉与视频模型」填写兼容视频接口后即可渲染真实 MP4 动态镜头。"
+                "尚未配置视频模型凭据（支持 LibTV、秘塔、Google Flow / Gemini 或 OpenAI 兼容视频接口）。"
+                "你可以在右侧「制片工坊」直接复制导演分镜卡去网页端出片，再把 MP4 拖回舞台绑定！"
             )
 
-        if provider != "openai_compat":
-            raise RuntimeError(f"当前视频提供方 {provider} 尚未配置兼容端点，请改用 openai_compat。")
+        if provider == "libtv":
+            if not api_key:
+                raise RuntimeError("使用 LibTV 生成视频需要填写 LIBTV_ACCESS_KEY。")
+            return await self._generate_libtv_video(
+                output_dir=output_dir,
+                stem=stem,
+                prompt=prompt,
+                model=model or self.settings.media.libtv_model,
+                base_url=base_url or self.settings.media.libtv_base_url,
+                access_key=api_key,
+                duration=duration,
+                image_path=image_path,
+            )
+
+        if provider == "gemini_flow":
+            if not api_key:
+                raise RuntimeError("使用 Google Flow / Gemini 视频直连需要填写 GEMINI_API_KEY；或使用分镜卡导出配合 Flow 网页端。")
+            with_audio = (
+                override.gemini_video_with_audio
+                if override and override.gemini_video_with_audio is not None
+                else self.settings.media.gemini_video_with_audio
+            )
+            return await self._generate_gemini_flow_video(
+                output_dir=output_dir,
+                stem=stem,
+                prompt=prompt,
+                model=model or self.settings.media.gemini_video_model,
+                base_url=base_url or "https://generativelanguage.googleapis.com/v1beta",
+                api_key=api_key,
+                duration=max(4, min(duration, 8)),
+                with_audio=with_audio,
+                image_path=image_path,
+            )
+
+        if provider not in {"openai_compat", "metaso"}:
+            raise RuntimeError(f"当前视频提供方 {provider} 暂不支持直连，请改用 libtv / metaso / gemini_flow / openai_compat。")
+
+        if provider == "metaso" and not api_key:
+            raise RuntimeError("使用秘塔（MiniMax H3）直连视频需要填写 METASO_API_KEY。")
 
         if not base_url:
-            raise RuntimeError("请填写视频模型 API Endpoint（例如兼容 OpenAI / 可灵 / 即梦 / Sora 视频代理地址）。")
+            raise RuntimeError("请填写视频模型 API Endpoint。")
 
+        return await self._generate_openai_compat_video(
+            output_dir=output_dir,
+            stem=stem,
+            prompt=prompt,
+            provider_prefix="metaso" if provider == "metaso" else "video",
+            model=model or ("minimax-h3" if provider == "metaso" else "sora-2"),
+            base_url=base_url,
+            api_key=api_key or "",
+            duration=duration,
+            image_path=image_path,
+        )
+
+    async def _generate_libtv_image(
+        self,
+        *,
+        output_dir: Path,
+        stem: str,
+        prompt: str,
+        model: str,
+        base_url: str,
+        access_key: str,
+    ) -> MediaGenerationResult:
+        endpoint = f"{_normalize_base_url(base_url)}/api/v1/image/generations"
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {access_key}",
+        }
+        payload = {"model": model, "prompt": prompt, "aspect_ratio": "16:9"}
+        client, should_close = await self._request_client()
+        try:
+            resp = await client.post(endpoint, json=payload, headers=headers)
+            resp.raise_for_status()
+            body = resp.json()
+            image_url = self._extract_image_url(body)
+            if not image_url:
+                task_id = body.get("task_id") or body.get("id") or (body.get("data") or {}).get("task_id")
+                if not task_id:
+                    raise RuntimeError("LibTV 生图未返回图片链接或任务 ID。")
+                poll_url = f"{_normalize_base_url(base_url)}/api/v1/tasks/{task_id}"
+                for _ in range(60):
+                    await asyncio.sleep(0.5)
+                    poll = await client.get(poll_url, headers=headers)
+                    poll.raise_for_status()
+                    pbody = poll.json()
+                    status = str(pbody.get("status") or (pbody.get("data") or {}).get("status") or "").lower()
+                    if status in {"failed", "error", "cancelled"}:
+                        raise RuntimeError(f"LibTV 生图失败：{pbody.get('message') or status}")
+                    image_url = self._extract_image_url(pbody)
+                    if image_url:
+                        break
+            if not image_url:
+                raise RuntimeError("LibTV 生图轮询超时，未获取到成品图片。")
+            dl = await client.get(image_url)
+            dl.raise_for_status()
+            raw_bytes = dl.content
+            ext = mimetypes.guess_extension(dl.headers.get("content-type", "image/png").split(";")[0].strip()) or ".png"
+        finally:
+            if should_close:
+                await client.aclose()
+
+        filename = f"{stem}{ext}"
+        path = output_dir / filename
+        path.write_bytes(raw_bytes)
+        return MediaGenerationResult(
+            filename=filename,
+            path=path,
+            prompt=prompt,
+            provider=f"libtv:{model}",
+            is_placeholder=False,
+        )
+
+    async def _generate_libtv_video(
+        self,
+        *,
+        output_dir: Path,
+        stem: str,
+        prompt: str,
+        model: str,
+        base_url: str,
+        access_key: str,
+        duration: int,
+        image_path: Path | None = None,
+    ) -> MediaGenerationResult:
+        endpoint = f"{_normalize_base_url(base_url)}/api/v1/video/generations"
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {access_key}",
+        }
+        payload: dict[str, Any] = {
+            "model": model,
+            "prompt": prompt,
+            "duration": duration,
+            "aspect_ratio": "16:9",
+        }
+        if image_path and image_path.is_file() and image_path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+            mime = mimetypes.guess_type(str(image_path))[0] or "image/jpeg"
+            payload["ref_image"] = f"data:{mime};base64,{base64.b64encode(image_path.read_bytes()).decode('ascii')}"
+
+        client, should_close = await self._request_client()
+        try:
+            resp = await client.post(endpoint, json=payload, headers=headers)
+            resp.raise_for_status()
+            body = resp.json()
+            video_url = self._extract_video_url(body)
+            if not video_url:
+                task_id = body.get("task_id") or body.get("id") or (body.get("data") or {}).get("task_id")
+                if not task_id:
+                    raise RuntimeError("LibTV 视频接口未返回视频链接或任务 ID。")
+                poll_url = f"{_normalize_base_url(base_url)}/api/v1/tasks/{task_id}"
+                for _ in range(90):
+                    await asyncio.sleep(0.5)
+                    poll = await client.get(poll_url, headers=headers)
+                    poll.raise_for_status()
+                    pbody = poll.json()
+                    status = str(pbody.get("status") or (pbody.get("data") or {}).get("status") or "").lower()
+                    if status in {"failed", "error", "cancelled"}:
+                        raise RuntimeError(f"LibTV 视频生成失败：{pbody.get('message') or status}")
+                    video_url = self._extract_video_url(pbody)
+                    if video_url:
+                        break
+            if not video_url:
+                raise RuntimeError("LibTV 视频生成超时。")
+            dl = await client.get(video_url)
+            dl.raise_for_status()
+            raw_bytes = dl.content
+        finally:
+            if should_close:
+                await client.aclose()
+
+        filename = f"{stem}.mp4"
+        path = output_dir / filename
+        path.write_bytes(raw_bytes)
+        return MediaGenerationResult(
+            filename=filename,
+            path=path,
+            prompt=prompt,
+            provider=f"libtv:{model}",
+            is_placeholder=False,
+            has_audio=True,
+        )
+
+    async def _generate_gemini_flow_video(
+        self,
+        *,
+        output_dir: Path,
+        stem: str,
+        prompt: str,
+        model: str,
+        base_url: str,
+        api_key: str,
+        duration: int,
+        with_audio: bool,
+        image_path: Path | None = None,
+    ) -> MediaGenerationResult:
+        root = _normalize_base_url(base_url)
+        endpoint = f"{root}/models/{model}:predictLongRunning"
+        headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+        instance: dict[str, Any] = {"prompt": prompt}
+        if image_path and image_path.is_file() and image_path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+            mime = mimetypes.guess_type(str(image_path))[0] or "image/jpeg"
+            instance["image"] = {
+                "bytesBase64Encoded": base64.b64encode(image_path.read_bytes()).decode("ascii"),
+                "mimeType": mime,
+            }
+        payload = {
+            "instances": [instance],
+            "parameters": {
+                "sampleCount": 1,
+                "aspectRatio": "16:9",
+                "durationSeconds": duration,
+                "generateAudio": with_audio,
+            },
+        }
+        client, should_close = await self._request_client()
+        try:
+            resp = await client.post(endpoint, json=payload, headers=headers)
+            resp.raise_for_status()
+            op = resp.json()
+            op_name = op.get("name")
+            if not op_name:
+                raise RuntimeError("Gemini Flow / Veo 接口未返回异步 Operation 名称。")
+            poll_url = op_name if str(op_name).startswith("http") else f"{root}/{str(op_name).lstrip('/')}"
+            final_op = op
+            for _ in range(90):
+                if final_op.get("done"):
+                    break
+                await asyncio.sleep(0.5)
+                poll = await client.get(poll_url, headers=headers)
+                poll.raise_for_status()
+                final_op = poll.json()
+            if final_op.get("error"):
+                raise RuntimeError(f"Gemini Flow / Veo 生成失败：{final_op['error']}")
+
+            raw_bytes: bytes | None = None
+            video_uri: str | None = None
+            response_obj = final_op.get("response") or {}
+            samples = (
+                response_obj.get("generateVideoResponse", {}).get("generatedSamples")
+                or response_obj.get("videos")
+                or []
+            )
+            if samples:
+                first = samples[0]
+                video_obj = first.get("video", first) if isinstance(first, dict) else {}
+                if isinstance(video_obj, dict):
+                    if video_obj.get("bytesBase64Encoded"):
+                        raw_bytes = base64.b64decode(video_obj["bytesBase64Encoded"])
+                    else:
+                        video_uri = video_obj.get("uri") or video_obj.get("url")
+            if raw_bytes is None and video_uri:
+                dl = await client.get(video_uri, headers={"x-goog-api-key": api_key})
+                dl.raise_for_status()
+                raw_bytes = dl.content
+            if raw_bytes is None:
+                raise RuntimeError("Gemini Flow / Veo 已完成但未返回视频文件流。")
+        finally:
+            if should_close:
+                await client.aclose()
+
+        filename = f"{stem}.mp4"
+        path = output_dir / filename
+        path.write_bytes(raw_bytes)
+        return MediaGenerationResult(
+            filename=filename,
+            path=path,
+            prompt=prompt,
+            provider=f"gemini_flow:{model}",
+            is_placeholder=False,
+            has_audio=with_audio,
+        )
+
+    async def _generate_openai_compat_video(
+        self,
+        *,
+        output_dir: Path,
+        stem: str,
+        prompt: str,
+        provider_prefix: str,
+        model: str,
+        base_url: str,
+        api_key: str,
+        duration: int,
+        image_path: Path | None = None,
+    ) -> MediaGenerationResult:
         endpoint = _normalize_base_url(base_url)
         if not endpoint.endswith(("/videos", "/videos/generations")):
             endpoint = f"{endpoint}/videos/generations"
@@ -648,7 +1097,7 @@ class MediaGenerationEngine:
             headers["Authorization"] = f"Bearer {api_key}"
 
         payload: dict[str, Any] = {
-            "model": model or "sora-2",
+            "model": model,
             "prompt": prompt,
             "duration": duration,
         }
@@ -704,9 +1153,31 @@ class MediaGenerationEngine:
             filename=filename,
             path=path,
             prompt=prompt,
-            provider=f"video:{model}",
+            provider=f"{provider_prefix}:{model}",
             is_placeholder=False,
+            has_audio=True,
         )
+
+    @staticmethod
+    def _extract_image_url(payload: dict[str, Any]) -> str | None:
+        if isinstance(payload.get("image_url"), str) and payload["image_url"]:
+            return payload["image_url"]
+        if isinstance(payload.get("url"), str) and payload["url"]:
+            return payload["url"]
+        data = payload.get("data")
+        if isinstance(data, dict):
+            url = data.get("image_url") or data.get("url")
+            if isinstance(url, str) and url:
+                return url
+            images = data.get("images")
+            if isinstance(images, list) and images:
+                first = images[0]
+                return first.get("url") if isinstance(first, dict) else (first if isinstance(first, str) else None)
+        if isinstance(data, list) and data and isinstance(data[0], dict):
+            url = data[0].get("url") or data[0].get("image_url")
+            if isinstance(url, str) and url:
+                return url
+        return None
 
     @staticmethod
     def _extract_video_url(payload: dict[str, Any]) -> str | None:

@@ -20,6 +20,8 @@ from core.benchmarking.multi_chapter import MultiChapterBenchmarkReport
 from core.benchmarking.runner import BenchmarkReport
 from core.llm.litellm_client import LiteLLMService
 from core.media.visual_engine import (
+    DirectorStoryboardPack,
+    DirectorStoryboardPackBuilder,
     MediaGenerationEngine,
     MediaRuntimeOverride,
     VisualPromptComposer,
@@ -75,6 +77,7 @@ from webapp.models import (
     WebRunSourceText,
     WebRunSummary,
     WebRuntimeConfig,
+    WebStoryNodeBeatsRequest,
     WebStoryNodeMediaRequest,
     WebStoryTreeActivateRequest,
     WebStoryTreeBranchRequest,
@@ -701,6 +704,9 @@ class WebRunManager:
             image_model=self.settings.media.image_model,
             video_provider=self.settings.media.video_provider,
             video_model=self.settings.media.video_model,
+            libtv_model=self.settings.media.libtv_model,
+            metaso_model=self.settings.media.metaso_model,
+            gemini_video_model=self.settings.media.gemini_video_model,
         )
 
     @staticmethod
@@ -2075,6 +2081,8 @@ class WebRunManager:
         engine = MediaGenerationEngine(self.settings)
         changed = False
         for node_id, node in tree.nodes.items():
+            if node.media.image_url and node.media.image_url.startswith("/static/"):
+                continue
             if node.media.image_filename and (media_dir / node.media.image_filename).is_file():
                 expected_url = self._media_url(run_id, node.media.image_filename)
                 if node.media.image_url != expected_url:
@@ -2615,6 +2623,10 @@ class WebRunManager:
             with self._story_tree_lock:
                 fresh = self._story_tree_store.load(session_dir) or tree
                 media = fresh.nodes[node_id].media
+                if request.beat_id:
+                    beat = next((b for b in fresh.nodes[node_id].beats if b.beat_id == request.beat_id), None)
+                    if beat is not None:
+                        media = beat.media
                 media.image_filename = result.filename
                 media.image_url = self._media_url(run_id, result.filename)
                 media.image_prompt = result.prompt
@@ -2622,6 +2634,7 @@ class WebRunManager:
                 media.image_is_placeholder = result.is_placeholder
                 media.image_status = "ready"
                 media.image_error = None
+                media.source_mode = "placeholder" if result.is_placeholder else "api"
                 media.updated_at = datetime.now(timezone.utc)
                 self._story_tree_store.save(session_dir, fresh)
                 return fresh
@@ -2656,14 +2669,155 @@ class WebRunManager:
 
         with self._story_tree_lock:
             fresh = self._story_tree_store.load(session_dir) or tree
-            media = fresh.nodes[node_id].media
-            media.video_filename = result.filename
-            media.video_url = self._media_url(run_id, result.filename)
-            media.video_prompt = result.prompt
-            media.video_provider = result.provider
-            media.video_status = "ready"
-            media.video_error = None
-            media.updated_at = datetime.now(timezone.utc)
+            target_media = fresh.nodes[node_id].media
+            if request.beat_id:
+                beat = next((b for b in fresh.nodes[node_id].beats if b.beat_id == request.beat_id), None)
+                if beat is not None:
+                    target_media = beat.media
+            target_media.video_filename = result.filename
+            target_media.video_url = self._media_url(run_id, result.filename)
+            target_media.video_prompt = result.prompt
+            target_media.video_provider = result.provider
+            target_media.video_status = "ready"
+            target_media.video_error = None
+            target_media.has_audio = result.has_audio
+            target_media.source_mode = "api"
+            target_media.updated_at = datetime.now(timezone.utc)
+            self._story_tree_store.save(session_dir, fresh)
+            return fresh
+
+    def get_story_node_storyboard_pack(
+        self,
+        run_id: str,
+        node_id: str,
+        custom_prompt: str = "",
+    ) -> DirectorStoryboardPack:
+        tree = self.get_story_tree(run_id)
+        node = tree.nodes.get(node_id)
+        if node is None:
+            raise ApiError(f"找不到剧情节点：{node_id}", 404, "Not Found")
+        return DirectorStoryboardPackBuilder.build(
+            work_title=tree.work_title,
+            node_id=node.node_id,
+            node_title=node.title,
+            scene_text=node.summary or node.text[:400],
+            visual_bible=tree.visual_bible,
+            focus_characters=[item.name for item in tree.visual_bible.character_anchors[:3]],
+            reference_image_url=node.media.image_url,
+            custom_prompt=custom_prompt,
+        )
+
+    def split_story_node_beats(
+        self,
+        run_id: str,
+        node_id: str,
+        request: WebStoryNodeBeatsRequest,
+    ) -> StoryTree:
+        current = self.get_run(run_id)
+        session_dir = self._session_dir(current.session_name)
+        tree = self.get_story_tree(run_id)
+        if node_id not in tree.nodes:
+            raise ApiError(f"找不到剧情节点：{node_id}", 404, "Not Found")
+        with self._story_tree_lock:
+            fresh = self._story_tree_store.load(session_dir) or tree
+            self._story_tree_service.auto_split_beats(
+                tree=fresh,
+                node_id=node_id,
+                beat_count=request.beat_count,
+            )
+            self._story_tree_store.save(session_dir, fresh)
+            return fresh
+
+    def upload_story_node_media(
+        self,
+        *,
+        run_id: str,
+        node_id: str,
+        filename: str,
+        content: bytes,
+        beat_id: str | None = None,
+        choice_id: str | None = None,
+        character_name: str | None = None,
+    ) -> StoryTree:
+        current = self.get_run(run_id)
+        session_dir = self._session_dir(current.session_name)
+        media_dir = self._media_dir(current.session_name)
+        media_dir.mkdir(parents=True, exist_ok=True)
+
+        ext = Path(filename or "").suffix.lower()
+        image_exts = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+        video_exts = {".mp4", ".webm", ".mov"}
+        if ext not in image_exts | video_exts:
+            raise ApiError("仅支持上传图片（PNG/JPG/WEBP）或视频（MP4/WEBM/MOV）素材。", 422, "Invalid Input")
+        if not content:
+            raise ApiError("上传的媒体文件为空。", 422, "Invalid Input")
+        if len(content) > 80 * 1024 * 1024:
+            raise ApiError("单个媒体文件请控制在 80MB 以内。", 413, "Payload Too Large")
+
+        tree = self.get_story_tree(run_id)
+        if not character_name and node_id not in tree.nodes:
+            raise ApiError(f"找不到剧情节点：{node_id}", 404, "Not Found")
+
+        saved_name = f"upload_{uuid4().hex[:10]}{ext}"
+        (media_dir / saved_name).write_bytes(content)
+        media_url = self._media_url(run_id, saved_name)
+        now = datetime.now(timezone.utc)
+
+        with self._story_tree_lock:
+            fresh = self._story_tree_store.load(session_dir) or tree
+            if character_name:
+                if ext not in image_exts:
+                    raise ApiError("角色定妆参考图仅支持图片格式（PNG/JPG/WEBP）。", 422, "Invalid Input")
+                anchor = next(
+                    (item for item in fresh.visual_bible.character_anchors if item.name == character_name),
+                    None,
+                )
+                if anchor is None:
+                    raise ApiError(f"找不到角色视觉锚点：{character_name}", 404, "Not Found")
+                anchor.portrait_filename = saved_name
+                anchor.portrait_url = media_url
+                fresh.visual_bible.updated_at = now
+                self._story_tree_store.save(session_dir, fresh)
+                return fresh
+
+            node = fresh.nodes[node_id]
+            if choice_id:
+                if ext not in image_exts:
+                    raise ApiError("分岔卡预览图仅支持图片格式。", 422, "Invalid Input")
+                choice = next((item for item in node.choices if item.id == choice_id), None)
+                if choice is None:
+                    raise ApiError(f"找不到分岔选项：{choice_id}", 404, "Not Found")
+                choice.preview_image_filename = saved_name
+                choice.preview_image_url = media_url
+                self._story_tree_store.save(session_dir, fresh)
+                return fresh
+
+            target_media = node.media
+            if beat_id:
+                beat = next((b for b in node.beats if b.beat_id == beat_id), None)
+                if beat is None:
+                    raise ApiError(f"找不到镜头节拍：{beat_id}", 404, "Not Found")
+                target_media = beat.media
+
+            if ext in image_exts:
+                target_media.image_filename = saved_name
+                target_media.image_url = media_url
+                target_media.image_provider = "manual_upload"
+                target_media.image_is_placeholder = False
+                target_media.image_status = "ready"
+                target_media.image_error = None
+                target_media.source_mode = "manual_upload"
+                target_media.updated_at = now
+            else:
+                target_media.video_filename = saved_name
+                target_media.video_url = media_url
+                target_media.video_provider = "manual_upload"
+                target_media.video_status = "ready"
+                target_media.video_error = None
+                target_media.has_audio = True
+                target_media.source_mode = "manual_upload"
+                target_media.updated_at = now
+
             self._story_tree_store.save(session_dir, fresh)
             return fresh
 

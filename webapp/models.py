@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, computed_field
 
-from core.media.visual_engine import MediaRuntimeOverride
+from core.media.visual_engine import DirectorStoryboardPack, MediaRuntimeOverride
 from core.models.revival import (
     BlindChallenge,
     BlindChallengeRating,
@@ -262,6 +262,9 @@ class WebRuntimeConfig(BaseModel):
     image_model: str = "gpt-image-1"
     video_provider: str = "auto"
     video_model: str = "sora-2"
+    libtv_model: str = "kling-v2"
+    metaso_model: str = "minimax-h3"
+    gemini_video_model: str = "veo-3.1-generate-preview"
 
 
 class WebRuntimeConnectionTestRequest(BaseModel):
@@ -385,8 +388,13 @@ class WebStoryTreeBranchRequest(BaseModel):
 class WebStoryNodeMediaRequest(BaseModel):
     kind: Literal["image", "video"] = "image"
     choice_id: str | None = None
+    beat_id: str | None = None
     custom_prompt: str = ""
     media_override: MediaRuntimeOverride | None = None
+
+
+class WebStoryNodeBeatsRequest(BaseModel):
+    beat_count: int = Field(default=3, ge=1, le=4)
 
 
 class WebStoryTreeExport(BaseModel):
