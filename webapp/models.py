@@ -6,6 +6,14 @@ from typing import Literal
 from pydantic import BaseModel, Field, computed_field
 
 from core.media.visual_engine import DirectorStoryboardPack, MediaRuntimeOverride
+from core.models.published_work import (
+    PublishedWorkRecord,
+    PublishStatusResponse,
+    PublishWorkRequest,
+    ReaderExploreGenerator,
+    ReaderWorkDetail,
+    ReaderWorkSummary,
+)
 from core.models.revival import (
     BlindChallenge,
     BlindChallengeRating,
@@ -431,3 +439,18 @@ class WebStoryTreeExport(BaseModel):
     active_node_id: str
     chapter_count: int
     text_content: str
+
+
+class ReaderExploreRequest(BaseModel):
+    node_id: str = Field(min_length=1, max_length=120)
+    choice_id: str | None = Field(default=None, max_length=120)
+    action_text: str | None = Field(default=None, max_length=600)
+    tone: str | None = Field(default=None, max_length=60)
+    generate_media: bool = False
+    runtime_api_override: WebRuntimeApiOverride | None = None
+
+
+class ReaderExploreResponse(BaseModel):
+    work: ReaderWorkDetail
+    new_node_id: str
+    generated_by: ReaderExploreGenerator

@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import base64
+import html
+import re
 import secrets
 import threading
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from config.settings import AppSettings, get_settings
@@ -18,6 +21,12 @@ from core.media.visual_engine import DirectorStoryboardPack
 from core.models.revival import DirectorIntentTranslation
 from core.models.story_tree import StoryTree, VisualBible
 from webapp.models import (
+    PublishStatusResponse,
+    PublishWorkRequest,
+    ReaderExploreRequest,
+    ReaderExploreResponse,
+    ReaderWorkDetail,
+    ReaderWorkSummary,
     WebDirectorPlan,
     WebDirectorPlanUpdate,
     WebArcSelectionRequest,
@@ -556,6 +565,82 @@ def create_app(
         file_path = app.state.run_manager.get_run_media_file(run_id, filename)
         return FileResponse(file_path)
 
+    def _reader_delegate():
+        if hasattr(app.state.run_manager, "list_reader_works"):
+            return app.state.run_manager
+        fallback = getattr(app.state, "_fallback_reader_manager", None)
+        if fallback is None:
+            fallback = WebRunManager(app.state.settings)
+            app.state._fallback_reader_manager = fallback
+        return fallback
+
+    @app.get("/api/reader/works", response_model=list[ReaderWorkSummary])
+    async def list_reader_works() -> list[ReaderWorkSummary]:
+        return _reader_delegate().list_reader_works()
+
+    @app.get("/api/reader/works/{work_id}", response_model=ReaderWorkDetail)
+    async def get_reader_work(work_id: str) -> ReaderWorkDetail:
+        return _reader_delegate().get_reader_work(work_id)
+
+    @app.get("/api/reader/works/{work_id}/media/{filename}")
+    async def get_reader_work_media(work_id: str, filename: str) -> FileResponse:
+        file_path = _reader_delegate().resolve_reader_media_file(
+            work_id,
+            filename,
+            static_dir=static_dir,
+        )
+        return FileResponse(file_path)
+
+    @app.post("/api/reader/works/{work_id}/explore", response_model=ReaderExploreResponse)
+    async def explore_reader_work(
+        work_id: str,
+        request: ReaderExploreRequest,
+    ) -> ReaderExploreResponse:
+        return await _reader_delegate().explore_reader_work(work_id, request)
+
+    @app.get("/api/reader/works/{work_id}/export-html")
+    async def export_reader_work_html(work_id: str) -> Response:
+        detail, html_content = _reader_delegate().export_reader_work_html(
+            work_id,
+            static_dir=static_dir,
+        )
+        safe_ascii = re.sub(r"[^a-zA-Z0-9_-]+", "-", detail.work_id).strip("-") or "interactive-story"
+        utf8_name = quote(f"{detail.title or safe_ascii}.html")
+        return HTMLResponse(
+            content=html_content,
+            headers={
+                "Content-Disposition": f"attachment; filename=\"{safe_ascii}.html\"; filename*=UTF-8''{utf8_name}",
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.get("/api/runs/{run_id}/publish-status", response_model=PublishStatusResponse)
+    async def get_run_publish_status(run_id: str) -> PublishStatusResponse:
+        method = getattr(app.state.run_manager, "get_publish_status", None)
+        if method is None:
+            return PublishStatusResponse(published=False, work=None)
+        return method(run_id)
+
+    @app.post("/api/runs/{run_id}/publish", response_model=PublishStatusResponse)
+    async def publish_run(
+        run_id: str,
+        request: PublishWorkRequest,
+    ) -> PublishStatusResponse:
+        method = getattr(app.state.run_manager, "publish_run_to_reader", None)
+        if method is None:
+            raise ApiError("当前运行管理器不支持发布到阅读者平台。", 501, "Not Implemented")
+        try:
+            return method(run_id, request)
+        except ValueError as exc:
+            raise ApiError(str(exc), 400, "Bad Request") from exc
+
+    @app.post("/api/runs/{run_id}/unpublish", response_model=PublishStatusResponse)
+    async def unpublish_run(run_id: str) -> PublishStatusResponse:
+        method = getattr(app.state.run_manager, "unpublish_run", None)
+        if method is None:
+            return PublishStatusResponse(published=False, work=None)
+        return method(run_id)
+
     @app.post("/api/examples/{example_id}/runs", response_model=WebRunSummary, status_code=201)
     async def create_example_run(
         http_request: Request,
@@ -640,6 +725,30 @@ def create_app(
     @app.get("/about", include_in_schema=False)
     async def about() -> FileResponse:
         return FileResponse(static_dir / "about.html")
+
+    @app.get("/play", include_in_schema=False)
+    async def play_lobby() -> Response:
+        page = static_dir / "reader-lobby.html"
+        if page.is_file():
+            return FileResponse(page)
+        return HTMLResponse(
+            "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+            "<title>TaiJianICU 互动影游大厅</title></head>"
+            "<body><main id='reader-lobby'><h1>TaiJianICU 互动影游大厅</h1></main></body></html>"
+        )
+
+    @app.get("/play/{work_id}", include_in_schema=False)
+    async def play_work(work_id: str) -> Response:
+        page = static_dir / "reader.html"
+        if page.is_file():
+            return FileResponse(page)
+        safe_id = html.escape(work_id)
+        return HTMLResponse(
+            f"<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+            f"<title>TaiJianICU 互动影游 · {safe_id}</title></head>"
+            f"<body><main id='reader-theater' data-work-id='{safe_id}'>"
+            f"<h1>TaiJianICU 互动影游放映厅</h1></main></body></html>"
+        )
 
     @app.get("/studio", include_in_schema=False)
     async def studio() -> FileResponse:
