@@ -11,6 +11,7 @@ requires-python = ">=3.11,<3.15"
 dependencies = [
   "fastapi>=0.116.1,<1",
   "deepeval>=3.9.2,<4",
+  "sentry-sdk<3",
   "instructor>=1.14.5,<2",
   "langchain-text-splitters>=1.1.1,<2",
   "langgraph>=1.1.3,<2",
@@ -49,6 +50,7 @@ webapp = ["static/*", "static/design/*"]
 include = ["cli*", "config*", "core*", "pipeline*", "webapp*"]
 
 [tool.pytest.ini_options]
-addopts = "-q"
+addopts = "-q -p no:deepeval"
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
