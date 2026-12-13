@@ -31,6 +31,14 @@
     endingOpen: false,
     lobbyOpen: false,
     editOpen: false,
+    publishOpen: false,
+    publishTargetRunId: null,
+    publishIsSample: false,
+    publishLoading: false,
+    publishBusy: false,
+    publishHints: null,
+    publishStatusByRun: {},
+    publishFeedback: { message: "", tone: "" },
     drawerOpen: false,
     drawerTab: "render",
     selectedChoiceIds: new Set(),
@@ -64,6 +72,7 @@
     theaterState.endingOpen = false;
     theaterState.lobbyOpen = false;
     theaterState.editOpen = false;
+    theaterState.publishOpen = false;
   }
 
   function anyModalOpen() {
@@ -74,8 +83,46 @@
       theaterState.backlogOpen ||
       theaterState.endingOpen ||
       theaterState.lobbyOpen ||
-      theaterState.editOpen
+      theaterState.editOpen ||
+      theaterState.publishOpen
     );
+  }
+
+  function isSampleRunId(runId) {
+    return !runId || String(runId).startsWith("example-preview-") || runId === "sample_novel";
+  }
+
+  function toAbsoluteUrl(path) {
+    try {
+      return new URL(path, window.location.origin).href;
+    } catch {
+      return String(path || "");
+    }
+  }
+
+  async function copyTextToClipboard(text) {
+    const value = String(text || "");
+    if (!value) return false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch {}
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = value;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const ok = document.execCommand("copy");
+      textarea.remove();
+      return ok;
+    } catch {
+      return false;
+    }
   }
 
   function getMediaOverrideFromSettings() {
@@ -481,28 +528,52 @@
     }
     container.innerHTML = list
       .map(
-        (book) => `
+        (book) => {
+          const isSample = Boolean(book.is_builtin_sample || isSampleRunId(book.run_id));
+          const cachedPublish = book.run_id ? theaterState.publishStatusByRun[book.run_id] : null;
+          const isPublished = Boolean(cachedPublish?.published && cachedPublish?.work);
+          const readerHref = isSample
+            ? "/play/sample_novel"
+            : isPublished
+            ? cachedPublish.work.play_url || `/play/${encodeURIComponent(cachedPublish.work.work_id)}`
+            : "/play";
+          return `
         <article class="cinema-book-card">
           <img class="cinema-book-cover" src="${esc(book.cover_url)}" alt="${esc(book.work_title)}" />
           <div class="cinema-book-body">
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${book.is_builtin_sample ? '<span class="cinema-badge is-pass">✦ 免 Key 完整可玩</span>' : '<span class="cinema-badge">在线作品</span>'}
+              ${isPublished ? '<span class="cinema-badge is-pass">● 已上线阅读者大厅</span>' : ""}
               <span class="cinema-badge">${book.node_count} 幕节点</span>
               ${book.unlocked_endings ? `<span class="cinema-badge">结局 ${book.unlocked_endings}</span>` : ""}
               <span class="cinema-badge">探索 ${book.exploration_percent}%</span>
             </div>
             <h3>${esc(book.work_title)}</h3>
             <p class="hint" style="margin:0;line-height:1.6;">${esc(book.subtitle)}</p>
-            <div style="margin-top:auto;padding-top:8px;">
+            <div class="cinema-book-actions">
               <button type="button" class="cinema-btn is-primary" style="width:100%;" data-open-book-run="${esc(
                 book.run_id || ""
               )}" data-open-book-example="${esc(book.example_id || "")}">
                 ${book.run_id && book.run_id === theaterState.runId ? "继续当前剧场 →" : "步入剧场开演 →"}
               </button>
+              <div class="cinema-book-actions-secondary">
+                ${
+                  isSample
+                    ? `<a class="cinema-btn is-gold-outline" href="/play/sample_novel" target="_blank" rel="noopener">阅读者试玩 ↗</a>
+                       <button type="button" class="cinema-btn" data-publish-book-sample="1">分享 / 离线导出</button>`
+                    : `<button type="button" class="cinema-btn is-publish-outline" data-publish-book-run="${esc(
+                        book.run_id || ""
+                      )}">${isPublished ? "已上线 · 分享" : "发布给阅读者"}</button>
+                       <a class="cinema-btn" href="${esc(readerHref)}" target="_blank" rel="noopener">${
+                         isPublished ? "打开阅读页 ↗" : "阅读者大厅 ↗"
+                       }</a>`
+                }
+              </div>
             </div>
           </div>
         </article>
-      `
+      `;
+        }
       )
       .join("");
   }
@@ -512,6 +583,13 @@
       theaterState.bookshelf = await apiJson("/api/theater/bookshelf");
       renderBookshelfCards("theater-empty-bookshelf");
       renderBookshelfCards("theater-lobby-bookshelf");
+      const creatorRunIds = theaterState.bookshelf
+        .filter((book) => book.run_id && !book.is_builtin_sample && !isSampleRunId(book.run_id))
+        .slice(0, 8)
+        .map((book) => book.run_id);
+      if (creatorRunIds.length) {
+        await Promise.allSettled(creatorRunIds.map((rid) => refreshPublishStatus(rid, { silent: true })));
+      }
     } catch {}
   }
 
@@ -617,6 +695,8 @@
     if (speedBtn) {
       speedBtn.textContent = (SPEED_PRESETS[theaterState.speedIdx] || SPEED_PRESETS[0]).label;
     }
+
+    renderPublishHudButton();
 
     const ribbon = el("theater-siblings-bar");
     if (ribbon) {
@@ -1281,6 +1361,7 @@
     if (!hasTree) {
       shell.classList.add("hidden");
       empty?.classList.remove("hidden");
+      renderPublishModal();
       if (onTheaterPage) loadBookshelf();
       return;
     }
@@ -1306,9 +1387,331 @@
     renderBacklogOverlay(tree, activeNode);
     renderEndingOverlay(tree, activeNode);
     renderProducerDrawer(tree, activeNode);
+    renderPublishModal();
 
     el("theater-lobby-overlay")?.classList.toggle("hidden", !theaterState.lobbyOpen);
     el("theater-edit-overlay")?.classList.toggle("hidden", !theaterState.editOpen);
+  }
+
+  function renderPublishHudButton() {
+    const btn = el("theater-open-publish");
+    const label = el("theater-publish-btn-label");
+    if (!btn || !label) return;
+    const sample = isSampleRunId(theaterState.runId);
+    const cached = theaterState.runId ? theaterState.publishStatusByRun[theaterState.runId] : null;
+    const isPublished = sample || Boolean(cached?.published && cached?.work);
+    btn.classList.toggle("is-published", isPublished);
+    label.textContent = isPublished ? "已上线 · 分享" : "发布给阅读者";
+  }
+
+  function setPublishFeedback(message = "", tone = "") {
+    theaterState.publishFeedback = { message, tone };
+    const node = el("theater-publish-feedback");
+    if (!node) return;
+    if (!message) {
+      node.textContent = "";
+      node.className = "cinema-publish-feedback hidden";
+      return;
+    }
+    node.textContent = message;
+    node.className = `cinema-publish-feedback${tone ? ` is-${tone}` : ""}`;
+  }
+
+  function dispatchPublishStatusEvent(runId, statusData) {
+    try {
+      window.dispatchEvent(
+        new CustomEvent("studio:publish-status-changed", {
+          detail: {
+            runId,
+            published: Boolean(statusData?.published),
+            work: statusData?.work || null,
+          },
+        })
+      );
+    } catch {}
+  }
+
+  function getDefaultPublishMetadata(runId) {
+    const book = (theaterState.bookshelf || []).find((item) => item.run_id === runId);
+    const sameTree = theaterState.runId === runId ? theaterState.tree : null;
+    const rootNode = sameTree?.nodes?.[sameTree.root_node_id] || sameTree?.nodes?.[sameTree.active_node_id];
+    const firstPara = splitParagraphs(rootNode?.text || "")[0] || "";
+    const hints = theaterState.publishHints || {};
+    const synopsisCandidate = (rootNode?.summary || firstPara || hints.synopsis || book?.subtitle || "").trim();
+    return {
+      title: sameTree?.work_title || book?.work_title || hints.title || "未命名互动影游",
+      subtitle: book?.subtitle || rootNode?.chapter_subtitle || hints.subtitle || "",
+      author_label: "",
+      genre: "",
+      tags: [],
+      synopsis: synopsisCandidate.length > 160 ? `${synopsisCandidate.slice(0, 159)}…` : synopsisCandidate,
+      allow_reader_branching: true,
+    };
+  }
+
+  function populatePublishForm(runId, statusData) {
+    const work = statusData?.work || null;
+    const defaults = getDefaultPublishMetadata(runId);
+    const setVal = (id, value) => {
+      const node = el(id);
+      if (node) node.value = value ?? "";
+    };
+    setVal("theater-publish-input-title", work?.title || defaults.title);
+    setVal("theater-publish-input-subtitle", work?.subtitle ?? defaults.subtitle);
+    setVal("theater-publish-input-author", work?.author_label ?? defaults.author_label);
+    setVal("theater-publish-input-genre", work?.genre ?? defaults.genre);
+    setVal(
+      "theater-publish-input-tags",
+      Array.isArray(work?.tags) ? work.tags.join(", ") : defaults.tags.join(", ")
+    );
+    setVal("theater-publish-input-synopsis", work?.synopsis ?? defaults.synopsis);
+    const branchInput = el("theater-publish-input-branching");
+    if (branchInput) {
+      branchInput.checked = work ? Boolean(work.allow_reader_branching) : Boolean(defaults.allow_reader_branching);
+    }
+  }
+
+  function renderPublishModal() {
+    const overlay = el("theater-publish-overlay");
+    if (!overlay) return;
+    overlay.classList.toggle("hidden", !theaterState.publishOpen);
+    if (!theaterState.publishOpen) return;
+
+    const statusPill = el("theater-publish-status-pill");
+    const sampleView = el("theater-publish-sample-view");
+    const creatorView = el("theater-publish-creator-view");
+    const liveCard = el("theater-publish-live-card");
+    const submitBtn = el("theater-publish-submit-btn");
+    const unpublishBtn = el("theater-unpublish-btn");
+
+    setPublishFeedback(theaterState.publishFeedback.message, theaterState.publishFeedback.tone);
+
+    if (theaterState.publishIsSample) {
+      sampleView?.classList.remove("hidden");
+      creatorView?.classList.add("hidden");
+      if (statusPill) {
+        statusPill.className = "cinema-badge is-pass";
+        statusPill.textContent = "官方试玩已上线";
+      }
+      const sampleUrlInput = el("theater-sample-share-url");
+      if (sampleUrlInput) {
+        sampleUrlInput.value = toAbsoluteUrl("/play/sample_novel");
+      }
+      return;
+    }
+
+    sampleView?.classList.add("hidden");
+    creatorView?.classList.remove("hidden");
+
+    const status = theaterState.publishTargetRunId
+      ? theaterState.publishStatusByRun[theaterState.publishTargetRunId]
+      : null;
+    const isPublished = Boolean(status?.published && status?.work);
+
+    if (statusPill) {
+      if (theaterState.publishLoading) {
+        statusPill.className = "cinema-badge is-generating";
+        statusPill.textContent = "查询发布状态…";
+      } else if (isPublished) {
+        statusPill.className = "cinema-badge is-pass";
+        statusPill.textContent = "已上线阅读者大厅";
+      } else {
+        statusPill.className = "cinema-badge";
+        statusPill.textContent = "未上线 · 草稿态";
+      }
+    }
+
+    if (liveCard) {
+      liveCard.classList.toggle("hidden", !isPublished);
+      if (isPublished && status.work) {
+        const work = status.work;
+        const playPath = work.play_url || `/play/${encodeURIComponent(work.work_id)}`;
+        const exportPath =
+          work.export_html_url || `/api/reader/works/${encodeURIComponent(work.work_id)}/export-html`;
+        const shareInput = el("theater-publish-share-url");
+        if (shareInput) shareInput.value = toAbsoluteUrl(playPath);
+        const playLink = el("theater-publish-play-link");
+        if (playLink) playLink.href = playPath;
+        const exportLink = el("theater-publish-export-link");
+        if (exportLink) {
+          exportLink.href = exportPath;
+          exportLink.setAttribute("download", `${(work.title || "互动影游").replace(/[\\/:*?"<>|]/g, "_")}.html`);
+        }
+        const metricsEl = el("theater-publish-work-metrics");
+        if (metricsEl) {
+          const parts = [];
+          if (work.total_nodes != null) parts.push(`${work.total_nodes} 节点`);
+          if (work.total_endings != null) parts.push(`${work.total_endings} 结局`);
+          if (work.total_clues != null) parts.push(`${work.total_clues} 线索`);
+          if (work.estimated_minutes != null) parts.push(`约 ${work.estimated_minutes} 分钟`);
+          metricsEl.textContent = parts.join(" · ");
+        }
+      }
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = theaterState.publishBusy || theaterState.publishLoading;
+      submitBtn.textContent = theaterState.publishBusy
+        ? "正在发布处理…"
+        : isPublished
+        ? "更新线上作品信息"
+        : "立即发布上线";
+    }
+    if (unpublishBtn) {
+      unpublishBtn.disabled = theaterState.publishBusy || theaterState.publishLoading;
+    }
+  }
+
+  async function refreshPublishStatus(runId, { silent = true } = {}) {
+    if (isSampleRunId(runId)) {
+      renderPublishHudButton();
+      return { published: true, isSample: true, work: null };
+    }
+    try {
+      const data = await apiJson(`/api/runs/${encodeURIComponent(runId)}/publish-status`);
+      const normalized = { published: Boolean(data.published), work: data.work || null };
+      theaterState.publishStatusByRun[runId] = normalized;
+      renderPublishHudButton();
+      renderBookshelfCards("theater-empty-bookshelf");
+      renderBookshelfCards("theater-lobby-bookshelf");
+      dispatchPublishStatusEvent(runId, normalized);
+      return normalized;
+    } catch (error) {
+      if (!silent) throw error;
+      return null;
+    }
+  }
+
+  async function openPublishModal(explicitRunId = null, { forceSample = false, hints = null } = {}) {
+    stopAutoPlay();
+    closeAllModals();
+    const resolvedRunId = forceSample ? null : explicitRunId !== null ? explicitRunId : theaterState.runId;
+    const isSample = forceSample || isSampleRunId(resolvedRunId);
+    theaterState.publishOpen = true;
+    theaterState.publishIsSample = isSample;
+    theaterState.publishTargetRunId = isSample ? null : resolvedRunId;
+    theaterState.publishHints = hints || null;
+    theaterState.publishFeedback = { message: "", tone: "" };
+
+    if (isSample) {
+      theaterState.publishLoading = false;
+      renderPublishModal();
+      return;
+    }
+
+    const cached = theaterState.publishStatusByRun[resolvedRunId] || null;
+    populatePublishForm(resolvedRunId, cached);
+    theaterState.publishLoading = true;
+    renderPublishModal();
+
+    try {
+      const latest = await refreshPublishStatus(resolvedRunId, { silent: false });
+      if (!theaterState.publishOpen || theaterState.publishTargetRunId !== resolvedRunId) return;
+      populatePublishForm(resolvedRunId, latest);
+    } catch (error) {
+      if (!theaterState.publishOpen || theaterState.publishTargetRunId !== resolvedRunId) return;
+      theaterState.publishFeedback = {
+        message: `读取当前发布状态失败：${error.message}。你仍可直接填写下方信息尝试发布。`,
+        tone: "error",
+      };
+    } finally {
+      if (theaterState.publishTargetRunId === resolvedRunId) {
+        theaterState.publishLoading = false;
+        renderPublishModal();
+      }
+    }
+  }
+
+  async function submitPublishForm(event) {
+    event?.preventDefault();
+    const runId = theaterState.publishTargetRunId;
+    if (!runId || theaterState.publishBusy) return;
+    const title = el("theater-publish-input-title")?.value?.trim() || "";
+    if (!title) {
+      setPublishFeedback("请先填写作品标题。", "error");
+      el("theater-publish-input-title")?.focus();
+      return;
+    }
+    const rawTags = el("theater-publish-input-tags")?.value || "";
+    const tags = rawTags
+      .split(/[,，、;；]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const payload = {
+      title,
+      subtitle: el("theater-publish-input-subtitle")?.value?.trim() || "",
+      author_label: el("theater-publish-input-author")?.value?.trim() || "",
+      genre: el("theater-publish-input-genre")?.value?.trim() || "",
+      tags,
+      synopsis: el("theater-publish-input-synopsis")?.value?.trim() || "",
+      allow_reader_branching: Boolean(el("theater-publish-input-branching")?.checked ?? true),
+    };
+
+    theaterState.publishBusy = true;
+    theaterState.publishFeedback = { message: "正在发布作品到阅读者大厅…", tone: "" };
+    renderPublishModal();
+
+    try {
+      const data = await apiJson(`/api/runs/${encodeURIComponent(runId)}/publish`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      const normalized = { published: Boolean(data.published), work: data.work || null };
+      theaterState.publishStatusByRun[runId] = normalized;
+      populatePublishForm(runId, normalized);
+      theaterState.publishFeedback = {
+        message: "已成功发布到阅读者大厅！现在可以一键复制读者链接、新标签试玩或下载离线单文件影游 HTML。",
+        tone: "ok",
+      };
+      renderPublishHudButton();
+      renderBookshelfCards("theater-empty-bookshelf");
+      renderBookshelfCards("theater-lobby-bookshelf");
+      dispatchPublishStatusEvent(runId, normalized);
+      showToast("互动影游已上线阅读者大厅！", "ok");
+    } catch (error) {
+      theaterState.publishFeedback = {
+        message: `发布失败：${error.message}`,
+        tone: "error",
+      };
+      showToast(`发布失败：${error.message}`, "error");
+    } finally {
+      theaterState.publishBusy = false;
+      renderPublishModal();
+    }
+  }
+
+  async function unpublishCurrentWork() {
+    const runId = theaterState.publishTargetRunId;
+    if (!runId || theaterState.publishBusy) return;
+    theaterState.publishBusy = true;
+    theaterState.publishFeedback = { message: "正在从阅读者大厅撤回下架…", tone: "" };
+    renderPublishModal();
+
+    try {
+      const data = await apiJson(`/api/runs/${encodeURIComponent(runId)}/unpublish`, {
+        method: "POST",
+      });
+      const normalized = { published: Boolean(data.published), work: data.work || null };
+      theaterState.publishStatusByRun[runId] = normalized;
+      theaterState.publishFeedback = {
+        message: "已撤回下架，阅读者大厅不再展示该作品。随时可再次发布上线。",
+        tone: "ok",
+      };
+      renderPublishHudButton();
+      renderBookshelfCards("theater-empty-bookshelf");
+      renderBookshelfCards("theater-lobby-bookshelf");
+      dispatchPublishStatusEvent(runId, normalized);
+      showToast("作品已从阅读者大厅撤回下架。", "ok");
+    } catch (error) {
+      theaterState.publishFeedback = {
+        message: `撤回下架失败：${error.message}`,
+        tone: "error",
+      };
+      showToast(`撤回下架失败：${error.message}`, "error");
+    } finally {
+      theaterState.publishBusy = false;
+      renderPublishModal();
+    }
   }
 
   async function loadStoryboardPack() {
@@ -1336,12 +1739,15 @@
       const activeChanged = theaterState.tree?.active_node_id !== tree.active_node_id;
       theaterState.tree = tree;
       if (resetBeat || activeChanged) {
+        const keepPublishOpen = theaterState.publishOpen;
         theaterState.beatIndex = 0;
         theaterState.selectedChoiceIds.clear();
         closeAllModals();
+        if (keepPublishOpen) theaterState.publishOpen = true;
         theaterState.lastBackdropKey = "";
       }
       renderTheater();
+      void refreshPublishStatus(runId, { silent: true });
       const activeNode = tree.nodes?.[tree.active_node_id];
       if (showCeremony && activeNode && theaterState.lastPresentedNodeId !== activeNode.node_id) {
         theaterState.lastPresentedNodeId = activeNode.node_id;
@@ -1706,6 +2112,21 @@
         openBookFromLobby(bookBtn.dataset.openBookRun || "", bookBtn.dataset.openBookExample || "");
         return;
       }
+      const publishSampleBtn = event.target.closest("[data-publish-book-sample]");
+      if (publishSampleBtn) {
+        openPublishModal(null, { forceSample: true });
+        return;
+      }
+      const publishBookBtn = event.target.closest("[data-publish-book-run]");
+      if (publishBookBtn) {
+        openPublishModal(publishBookBtn.dataset.publishBookRun || null);
+        return;
+      }
+      if (event.target.id === "theater-publish-overlay") {
+        theaterState.publishOpen = false;
+        renderPublishModal();
+        return;
+      }
       const activateTarget = event.target.closest("[data-theater-activate]");
       if (activateTarget) {
         activateNode(activateTarget.dataset.theaterActivate);
@@ -1923,6 +2344,51 @@
       renderTheater();
     });
 
+    el("theater-open-publish")?.addEventListener("click", () => {
+      openPublishModal(theaterState.runId);
+    });
+    el("theater-empty-publish-btn")?.addEventListener("click", () => {
+      openPublishModal(theaterState.runId, { forceSample: isSampleRunId(theaterState.runId) });
+    });
+    el("theater-close-publish")?.addEventListener("click", () => {
+      theaterState.publishOpen = false;
+      renderPublishModal();
+    });
+    el("theater-publish-form")?.addEventListener("submit", submitPublishForm);
+    el("theater-unpublish-btn")?.addEventListener("click", unpublishCurrentWork);
+    el("theater-publish-copy-btn")?.addEventListener("click", async () => {
+      const url = el("theater-publish-share-url")?.value || "";
+      const ok = await copyTextToClipboard(url);
+      const btn = el("theater-publish-copy-btn");
+      if (ok) {
+        if (btn) {
+          btn.textContent = "已复制 ✓";
+          window.setTimeout(() => {
+            btn.textContent = "一键复制链接";
+          }, 1800);
+        }
+        showToast("已复制阅读者专属体验链接！", "ok");
+      } else {
+        showToast("复制失败，请手动选中链接复制。", "error");
+      }
+    });
+    el("theater-sample-copy-btn")?.addEventListener("click", async () => {
+      const url = el("theater-sample-share-url")?.value || toAbsoluteUrl("/play/sample_novel");
+      const ok = await copyTextToClipboard(url);
+      const btn = el("theater-sample-copy-btn");
+      if (ok) {
+        if (btn) {
+          btn.textContent = "已复制 ✓";
+          window.setTimeout(() => {
+            btn.textContent = "复制链接";
+          }, 1800);
+        }
+        showToast("已复制《雨夜追魂》阅读者链接！", "ok");
+      } else {
+        showToast("复制失败，请手动选中链接复制。", "error");
+      }
+    });
+
     el("theater-open-edit")?.addEventListener("click", () => {
       if (!theaterState.tree) return;
       stopAutoPlay();
@@ -2042,6 +2508,8 @@
       bindEvents();
       if (page !== "theater") {
         document.body.classList.remove("theater-immersive-active");
+        theaterState.publishOpen = false;
+        el("theater-publish-overlay")?.classList.add("hidden");
         window.theaterAudio?.setEnabled(false);
         window.theaterAudio?.stopSpeech();
         stopPolling();
@@ -2073,6 +2541,10 @@
       setPh("media-libtv-model", config.libtv_model);
       setPh("media-metaso-model", config.metaso_model);
       setPh("media-gemini-video-model", config.gemini_video_model);
+    },
+    openPublishModal(runId = null, hints = null) {
+      bindEvents();
+      void openPublishModal(runId, { forceSample: isSampleRunId(runId), hints });
     },
     getMediaOverride: getMediaOverrideFromSettings,
   };

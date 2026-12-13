@@ -38,6 +38,11 @@
             <p class="studio-nav-heading">运行配置</p>
             <a href="/studio/settings" data-nav-icon="⚙" data-studio-page-link="settings">设置</a>
           </div>
+          <div class="studio-nav-group studio-nav-reader-group">
+            <p class="studio-nav-heading">阅读者平台</p>
+            <a class="studio-external-link" href="/play" target="_blank" rel="noopener" data-nav-icon="▶">互动影游大厅 ↗</a>
+            <a class="studio-external-link studio-external-link-accent" href="/play/sample_novel" target="_blank" rel="noopener" data-nav-icon="✦">直接试玩《雨夜追魂》 ↗</a>
+          </div>
         </nav>
       </aside>
 
@@ -67,6 +72,8 @@
             <p id="empty-state-copy">打开原稿，写下一章，留下修订笔记。稿件保存在这台设备上，随时可以导出。</p>
             <div class="empty-state-actions dual-action-row">
               <a class="workbench-primary-action" href="/static/manuscript.html">打开本机稿本 <span aria-hidden="true">↗</span></a>
+              <a class="utility-button studio-reader-cta" href="/play/sample_novel" target="_blank" rel="noopener">直接去阅读者影游大厅试玩 <span aria-hidden="true">→</span></a>
+              <a class="utility-button" href="/studio/theater">互动影游剧场</a>
             </div>
           </article>
           <article class="workbench-card" data-workbench-panel="continue">
@@ -92,12 +99,17 @@
 
           <section class="workbench-home workbench-home-active" data-tab-panel="overview" aria-label="当前任务工作台">
             <article class="workbench-hero" data-workbench-panel="start">
-              <p class="section-kicker">当前任务</p>
+              <div class="workbench-hero-kicker-row">
+                <p class="section-kicker">当前任务</p>
+                <span id="workbench-publish-badge" class="studio-publish-badge is-draft">未发布给阅读者</span>
+              </div>
               <h2 id="workbench-current-title">正在读取作品</h2>
               <p id="workbench-current-summary"></p>
               <div class="workbench-primary-actions">
                 <a id="workbench-primary-action" class="utility-button workbench-primary-action" href="/studio/director">查看导演计划</a>
                 <a class="utility-button" href="/studio/theater">互动影游模式</a>
+                <button id="workbench-publish-button" class="utility-button studio-publish-action-btn" type="button">发布给阅读者</button>
+                <a id="workbench-open-reader-link" class="utility-button studio-reader-open-btn hidden" href="/play" target="_blank" rel="noopener">打开阅读页 <span aria-hidden="true">↗</span></a>
                 <a class="utility-button" href="/static/manuscript.html">打开本机稿本</a>
               </div>
             </article>
@@ -383,8 +395,10 @@
                   <h2 style="margin-top:6px;">互动影游书架大厅</h2>
                   <p class="cinema-overlay-sub">选择一部作品步入 100vh 电影剧场——支持声画演出、羁绊与线索系统、多结局探索和自由行动。</p>
                 </div>
-                <div style="display:flex;gap:10px;">
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
                   <a class="cinema-btn" href="/studio">返回工作台</a>
+                  <a class="cinema-btn is-gold-outline" href="/play" target="_blank" rel="noopener">阅读者大厅 ↗</a>
+                  <button id="theater-empty-publish-btn" type="button" class="cinema-btn is-publish-outline">✦ 发布给阅读者</button>
                   <a class="cinema-btn is-primary" href="/studio/start">导入我的原稿</a>
                 </div>
               </div>
@@ -418,6 +432,10 @@
                     <button id="theater-open-dossier" type="button" class="cinema-pill">🎭 羁绊与线索</button>
                     <button id="theater-open-choices" type="button" class="cinema-pill is-gold">✦ 命运抉择</button>
                     <button id="theater-open-flowchart" type="button" class="cinema-pill">❖ 星图</button>
+                    <button id="theater-open-publish" type="button" class="cinema-pill is-publish-cta">
+                      <span class="cinema-publish-dot" aria-hidden="true"></span>
+                      <span id="theater-publish-btn-label">发布给阅读者</span>
+                    </button>
                     <button id="theater-toggle-sound" type="button" class="cinema-pill">🔇 声场：关</button>
                     <button id="theater-toggle-tts" type="button" class="cinema-pill">🗣 朗读：关</button>
                     <button id="theater-open-drawer" type="button" class="cinema-pill">⚙ 制片</button>
@@ -605,7 +623,8 @@
                       <h2>选择一部作品开演</h2>
                       <p class="cinema-overlay-sub">所有内置示范与你上传的原稿都在这里汇聚，支持随时切换存档续玩。</p>
                     </div>
-                    <div style="display:flex;gap:10px;">
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                      <a class="cinema-btn is-gold-outline" href="/play" target="_blank" rel="noopener">阅读者大厅 ↗</a>
                       <a class="cinema-btn is-primary" href="/studio/start">导入新原稿</a>
                       <button id="theater-close-lobby" type="button" class="cinema-btn">返回当前剧场 (Esc)</button>
                     </div>
@@ -750,6 +769,182 @@
                   <p class="cinema-overlay-kicker">Drop To Bind Scene Asset</p>
                   <h2 style="font-family:var(--font-display);font-size:28px;margin:8px 0;">松手即刻绑定到当前剧场</h2>
                   <p class="hint">支持 LibTV / 秘塔 / Google Flow 导出的 MP4 / WebM 视频与 PNG / JPG 场景 CG</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Overlay 8: Publish Interactive Film to Reader Platform -->
+            <div
+              id="theater-publish-overlay"
+              class="cinema-overlay cinema-publish-overlay hidden"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="theater-publish-title"
+            >
+              <div class="cinema-publish-modal">
+                <div class="cinema-publish-head">
+                  <div>
+                    <p class="cinema-overlay-kicker">Publish To Reader Theater · 发布与离线导出</p>
+                    <h2 id="theater-publish-title">发布互动影游给阅读者</h2>
+                    <p id="theater-publish-subtitle" class="cinema-overlay-sub">
+                      一键发布到阅读者影游大厅生成专属链接，或导出零依赖离线可玩单文件 HTML。
+                    </p>
+                  </div>
+                  <div class="cinema-publish-head-right">
+                    <span id="theater-publish-status-pill" class="cinema-badge">未上线</span>
+                    <button id="theater-close-publish" type="button" class="cinema-btn">关闭 (Esc)</button>
+                  </div>
+                </div>
+
+                <p id="theater-publish-feedback" class="cinema-publish-feedback hidden" role="status" aria-live="polite"></p>
+
+                <!-- Builtin Sample Guide View -->
+                <div id="theater-publish-sample-view" class="cinema-publish-sample-card hidden">
+                  <div class="cinema-publish-live-banner">
+                    <span class="cinema-publish-live-dot" aria-hidden="true"></span>
+                    <strong>《雨夜追魂》已上线阅读者大厅</strong>
+                    <span class="cinema-badge is-pass">免 Key 完整可玩</span>
+                  </div>
+                  <p class="cinema-publish-sample-copy">
+                    当前正在体验内置官方示范作品，无需重复发布。你可以直接以阅读者视角打开沉浸影游体验，或一键导出零依赖离线单文件 HTML 分享给朋友。如需发布自己的作品，请先在「在线续写」导入原创小说原稿。
+                  </p>
+                  <div class="cinema-publish-link-row">
+                    <input
+                      id="theater-sample-share-url"
+                      type="text"
+                      readonly
+                      value="/play/sample_novel"
+                      aria-label="《雨夜追魂》阅读者体验链接"
+                    />
+                    <button id="theater-sample-copy-btn" type="button" class="cinema-btn is-gold-outline">复制链接</button>
+                  </div>
+                  <div class="cinema-publish-action-bar">
+                    <a
+                      class="cinema-btn is-primary"
+                      href="/play/sample_novel"
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      前往阅读者视角体验 ↗
+                    </a>
+                    <a
+                      class="cinema-btn is-gold-outline"
+                      href="/api/reader/works/sample_novel/export-html"
+                      download="雨夜追魂-互动影游.html"
+                    >
+                      下载离线单文件 HTML
+                    </a>
+                    <a class="cinema-btn" href="/studio/start">导入我的原稿创作 →</a>
+                  </div>
+                </div>
+
+                <!-- Creator Run Publish Form + Share Result View -->
+                <div id="theater-publish-creator-view" class="cinema-publish-creator-view hidden">
+                  <!-- Live Published Share Card -->
+                  <div id="theater-publish-live-card" class="cinema-publish-live-card hidden">
+                    <div class="cinema-publish-live-banner">
+                      <span class="cinema-publish-live-dot" aria-hidden="true"></span>
+                      <strong>已上线阅读者大厅</strong>
+                      <span id="theater-publish-work-metrics" class="cinema-publish-metrics-text"></span>
+                    </div>
+                    <div class="cinema-publish-link-row">
+                      <input
+                        id="theater-publish-share-url"
+                        type="text"
+                        readonly
+                        aria-label="阅读者专属体验链接"
+                      />
+                      <button id="theater-publish-copy-btn" type="button" class="cinema-btn is-gold-outline">一键复制链接</button>
+                    </div>
+                    <div class="cinema-publish-action-bar">
+                      <a
+                        id="theater-publish-play-link"
+                        class="cinema-btn is-primary"
+                        href="/play"
+                        target="_blank"
+                        rel="noopener"
+                      >
+                        以阅读者视角试玩 ↗
+                      </a>
+                      <a
+                        id="theater-publish-export-link"
+                        class="cinema-btn is-gold-outline"
+                        href="/api/reader/works/sample_novel/export-html"
+                        download
+                      >
+                        下载离线单文件影游 HTML
+                      </a>
+                      <button id="theater-unpublish-btn" type="button" class="cinema-btn is-danger-ghost">撤回下架</button>
+                    </div>
+                  </div>
+
+                  <!-- Publish Metadata Form -->
+                  <form id="theater-publish-form" class="cinema-publish-form">
+                    <div class="cinema-publish-grid">
+                      <label class="cinema-publish-field">
+                        <span>作品标题</span>
+                        <input id="theater-publish-input-title" type="text" maxlength="80" placeholder="例如：雨夜追魂" required />
+                      </label>
+                      <label class="cinema-publish-field">
+                        <span>副标题</span>
+                        <input id="theater-publish-input-subtitle" type="text" maxlength="120" placeholder="一句话点明核心悬念或卖点" />
+                      </label>
+                    </div>
+
+                    <div class="cinema-publish-grid cinema-publish-grid-3">
+                      <label class="cinema-publish-field">
+                        <span>作者署名</span>
+                        <input id="theater-publish-input-author" type="text" maxlength="60" placeholder="例如：执笔人 / 你的笔名" />
+                      </label>
+                      <label class="cinema-publish-field">
+                        <span>题材分类</span>
+                        <input
+                          id="theater-publish-input-genre"
+                          type="text"
+                          maxlength="40"
+                          list="theater-publish-genre-options"
+                          placeholder="例如：古风悬疑"
+                        />
+                        <datalist id="theater-publish-genre-options">
+                          <option value="古风悬疑"></option>
+                          <option value="悬疑推理"></option>
+                          <option value="奇幻冒险"></option>
+                          <option value="都市异闻"></option>
+                          <option value="科幻未来"></option>
+                          <option value="历史权谋"></option>
+                        </datalist>
+                      </label>
+                      <label class="cinema-publish-field">
+                        <span>标签（逗号分隔）</span>
+                        <input id="theater-publish-input-tags" type="text" maxlength="140" placeholder="雨夜, 多结局, 线索推理" />
+                      </label>
+                    </div>
+
+                    <label class="cinema-publish-field">
+                      <span>作品简介</span>
+                      <textarea
+                        id="theater-publish-input-synopsis"
+                        rows="3"
+                        maxlength="500"
+                        placeholder="给阅读者大厅展示的故事导语与背景介绍…"
+                      ></textarea>
+                    </label>
+
+                    <label class="cinema-publish-toggle">
+                      <input id="theater-publish-input-branching" type="checkbox" checked />
+                      <span>
+                        <strong>允许阅读者自由探索未生成支线（含第 4 项自由行动）</strong>
+                        <small>开启后，阅读者可沿未生成的分岔或自定义行动即时续写新世界线；关闭则仅开放你已编排完成的剧情分支。</small>
+                      </span>
+                    </label>
+
+                    <div class="cinema-publish-submit-row">
+                      <a class="cinema-btn" href="/play" target="_blank" rel="noopener">浏览阅读者大厅 ↗</a>
+                      <button id="theater-publish-submit-btn" type="submit" class="cinema-btn is-primary">
+                        立即发布上线
+                      </button>
+                    </div>
+                  </form>
                 </div>
               </div>
             </div>
