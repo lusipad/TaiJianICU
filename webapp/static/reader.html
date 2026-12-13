@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>互动影游放映室 · TaiJianICU</title>
+    <meta name="description" content="TaiJianICU 纯净阅读者影游放映室：100vh 电影舞台、动态立绘、环境声景、世界线星图与本地 S/L 存档。" />
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+    <link rel="stylesheet" href="/static/reader.css" />
+  </head>
+  <body class="reader-play-body" data-reader-page="play">
+    <main class="stage-viewport" id="reader-stage" aria-label="互动影游放映舞台">
+      <!-- Boot / Loading / Error Screen -->
+      <div class="stage-boot-screen" id="reader-boot-screen">
+        <div class="stage-boot-card">
+          <div class="stage-spinner" id="reader-boot-spinner" aria-hidden="true"></div>
+          <h2 id="reader-boot-title">正在开启放映厅…</h2>
+          <p id="reader-boot-desc">正在载入剧目档案、视觉分镜与你的本地世界线记录。</p>
+          <div id="reader-boot-actions" class="hidden" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+            <a class="r-btn is-primary" href="/play">返回互动大厅</a>
+            <button type="button" class="r-btn" id="reader-boot-retry">重新载入</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Layer 0: Full-bleed CG / Looping Video Backdrop -->
+      <div class="stage-backdrop is-motion-on" id="reader-backdrop" aria-hidden="true"></div>
+
+      <!-- Layer 1: Atmospheric Rain / Ember / Fog Canvas -->
+      <canvas class="stage-atmosphere" id="reader-atmosphere" aria-hidden="true"></canvas>
+
+      <!-- Layer 2: Film Grain & Optical Vignette -->
+      <div class="stage-grain" aria-hidden="true"></div>
+      <div class="stage-vignette" aria-hidden="true"></div>
+
+      <!-- Click surface for advancing lines -->
+      <div class="stage-click-surface" id="reader-click-surface" aria-hidden="true"></div>
+
+      <!-- Layer 3: Dynamic 3:4 Character Portrait Stage -->
+      <div class="stage-cast" id="reader-cast-stage" aria-live="polite"></div>
+
+      <!-- Layer 4: Floating Top Minimal Glass HUD (Zero Creator Controls) -->
+      <header class="stage-hud" id="reader-hud">
+        <div class="stage-hud-bar">
+          <div class="stage-hud-group">
+            <a class="r-pill" href="/play" title="返回互动影游大厅">← 互动大厅</a>
+            <div class="stage-title-capsule">
+              <span class="stage-work-title" id="reader-work-title">加载中…</span>
+              <span class="stage-sep-dot" aria-hidden="true"></span>
+              <span class="stage-chapter-title" id="reader-chapter-title">序幕</span>
+            </div>
+            <div class="stage-hud-group stage-hud-badges" id="reader-hud-badges"></div>
+          </div>
+
+          <div class="stage-hud-group">
+            <button type="button" class="r-pill" id="reader-btn-sound" title="切换环境氛围音">🔇 氛围音</button>
+            <button type="button" class="r-pill" id="reader-btn-tts" title="切换中文语音朗读">🗣 朗读</button>
+            <button type="button" class="r-pill is-gold" id="reader-btn-starmap" title="打开世界线星图">❖ 星图</button>
+            <button type="button" class="r-pill" id="reader-btn-dossier" title="查看人物羁绊与线索档案">◈ 档案</button>
+            <button type="button" class="r-pill" id="reader-btn-backlog" title="查看对话历史回看">☰ 回看</button>
+            <button type="button" class="r-pill" id="reader-btn-saves" title="存档与读档（3 槽位）">💾 存档</button>
+            <button type="button" class="r-pill" id="reader-btn-hide-hud" title="隐藏全部界面欣赏画面 (快捷键 H)">👁 观景</button>
+          </div>
+        </div>
+
+        <div class="stage-siblings-ribbon hidden" id="reader-siblings-ribbon" aria-label="平行世界线快速切换"></div>
+      </header>
+
+      <!-- Consequence / Clue / Bond Notifications -->
+      <div class="stage-consequences" id="reader-consequences" aria-live="polite"></div>
+
+      <!-- Centered Subtle Toast -->
+      <div class="stage-toast is-empty" id="reader-toast" role="status" aria-live="polite"></div>
+
+      <!-- Layer 5: Bottom Immersive Subtitle & Dialogue Dock -->
+      <section class="stage-dialogue-dock" aria-label="剧情字幕面板">
+        <div class="stage-dialogue-card" id="reader-dialogue-card">
+          <div class="stage-speaker-row">
+            <div class="stage-speaker-plate">
+              <span class="stage-speaker-rule" aria-hidden="true"></span>
+              <span class="stage-speaker-name" id="reader-speaker-name">旁白</span>
+              <span class="stage-beat-label" id="reader-beat-label"></span>
+            </div>
+            <div class="stage-mini-tools">
+              <button type="button" class="stage-mini-btn" id="reader-btn-speed" title="切换打字机语速">语速：中</button>
+              <button type="button" class="stage-mini-btn" id="reader-btn-autoplay" title="自动推进台词">自动播放</button>
+              <button type="button" class="stage-mini-btn" id="reader-btn-readmode" title="切换逐句影游 / 全章模式">展开全章</button>
+              <button type="button" class="stage-mini-btn" id="reader-btn-motion" title="开关微动运镜与粒子">微动镜：开</button>
+              <button type="button" class="stage-mini-btn" id="reader-btn-skip-end" title="快进至本章抉择">快进</button>
+            </div>
+          </div>
+
+          <div class="stage-dialogue-body" id="reader-dialogue-body" tabindex="0"></div>
+
+          <div class="stage-progress-track" aria-hidden="true">
+            <div class="stage-progress-fill" id="reader-progress-fill" style="width: 0%"></div>
+            <div id="reader-beat-markers"></div>
+          </div>
+
+          <div class="stage-dialogue-footer">
+            <span class="stage-progress-caption" id="reader-progress-caption">点击画面或按 Space / Enter 推进</span>
+            <div class="stage-nav-actions">
+              <button type="button" class="r-btn is-sm" id="reader-btn-prev">← 上一句</button>
+              <button type="button" class="r-btn is-primary" id="reader-btn-next">下一句 →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pure View Mode Restore Button -->
+      <button type="button" class="r-pill is-gold stage-restore-hud" id="reader-btn-restore-hud">
+        恢复界面 (H)
+      </button>
+
+      <!-- A24 Chapter Opening Title Card -->
+      <div class="stage-title-card hidden" id="reader-title-card" role="button" tabindex="0" aria-label="跳过章节片头卡">
+        <div class="stage-title-card-inner">
+          <p class="stage-title-card-kicker" id="reader-title-card-kicker">PROLOGUE</p>
+          <div class="stage-title-card-rule" aria-hidden="true"></div>
+          <h2 id="reader-title-card-main">章节标题</h2>
+          <p class="stage-title-card-sub" id="reader-title-card-sub"></p>
+          <span class="stage-title-card-hint">点击任意位置或按空格跳过</span>
+        </div>
+      </div>
+
+      <!-- Overlay 1: Branch Choice Ceremony + 4th Free Action -->
+      <div class="stage-overlay hidden" id="reader-choices-overlay" role="dialog" aria-modal="true" aria-labelledby="reader-choices-heading">
+        <div class="stage-overlay-inner">
+          <div class="stage-overlay-head">
+            <div>
+              <p class="stage-overlay-kicker">FATE CROSSROADS · 命运分岔</p>
+              <h2 id="reader-choices-heading">选择你的下一步</h2>
+              <p class="stage-overlay-sub" id="reader-choices-sub">你的选择将决定人物羁绊、线索解锁与世界线终局。</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="r-btn" id="reader-choices-open-dossier">◈ 查看线索档案</button>
+              <button type="button" class="r-btn" id="reader-close-choices">返回剧场 (Esc)</button>
+            </div>
+          </div>
+
+          <div class="choice-grid" id="reader-choice-grid"></div>
+
+          <div class="free-action-panel hidden" id="reader-free-action-panel">
+            <div class="free-action-head">
+              <div>
+                <strong>✦ 第 4 项 · 自由行动探索新支线</strong>
+                <span class="stage-overlay-sub" style="margin:0 0 0 10px;" id="reader-free-action-hint">不满足既有选项？输入你想采取的行动，实时开辟全新世界线。</span>
+              </div>
+              <button type="button" class="r-btn is-sm hidden" id="reader-btn-open-byo">⚙ 读者模型配置</button>
+            </div>
+            <form class="free-action-form" id="reader-free-action-form">
+              <label class="sr-only" for="reader-free-action-input">自由行动描述</label>
+              <input
+                id="reader-free-action-input"
+                type="text"
+                maxlength="240"
+                placeholder="例如：趁雨夜绕去后院暗查账房，先不惊动顾行舟…"
+                autocomplete="off"
+              />
+              <label class="sr-only" for="reader-free-action-tone">探索基调</label>
+              <select id="reader-free-action-tone">
+                <option value="悬疑推演">悬疑推演</option>
+                <option value="克制试探">克制试探</option>
+                <option value="破局险招">破局险招</option>
+                <option value="情感深挖">情感深挖</option>
+              </select>
+              <button type="submit" class="r-btn is-primary" id="reader-free-action-submit">开辟新支线 ✦</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Overlay 2: Worldline Star-Map (SVG Bezier Tree) -->
+      <div class="stage-overlay hidden" id="reader-starmap-overlay" role="dialog" aria-modal="true" aria-labelledby="reader-starmap-heading">
+        <div class="stage-overlay-inner">
+          <div class="stage-overlay-head">
+            <div>
+              <p class="stage-overlay-kicker">WORLDLINE STAR-MAP · 世界线星图</p>
+              <h2 id="reader-starmap-heading">探索轨迹与平行分支</h2>
+              <p class="stage-overlay-sub" id="reader-starmap-sub">点击任意已访问节点即可瞬间回溯重走命运岔路。</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="r-btn" id="reader-starmap-export-txt">📄 导出当前正史 TXT</button>
+              <button type="button" class="r-btn" id="reader-close-starmap">返回剧场 (Esc)</button>
+            </div>
+          </div>
+
+          <div class="starmap-legend">
+            <span><i class="starmap-dot is-gold"></i>你走过的黄金路径（点击可回溯）</span>
+            <span><i class="starmap-dot is-end"></i>已解锁结局星点</span>
+            <span><i class="starmap-dot is-fog"></i>未探索迷雾分支</span>
+          </div>
+
+          <div class="starmap-canvas" id="reader-starmap-canvas">
+            <div class="starmap-stage" id="reader-starmap-stage"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Overlay 3: Relationships & Clues Dossier -->
+      <div class="stage-overlay hidden" id="reader-dossier-overlay" role="dialog" aria-modal="true" aria-labelledby="reader-dossier-heading">
+        <div class="stage-overlay-inner">
+          <div class="stage-overlay-head">
+            <div>
+              <p class="stage-overlay-kicker">CHARACTERS &amp; EVIDENCE · 羁绊与线索</p>
+              <h2 id="reader-dossier-heading">人物羁绊与线索档案</h2>
+              <p class="stage-overlay-sub" id="reader-dossier-sub">集齐关键铁证可解锁隐藏分支与真结局。</p>
+            </div>
+            <button type="button" class="r-btn" id="reader-close-dossier">返回剧场 (Esc)</button>
+          </div>
+
+          <div class="dossier-grid">
+            <div class="dossier-col">
+              <h3>人物羁绊 <span class="r-badge" id="reader-bonds-count">0 人</span></h3>
+              <div id="reader-bonds-list" style="display:grid;gap:12px;"></div>
+            </div>
+            <div class="dossier-col">
+              <h3>线索物证档案 <span class="r-badge is-gold" id="reader-clues-count">0 / 0</span></h3>
+              <div id="reader-clues-list" style="display:grid;gap:10px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Overlay 4: Dialogue Backlog -->
+      <div class="stage-overlay hidden" id="reader-backlog-overlay" role="dialog" aria-modal="true" aria-labelledby="reader-backlog-heading">
+        <div class="stage-overlay-inner is-narrow">
+          <div class="stage-overlay-head">
+            <div>
+              <p class="stage-overlay-kicker">TRANSCRIPT BACKLOG · 剧情回看</p>
+              <h2 id="reader-backlog-heading">完整对话记录</h2>
+              <p class="stage-overlay-sub">点击当前章节的任意台词可直接跳回该句重读。</p>
+            </div>
+            <button type="button" class="r-btn" id="reader-close-backlog">返回剧场 (Esc)</button>
+          </div>
+          <div class="backlog-list" id="reader-backlog-list"></div>
+        </div>
+      </div>
+
+      <!-- Overlay 5: Reader S/L 3-Slot Save / Load System -->
+      <div class="stage-overlay hidden" id="reader-saves-overlay" role="dialog" aria-modal="true" aria-labelledby="reader-saves-heading">
+        <div class="stage-overlay-inner">
+          <div class="stage-overlay-head">
+            <div>
+              <p class="stage-overlay-kicker">SAVE &amp; LOAD ARCHIVE · 读者专属存档</p>
+              <h2 id="reader-saves-heading">本地存档与读档槽位</h2>
+              <p class="stage-overlay-sub">进度仅保存在你的本地浏览器中，随时回溯分岔探索全部结局。</p>
+            </div>
+            <button type="button" class="r-btn" id="reader-close-saves">返回剧场 (Esc)</button>
+          </div>
+
+          <div class="saves-autosave-bar">
+            <div id="reader-autosave-summary"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <a class="r-btn is-sm" id="reader-saves-export-html" href="/api/reader/works/sample_novel/export-html" download>📦 下载离线影游 HTML</a>
+              <button type="button" class="r-btn is-sm is-danger" id="reader-btn-reset-progress">清空本作品进度并重开</button>
+            </div>
+          </div>
+
+          <div class="saves-grid" id="reader-saves-grid"></div>
+        </div>
+      </div>
+
+      <!-- Overlay 6: Reader Temporary BYO Runtime Config (sessionStorage only) -->
+      <div class="stage-overlay hidden" id="reader-byo-overlay" role="dialog" aria-modal="true" aria-labelledby="reader-byo-heading">
+        <div class="stage-overlay-inner is-narrow">
+          <div class="byo-card">
+            <div class="stage-overlay-head">
+              <div>
+                <p class="stage-overlay-kicker">BYO READER RUNTIME · 读者临时模型配置</p>
+                <h2 id="reader-byo-heading">接入你的临时模型探索新支线</h2>
+              </div>
+              <button type="button" class="r-btn is-sm" id="reader-close-byo">关闭</button>
+            </div>
+
+            <div class="byo-privacy-note">
+              🔒 隐私安全承诺：你的 API Key 仅暂存于当前浏览器标签页的 <code>sessionStorage</code> 中，仅用于本次即时续写请求，绝不写入服务器磁盘，关闭标签页后自动销毁。
+            </div>
+
+            <div class="byo-presets">
+              <button type="button" class="r-btn is-sm" data-byo-preset="deepseek">填入 DeepSeek 默认地址</button>
+              <button type="button" class="r-btn is-sm" data-byo-preset="openai">填入 OpenAI 默认地址</button>
+              <button type="button" class="r-btn is-sm" data-byo-preset="custom">自定义兼容接口</button>
+            </div>
+
+            <form id="reader-byo-form" style="display:grid;gap:14px;">
+              <label class="byo-field">
+                <span>API Base URL（OpenAI 兼容接口地址）</span>
+                <input id="reader-byo-base-url" type="url" placeholder="https://api.deepseek.com/v1" required />
+              </label>
+              <label class="byo-field">
+                <span>API Key（仅当前会话内存使用）</span>
+                <input id="reader-byo-api-key" type="password" placeholder="sk-..." required autocomplete="off" />
+              </label>
+              <label class="byo-field">
+                <span>接口协议（Wire API）</span>
+                <select id="reader-byo-wire-api">
+                  <option value="chat">chat（OpenAI Chat Completions 兼容，推荐）</option>
+                  <option value="responses">responses（OpenAI Responses API）</option>
+                </select>
+              </label>
+
+              <div class="byo-actions">
+                <button type="button" class="r-btn is-danger" id="reader-byo-clear">清除暂存密钥</button>
+                <button type="submit" class="r-btn is-primary" id="reader-byo-save">保存并继续探索 →</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Overlay 7: Multi-Ending Cinema Curtain -->
+      <div class="stage-overlay hidden" id="reader-ending-overlay" role="dialog" aria-modal="true" aria-label="终章谢幕卡">
+        <div class="ending-card" id="reader-ending-card"></div>
+      </div>
+    </main>
+
+    <script src="/static/theater-audio.js" defer></script>
+    <script src="/static/reader.js" defer></script>
+  </body>
+</html>
