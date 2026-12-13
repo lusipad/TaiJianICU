@@ -15,6 +15,7 @@ from config.settings import AppSettings, get_settings
 from webapp.errors import ApiError, register_error_handlers
 from webapp.manager import WebRunManager
 from core.models.revival import DirectorIntentTranslation
+from core.models.story_tree import StoryTree, VisualBible
 from webapp.models import (
     WebDirectorPlan,
     WebDirectorPlanUpdate,
@@ -33,6 +34,11 @@ from webapp.models import (
     WebRunRequest,
     WebRunSourceText,
     WebRunSummary,
+    WebStoryNodeMediaRequest,
+    WebStoryTreeActivateRequest,
+    WebStoryTreeBranchRequest,
+    WebStoryTreeChoicesRequest,
+    WebStoryTreeExport,
     WebTrustRevisionNotesUpdate,
 )
 
@@ -40,6 +46,7 @@ _AUTH_EXEMPT_PATHS = frozenset({"/health", "/ready"})
 _STUDIO_PAGES = frozenset(
     {
         "director",
+        "theater",
         "start",
         "chapters",
         "review",
@@ -432,6 +439,55 @@ def create_app(
         request: WebBlindChallengeRatingRequest,
     ) -> WebRunDetail:
         return app.state.run_manager.save_blind_challenge_rating(run_id, request)
+
+    @app.get("/api/runs/{run_id}/story-tree", response_model=StoryTree)
+    async def get_story_tree(run_id: str) -> StoryTree:
+        return app.state.run_manager.get_story_tree(run_id)
+
+    @app.post("/api/runs/{run_id}/story-tree/activate", response_model=StoryTree)
+    async def activate_story_tree_node(
+        run_id: str,
+        request: WebStoryTreeActivateRequest,
+    ) -> StoryTree:
+        return app.state.run_manager.activate_story_tree_node(run_id, request)
+
+    @app.post("/api/runs/{run_id}/story-tree/choices", response_model=StoryTree)
+    async def generate_story_tree_choices(
+        run_id: str,
+        request: WebStoryTreeChoicesRequest,
+    ) -> StoryTree:
+        return await app.state.run_manager.generate_story_tree_choices(run_id, request)
+
+    @app.post("/api/runs/{run_id}/story-tree/branch", response_model=StoryTree)
+    async def branch_story_tree(
+        run_id: str,
+        request: WebStoryTreeBranchRequest,
+    ) -> StoryTree:
+        return app.state.run_manager.branch_story_tree(run_id, request)
+
+    @app.post("/api/runs/{run_id}/story-tree/visual-bible", response_model=StoryTree)
+    async def save_story_tree_visual_bible(
+        run_id: str,
+        request: VisualBible,
+    ) -> StoryTree:
+        return app.state.run_manager.save_story_tree_visual_bible(run_id, request)
+
+    @app.post("/api/runs/{run_id}/story-tree/nodes/{node_id}/media", response_model=StoryTree)
+    async def generate_story_node_media(
+        run_id: str,
+        node_id: str,
+        request: WebStoryNodeMediaRequest,
+    ) -> StoryTree:
+        return await app.state.run_manager.generate_story_node_media(run_id, node_id, request)
+
+    @app.get("/api/runs/{run_id}/story-tree/export", response_model=WebStoryTreeExport)
+    async def export_story_tree(run_id: str, node_id: str | None = None) -> WebStoryTreeExport:
+        return app.state.run_manager.export_story_tree_text(run_id, node_id=node_id)
+
+    @app.get("/api/runs/{run_id}/media/{filename}")
+    async def get_run_media(run_id: str, filename: str) -> FileResponse:
+        file_path = app.state.run_manager.get_run_media_file(run_id, filename)
+        return FileResponse(file_path)
 
     @app.post("/api/examples/{example_id}/runs", response_model=WebRunSummary, status_code=201)
     async def create_example_run(

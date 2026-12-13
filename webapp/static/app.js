@@ -173,6 +173,7 @@ const studioPages = {
   overview: { title: "工作台" },
   start: { title: "在线续写" },
   director: { title: "阶段导演计划" },
+  theater: { title: "互动影游" },
   chapters: { title: "章节队列" },
   review: { title: "单章评审" },
   world: { title: "资料库" },
@@ -187,6 +188,7 @@ const studioPathPages = {
   "/studio": "overview",
   "/studio/start": "start",
   "/studio/director": "director",
+  "/studio/theater": "theater",
   "/studio/chapters": "chapters",
   "/studio/review": "review",
   "/studio/world": "world",
@@ -1177,6 +1179,7 @@ function updateReviewModelHint() {
 
 function applyRuntimeConfig(config) {
   state.runtimeConfig = config;
+  window.storyTheater?.applyRuntimeConfig(config);
   const fields = [
     [elements.styleModelInput, config.style_model],
     [elements.plotModelInput, config.plot_model],
@@ -1335,6 +1338,7 @@ function applyStudioPage({ resetScroll = false } = {}) {
   applyStudioPageVisibility();
   applyEmptyStateCopy();
   scrollActiveStudioNavIntoView();
+  window.storyTheater?.sync(state.activeRunDetail, state.currentStudioPage);
   if (resetScroll) {
     resetStudioScrollForPageChange(previousPage);
   }
@@ -2895,6 +2899,7 @@ function renderRun(run) {
   elements.emptyState.classList.add("hidden");
   elements.runView.classList.remove("hidden");
   applyStudioPageVisibility();
+  window.storyTheater?.sync(run, state.currentStudioPage);
 
   elements.runId.textContent = run.id;
   elements.runSession.textContent = run.session_name;

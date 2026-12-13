@@ -502,13 +502,15 @@ def test_studio_static_assets_support_workflow_home() -> None:
     assert ".workspace-tab" not in styles
     assert ".workspace-tabs" not in styles
     assert ".studio-tabs-row" not in styles
-    assert 'data-page-section="overview director chapters review world characters threads stats artifacts"' in html
+    assert 'data-page-section="overview director theater chapters review world characters threads stats artifacts"' in html
+    assert 'data-studio-page-link="theater"' in html
     assert 'data-studio-page-link="start"' in html
     assert 'id="quickstart-sample"' in html
     assert 'data-page-section="start"' in html
     assert 'id="bring-your-own-api"' in html
     assert 'data-page-section="settings"' in html
-    assert 'app.js?v=studio-workflow-v9' in html
+    assert 'story-theater.js?v=theater-v1' in html
+    assert 'app.js?v=studio-workflow-v10' in html
     assert ".empty-state::before" not in styles
     assert ".empty-state::after" not in styles
     assert "onboarding-overlay" not in html

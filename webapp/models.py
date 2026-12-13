@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, computed_field
 
+from core.media.visual_engine import MediaRuntimeOverride
 from core.models.revival import (
     BlindChallenge,
     BlindChallengeRating,
@@ -16,6 +17,7 @@ from core.models.revival import (
     WorkSkill,
 )
 from core.models.story_state import StoryThread
+from core.models.story_tree import StoryTree, VisualBible
 
 
 RunStatus = Literal[
@@ -256,6 +258,10 @@ class WebRuntimeConfig(BaseModel):
     api_base_url: str | None = None
     wire_api: Literal["chat", "responses"] = "chat"
     model_options: list[str] = Field(default_factory=list)
+    image_provider: str = "auto"
+    image_model: str = "gpt-image-1"
+    video_provider: str = "auto"
+    video_model: str = "sora-2"
 
 
 class WebRuntimeConnectionTestRequest(BaseModel):
@@ -354,3 +360,37 @@ class WebBenchmarkDetail(WebBenchmarkSummary):
     revival_status: str | None = None
     revival_issues: list[str] = Field(default_factory=list)
     multi_chapter_scores: list[dict] = Field(default_factory=list)
+
+
+class WebStoryTreeActivateRequest(BaseModel):
+    node_id: str
+
+
+class WebStoryTreeChoicesRequest(BaseModel):
+    parent_node_id: str
+    goal_hint: str = ""
+    runtime_connection: WebRuntimeApiOverride | None = None
+
+
+class WebStoryTreeBranchRequest(BaseModel):
+    parent_node_id: str
+    choice_ids: list[str] = Field(min_length=1, max_length=3)
+    user_note: str = ""
+    candidate_count: int = Field(default=1, ge=1, le=3)
+    auto_generate_image: bool = True
+    runtime_connection: WebRuntimeApiOverride | None = None
+    media_override: MediaRuntimeOverride | None = None
+
+
+class WebStoryNodeMediaRequest(BaseModel):
+    kind: Literal["image", "video"] = "image"
+    choice_id: str | None = None
+    custom_prompt: str = ""
+    media_override: MediaRuntimeOverride | None = None
+
+
+class WebStoryTreeExport(BaseModel):
+    work_title: str
+    active_node_id: str
+    chapter_count: int
+    text_content: str

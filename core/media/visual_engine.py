@@ -310,6 +310,40 @@ class MediaGenerationEngine:
             return self._http_client, False
         return httpx.AsyncClient(timeout=self.settings.media.timeout_seconds), True
 
+    def render_storyboard_svg_file(
+        self,
+        *,
+        output_dir: Path,
+        filename_stem: str,
+        prompt: str,
+        visual_bible: VisualBible,
+        work_title: str,
+        title: str,
+        subtitle: str = "",
+        excerpt: str = "",
+        focus_characters: list[str] | None = None,
+    ) -> MediaGenerationResult:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        stem = _safe_stem(filename_stem)
+        svg_text = _render_storyboard_svg(
+            work_title=work_title,
+            title=title,
+            subtitle=subtitle,
+            excerpt=excerpt,
+            focus_characters=focus_characters or [],
+            visual_bible=visual_bible,
+        )
+        filename = f"{stem}.svg"
+        path = output_dir / filename
+        path.write_text(svg_text, encoding="utf-8")
+        return MediaGenerationResult(
+            filename=filename,
+            path=path,
+            prompt=prompt,
+            provider="storyboard_svg",
+            is_placeholder=True,
+        )
+
     async def generate_scene_image(
         self,
         *,

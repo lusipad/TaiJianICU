@@ -1,0 +1,224 @@
+from __future__ import annotations
+
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from config.settings import AppSettings
+from orchestrator import ChapterRunResult, PipelineRunResult
+from pipeline.stage1_extraction.novel_indexer import IndexingResult
+from webapp.app import create_app
+
+
+def _make_settings(tmp_path: Path) -> AppSettings:
+    settings = AppSettings(
+        work_dir=tmp_path / "data",
+        input_dir=tmp_path / "data" / "input",
+        output_dir=tmp_path / "data" / "output",
+        sessions_dir=tmp_path / "data" / "sessions",
+        lightrag_dir=tmp_path / "data" / "lightrag",
+        benchmarks_dir=tmp_path / "data" / "benchmarks",
+        web_dir=tmp_path / "data" / "web",
+        web_uploads_dir=tmp_path / "data" / "web" / "uploads",
+        web_runs_dir=tmp_path / "data" / "web" / "runs",
+    )
+    settings.openai_api_key = None
+    settings.gemini_api_key = None
+    settings.media.image_provider = "auto"
+    settings.media.video_provider = "auto"
+    settings.ensure_directories()
+    return settings
+
+
+def test_sample_preview_opens_interactive_story_tree_with_media_and_export(tmp_path: Path) -> None:
+    app = create_app(settings=_make_settings(tmp_path))
+    client = TestClient(app)
+
+    # /studio/theater route serves studio HTML cleanly
+    page_resp = client.get("/studio/theater")
+    assert page_resp.status_code == 200
+    assert "story-theater.js" in page_resp.text
+    assert 'id="theater"' in page_resp.text
+
+    # Open built-in sample preview without any API key
+    preview_resp = client.post("/api/examples/sample_novel/preview-run")
+    assert preview_resp.status_code == 201
+    run_id = preview_resp.json()["id"]
+
+    tree_resp = client.get(f"/api/runs/{run_id}/story-tree")
+    assert tree_resp.status_code == 200
+    tree = tree_resp.json()
+    assert tree["work_title"] == "雨夜追魂"
+    assert tree["active_node_id"] == "node_ch3_warehouse"
+    assert "node_ch3_tail" in tree["nodes"]
+
+    # Built-in SVG storyboard visual is generated and servable
+    image_url = tree["nodes"]["node_ch3_warehouse"]["media"]["image_url"]
+    assert image_url and image_url.startswith(f"/api/runs/{run_id}/media/")
+    media_resp = client.get(image_url)
+    assert media_resp.status_code == 200
+    assert "<svg" in media_resp.text
+
+    # Path traversal is blocked
+    bad_media = client.get(f"/api/runs/{run_id}/media/..%2Fstory_tree.json")
+    assert bad_media.status_code in {400, 404}
+
+    # S/L switch to parallel branch & export active path
+    activate_resp = client.post(
+        f"/api/runs/{run_id}/story-tree/activate",
+        json={"node_id": "node_ch3_tail"},
+    )
+    assert activate_resp.status_code == 200
+    assert activate_resp.json()["active_node_id"] == "node_ch3_tail"
+
+    export_resp = client.get(f"/api/runs/{run_id}/story-tree/export")
+    assert export_resp.status_code == 200
+    exported = export_resp.json()
+    assert exported["active_node_id"] == "node_ch3_tail"
+    assert exported["chapter_count"] == 2
+    assert "第一章 雨夜追魂" in exported["text_content"]
+    assert "黑线捕头" in exported["text_content"]
+
+
+def test_story_tree_choices_visual_bible_and_choice_card_media(tmp_path: Path) -> None:
+    app = create_app(settings=_make_settings(tmp_path))
+    client = TestClient(app)
+    run_id = client.post("/api/examples/sample_novel/preview-run").json()["id"]
+
+    # Update VisualBible
+    vb_resp = client.post(
+        f"/api/runs/{run_id}/story-tree/visual-bible",
+        json={
+            "art_style": "水墨暗金电影概念图",
+            "palette": "玄黑与暖铜",
+            "lighting": "残灯侧逆光",
+            "camera_language": "16:9 宽银幕",
+            "negative_prompt": "水印",
+            "character_anchors": [
+                {"name": "沈照", "appearance": "清瘦警觉", "costume": "深青短氅", "color_accent": "铜金"}
+            ],
+        },
+    )
+    assert vb_resp.status_code == 200
+    assert vb_resp.json()["visual_bible"]["art_style"] == "水墨暗金电影概念图"
+
+    # Generate new 3 choices on active node (rule fallback without LLM key)
+    choices_resp = client.post(
+        f"/api/runs/{run_id}/story-tree/choices",
+        json={"parent_node_id": "node_ch3_warehouse", "goal_hint": "追查南渡口青色火光"},
+    )
+    assert choices_resp.status_code == 200
+    choices = choices_resp.json()["nodes"]["node_ch3_warehouse"]["choices"]
+    assert len(choices) == 3
+
+    # Generate preview image for a specific choice card
+    choice_id = choices[0]["id"]
+    img_resp = client.post(
+        f"/api/runs/{run_id}/story-tree/nodes/node_ch3_warehouse/media",
+        json={"kind": "image", "choice_id": choice_id},
+    )
+    assert img_resp.status_code == 200
+    updated_choice = next(
+        item
+        for item in img_resp.json()["nodes"]["node_ch3_warehouse"]["choices"]
+        if item["id"] == choice_id
+    )
+    assert updated_choice["preview_image_url"]
+
+    # Video without endpoint returns clear 422 guidance
+    vid_resp = client.post(
+        f"/api/runs/{run_id}/story-tree/nodes/node_ch3_warehouse/media",
+        json={"kind": "video"},
+    )
+    assert vid_resp.status_code == 422
+    assert "尚未配置图生视频" in vid_resp.json()["detail"]
+
+
+def test_story_tree_multi_candidate_branch_execution_completes_asynchronously(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    app = create_app(settings=_make_settings(tmp_path))
+    client = TestClient(app)
+    run_id = client.post("/api/examples/sample_novel/preview-run").json()["id"]
+
+    counter = {"n": 0}
+
+    async def fake_run_revival_generation(self, **kwargs):
+        counter["n"] += 1
+        session_name = kwargs["session_name"]
+        start_chapter = kwargs["start_chapter"]
+        out_dir = self.settings.output_dir / session_name
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_file = out_dir / f"chapter_{start_chapter}.md"
+        out_file.write_text(
+            f"第{start_chapter}章 候选分支{counter['n']}\n\n雾起南渡口，沈照盯着岸边青光，手按细刃缓步上前。",
+            encoding="utf-8",
+        )
+        now = datetime.now(timezone.utc)
+        return PipelineRunResult(
+            session_name=session_name,
+            input_path=str(kwargs["input_path"]),
+            stage1_snapshot_path=str(out_dir / "stage1.json"),
+            index_result=IndexingResult(
+                source_path=str(kwargs["input_path"]),
+                chunk_count=1,
+                character_count=100,
+            ),
+            started_at=now,
+            finished_at=now,
+            status="completed",
+            chapters=[
+                ChapterRunResult(
+                    chapter_number=start_chapter,
+                    skeleton_path=str(out_dir / f"skeleton_{start_chapter}.json"),
+                    status="completed",
+                    output_path=str(out_file),
+                )
+            ],
+        )
+
+    monkeypatch.setattr("webapp.manager.TaiJianOrchestrator.run_revival_generation", fake_run_revival_generation)
+
+    tree = client.get(f"/api/runs/{run_id}/story-tree").json()
+    choice_ids = [item["id"] for item in tree["nodes"]["node_ch3_warehouse"]["choices"][:2]]
+
+    branch_resp = client.post(
+        f"/api/runs/{run_id}/story-tree/branch",
+        json={
+            "parent_node_id": "node_ch3_warehouse",
+            "choice_ids": choice_ids,
+            "user_note": "强调雾气与火光颜色",
+            "auto_generate_image": True,
+        },
+    )
+    assert branch_resp.status_code == 200
+    created_ids = [
+        node["node_id"]
+        for node in branch_resp.json()["nodes"].values()
+        if node["parent_id"] == "node_ch3_warehouse"
+    ]
+    assert len(created_ids) == 2
+
+    # Poll until both parallel candidate nodes and their auto-generated images finish
+    final_tree = None
+    for _ in range(40):
+        final_tree = client.get(f"/api/runs/{run_id}/story-tree").json()
+        done = all(
+            final_tree["nodes"][nid]["status"] != "generating"
+            and final_tree["nodes"][nid]["media"]["image_status"] != "generating"
+            for nid in created_ids
+        )
+        if done:
+            break
+        time.sleep(0.1)
+
+    assert final_tree is not None
+    for nid in created_ids:
+        node = final_tree["nodes"][nid]
+        assert node["status"] == "completed"
+        assert "雾起南渡口" in node["text"]
+        assert node["media"]["image_url"]
+        assert len(node["choices"]) == 3

@@ -19,6 +19,11 @@ from config.settings import AppSettings
 from core.benchmarking.multi_chapter import MultiChapterBenchmarkReport
 from core.benchmarking.runner import BenchmarkReport
 from core.llm.litellm_client import LiteLLMService
+from core.media.visual_engine import (
+    MediaGenerationEngine,
+    MediaRuntimeOverride,
+    VisualPromptComposer,
+)
 from core.models.arc_outline import ArcOutline
 from core.models.chapter_brief import ChapterBrief
 from core.models.evaluation import ChapterEvaluation
@@ -28,6 +33,7 @@ from core.models.revival import (
     BlindChallenge,
     BlindChallengeRating,
     BlindJudgeReport,
+    DirectorArcOption,
     DirectorArcOptions,
     DirectorIntentTranslation,
     RevivalDiagnosis,
@@ -37,10 +43,12 @@ from core.models.revival import (
     WorkSkill,
 )
 from core.models.story_state import StoryThread
+from core.models.story_tree import StoryBranchNode, StoryChoiceOption, StoryTree, VisualBible
 from core.models.style_profile import ExtractionSnapshot
 from core.models.world_model import WorldModel
 from orchestrator import PipelineRunResult, RevivalAnalysisResult, TaiJianOrchestrator
 from pipeline.revival import DirectorIntentInternalizer, TrustReportBuilder, digest_payload
+from pipeline.story_tree import StoryTreeService, StoryTreeStore
 from webapp.builtin_examples import BUILT_IN_EXAMPLES, BuiltInExample
 from webapp.errors import ApiError
 from webapp.models import (
@@ -67,6 +75,11 @@ from webapp.models import (
     WebRunSourceText,
     WebRunSummary,
     WebRuntimeConfig,
+    WebStoryNodeMediaRequest,
+    WebStoryTreeActivateRequest,
+    WebStoryTreeBranchRequest,
+    WebStoryTreeChoicesRequest,
+    WebStoryTreeExport,
     WebTrustRevisionNotesUpdate,
 )
 
@@ -95,11 +108,14 @@ class WebRunManager:
         self.settings = settings
         self._lock = threading.Lock()
         self._runtime_lock = threading.Lock()
+        self._story_tree_lock = threading.Lock()
         self._runs: dict[str, WebRunDetail] = {}
         self._async_loop: asyncio.AbstractEventLoop | None = None
         self._async_thread: threading.Thread | None = None
         self._async_futures: dict[str, ConcurrentFuture[None]] = {}
         self._trust_report_builder = TrustReportBuilder()
+        self._story_tree_store = StoryTreeStore()
+        self._story_tree_service = StoryTreeService(self._story_tree_store)
         self._load_existing_runs()
 
     def _run_file(self, run_id: str) -> Path:
@@ -681,6 +697,10 @@ class WebRunManager:
             api_base_url=public_endpoint,
             wire_api=self.settings.runtime_wire_api,
             model_options=options,
+            image_provider=self.settings.media.image_provider,
+            image_model=self.settings.media.image_model,
+            video_provider=self.settings.media.video_provider,
+            video_model=self.settings.media.video_model,
         )
 
     @staticmethod
@@ -2042,6 +2062,637 @@ class WebRunManager:
                 ),
                 progress=current_after_error.progress.model_copy(update={"message": "运行失败"}),
             )
+
+
+    def _media_dir(self, session_name: str) -> Path:
+        return self._session_dir(session_name) / "media"
+
+    def _media_url(self, run_id: str, filename: str) -> str:
+        return f"/api/runs/{run_id}/media/{filename}"
+
+    def _sync_sample_tree_visuals(self, run_id: str, session_dir: Path, tree: StoryTree) -> StoryTree:
+        media_dir = session_dir / "media"
+        engine = MediaGenerationEngine(self.settings)
+        changed = False
+        for node_id, node in tree.nodes.items():
+            if node.media.image_filename and (media_dir / node.media.image_filename).is_file():
+                expected_url = self._media_url(run_id, node.media.image_filename)
+                if node.media.image_url != expected_url:
+                    node.media.image_url = expected_url
+                    changed = True
+                continue
+            prompt = VisualPromptComposer.compose_scene_prompt(
+                visual_bible=tree.visual_bible,
+                work_title=tree.work_title,
+                node_title=node.title,
+                scene_text=node.summary or node.text,
+            )
+            svg_res = engine.render_storyboard_svg_file(
+                output_dir=media_dir,
+                filename_stem=f"scene_{node_id}",
+                prompt=prompt,
+                visual_bible=tree.visual_bible,
+                work_title=tree.work_title,
+                title=node.title,
+                subtitle=f"{node.branch_label or '场景分镜'} · 配置生图模型后可一键渲染真实 CG",
+                excerpt=node.summary or node.text[:90],
+                focus_characters=[item.name for item in tree.visual_bible.character_anchors[:3]],
+            )
+            node.media.image_filename = svg_res.filename
+            node.media.image_url = self._media_url(run_id, svg_res.filename)
+            node.media.image_prompt = svg_res.prompt
+            node.media.image_provider = svg_res.provider
+            node.media.image_is_placeholder = svg_res.is_placeholder
+            node.media.image_status = "ready"
+            node.media.updated_at = datetime.now(timezone.utc)
+            changed = True
+        if changed:
+            self._story_tree_store.save(session_dir, tree)
+        return tree
+
+    def get_story_tree(self, run_id: str) -> StoryTree:
+        current = self.get_run(run_id)
+        session_dir = self._session_dir(current.session_name)
+        with self._story_tree_lock:
+            existing = self._story_tree_store.load(session_dir)
+            if existing is not None:
+                return existing
+
+            source_payload = self.get_run_source_text(run_id)
+            work_title = (
+                (current.work_skill.work_title if current.work_skill else None)
+                or Path(current.input_filename or current.session_name).stem
+            )
+            if run_id == "example-preview-sample_novel":
+                example = BUILT_IN_EXAMPLES.get("sample_novel")
+                showcase = example.showcase if example else None
+                tree = self._story_tree_service.build_sample_interactive_tree(
+                    tree_id=run_id,
+                    source_filename=current.input_filename,
+                    source_text=source_payload.text_content,
+                    showcase_excerpt=(
+                        (showcase.output_excerpt if showcase else None)
+                        or current.latest_output_preview
+                        or ""
+                    ),
+                    evaluation_summary=(
+                        (showcase.evaluation_summary if showcase else "")
+                        or "原创示范章节，节奏克制。"
+                    ),
+                    source_run_id=run_id,
+                )
+                self._story_tree_store.save(session_dir, tree)
+                return self._sync_sample_tree_visuals(run_id, session_dir, tree)
+
+            latest_text: str | None = None
+            try:
+                latest_text = self.get_run_latest_output_text(run_id)
+            except ApiError:
+                latest_text = current.latest_output_preview or current.latest_candidate_preview
+
+            quality_summary = ""
+            if isinstance(current.latest_quality_report, dict):
+                quality_summary = str(current.latest_quality_report.get("reason") or "")
+            tree = self._story_tree_service.build_initial_tree(
+                tree_id=run_id,
+                work_title=work_title,
+                source_filename=current.input_filename,
+                source_text=source_payload.text_content,
+                work_skill=current.work_skill,
+                arc_options=current.arc_options,
+                selected_arc=current.selected_arc,
+                latest_chapter_number=current.metrics.latest_chapter_number or current.request.start_chapter,
+                latest_chapter_text=latest_text,
+                latest_chapter_status=current.status,
+                trust_report=current.trust_report,
+                quality_summary=quality_summary,
+                source_run_id=run_id,
+            )
+            self._story_tree_store.save(session_dir, tree)
+            return self._sync_sample_tree_visuals(run_id, session_dir, tree)
+
+    def activate_story_tree_node(
+        self,
+        run_id: str,
+        request: WebStoryTreeActivateRequest,
+    ) -> StoryTree:
+        current = self.get_run(run_id)
+        session_dir = self._session_dir(current.session_name)
+        tree = self.get_story_tree(run_id)
+        with self._story_tree_lock:
+            tree = self._story_tree_store.load(session_dir) or tree
+            if request.node_id not in tree.nodes:
+                raise ApiError(f"找不到剧情分支节点：{request.node_id}", 404, "Not Found")
+            self._story_tree_service.activate_node(tree, request.node_id)
+            self._story_tree_store.save(session_dir, tree)
+            return tree
+
+    def save_story_tree_visual_bible(
+        self,
+        run_id: str,
+        visual_bible: VisualBible,
+    ) -> StoryTree:
+        current = self.get_run(run_id)
+        session_dir = self._session_dir(current.session_name)
+        tree = self.get_story_tree(run_id)
+        with self._story_tree_lock:
+            tree = self._story_tree_store.load(session_dir) or tree
+            self._story_tree_service.update_visual_bible(tree, visual_bible)
+            self._story_tree_store.save(session_dir, tree)
+            return tree
+
+    async def generate_story_tree_choices(
+        self,
+        run_id: str,
+        request: WebStoryTreeChoicesRequest,
+    ) -> StoryTree:
+        current = self.get_run(run_id)
+        session_dir = self._session_dir(current.session_name)
+        tree = self.get_story_tree(run_id)
+        if request.parent_node_id not in tree.nodes:
+            raise ApiError(f"找不到剧情节点：{request.parent_node_id}", 404, "Not Found")
+
+        llm_service: LiteLLMService | None = None
+        model_name: str | None = None
+        try:
+            run_settings = self._settings_for_request(current.request, request.runtime_connection)
+            has_credentials = bool(
+                run_settings.runtime_api_key
+                or run_settings.runtime_api_base_url
+                or run_settings.deepseek_api_key
+                or run_settings.openai_api_key
+            )
+            if has_credentials:
+                llm_service = LiteLLMService(run_settings)
+                model_name = run_settings.models.plot_model
+        except Exception:
+            llm_service = None
+            model_name = None
+
+        await self._story_tree_service.generate_next_choices(
+            tree=tree,
+            parent_node_id=request.parent_node_id,
+            work_skill=current.work_skill,
+            goal_hint=request.goal_hint.strip(),
+            llm_service=llm_service,
+            model_name=model_name,
+        )
+        with self._story_tree_lock:
+            self._story_tree_store.save(session_dir, tree)
+        return tree
+
+    def branch_story_tree(
+        self,
+        run_id: str,
+        request: WebStoryTreeBranchRequest,
+    ) -> StoryTree:
+        current = self.get_run(run_id)
+        session_dir = self._session_dir(current.session_name)
+        tree = self.get_story_tree(run_id)
+        parent = tree.nodes.get(request.parent_node_id)
+        if parent is None:
+            raise ApiError(f"找不到父节点：{request.parent_node_id}", 404, "Not Found")
+
+        selected_choices: list[StoryChoiceOption] = []
+        choice_map = {item.id: item for item in parent.choices}
+        for choice_id in dict.fromkeys(request.choice_ids):
+            choice = choice_map.get(choice_id)
+            if choice is None:
+                raise ApiError(f"当前节点下不存在分岔选项：{choice_id}", 422, "Invalid Input")
+            selected_choices.append(choice)
+
+        run_settings = self._settings_for_request(current.request, request.runtime_connection)
+        jobs: list[tuple[str, StoryChoiceOption]] = []
+        with self._story_tree_lock:
+            tree = self._story_tree_store.load(session_dir) or tree
+            parent = tree.nodes[request.parent_node_id]
+            choice_map = {item.id: item for item in parent.choices}
+            for choice_id in dict.fromkeys(request.choice_ids):
+                choice = choice_map[choice_id]
+                repeat = request.candidate_count if len(request.choice_ids) == 1 else 1
+                for _ in range(repeat):
+                    pending = self._story_tree_service.create_pending_branch_node(
+                        tree=tree,
+                        parent_node_id=request.parent_node_id,
+                        choice=choice,
+                        source_run_id=run_id,
+                    )
+                    jobs.append((pending.node_id, choice.model_copy(deep=True)))
+            if jobs:
+                tree.active_node_id = jobs[0][0]
+            self._story_tree_store.save(session_dir, tree)
+
+        self._schedule_story_branch_jobs(
+            run_id=run_id,
+            parent_node_id=request.parent_node_id,
+            jobs=jobs,
+            user_note=request.user_note.strip(),
+            auto_generate_image=request.auto_generate_image,
+            run_settings=run_settings,
+            media_override=request.media_override,
+        )
+        return tree
+
+    def _schedule_story_branch_jobs(
+        self,
+        *,
+        run_id: str,
+        parent_node_id: str,
+        jobs: list[tuple[str, StoryChoiceOption]],
+        user_note: str,
+        auto_generate_image: bool,
+        run_settings: AppSettings,
+        media_override: MediaRuntimeOverride | None,
+    ) -> None:
+        loop = self._ensure_async_runtime()
+        key = f"story-branch:{run_id}:{uuid4().hex[:8]}"
+        future = asyncio.run_coroutine_threadsafe(
+            self._execute_story_branch_jobs_async(
+                run_id=run_id,
+                parent_node_id=parent_node_id,
+                jobs=jobs,
+                user_note=user_note,
+                auto_generate_image=auto_generate_image,
+                run_settings=run_settings,
+                media_override=media_override,
+            ),
+            loop,
+        )
+        with self._runtime_lock:
+            self._async_futures[key] = future
+
+        def _cleanup(completed: ConcurrentFuture[None]) -> None:
+            with self._runtime_lock:
+                self._async_futures.pop(key, None)
+            try:
+                completed.result()
+            except Exception:
+                pass
+
+        future.add_done_callback(_cleanup)
+
+    async def _execute_story_branch_jobs_async(
+        self,
+        *,
+        run_id: str,
+        parent_node_id: str,
+        jobs: list[tuple[str, StoryChoiceOption]],
+        user_note: str,
+        auto_generate_image: bool,
+        run_settings: AppSettings,
+        media_override: MediaRuntimeOverride | None,
+    ) -> None:
+        current = self.get_run(run_id)
+        session_dir = self._session_dir(current.session_name)
+        tree = self.get_story_tree(run_id)
+        prefix_text = tree.export_path_text(parent_node_id)
+        parent = tree.nodes[parent_node_id]
+        target_chapter = parent.chapter_number + 1
+        branches_dir = session_dir / "branches"
+        branches_dir.mkdir(parents=True, exist_ok=True)
+        prefix_input = branches_dir / f"{parent_node_id}_prefix.txt"
+        prefix_input.write_text(prefix_text, encoding="utf-8")
+
+        for idx, (node_id, choice) in enumerate(jobs):
+            try:
+                branch_session = f"{current.session_name}-br-{node_id[-8:]}"
+                branch_session_dir = self._session_dir(branch_session)
+                branch_session_dir.mkdir(parents=True, exist_ok=True)
+                director_option = DirectorArcOption(
+                    id=choice.id,
+                    title=choice.title,
+                    character_focus=choice.character_focus,
+                    emotional_direction=choice.emotional_direction,
+                    must_happen=choice.must_happen,
+                    must_not_break=choice.must_not_break,
+                    consequences=choice.consequences,
+                    risk_flags=choice.risk_flags,
+                )
+                fallback_options = [
+                    director_option,
+                    *(
+                        DirectorArcOption(
+                            id=item.id,
+                            title=item.title,
+                            character_focus=item.character_focus,
+                            emotional_direction=item.emotional_direction,
+                            must_happen=item.must_happen,
+                            must_not_break=item.must_not_break,
+                        )
+                        for item in parent.choices
+                        if item.id != choice.id
+                    ),
+                ]
+                while len(fallback_options) < 3:
+                    pad_idx = len(fallback_options) + 1
+                    fallback_options.append(
+                        director_option.model_copy(update={"id": f"{choice.id}_pad_{pad_idx}"})
+                    )
+                arc_bundle = DirectorArcOptions(
+                    generated_at=datetime.now(timezone.utc),
+                    options=fallback_options[:3],
+                )
+                (branch_session_dir / "arc_options.json").write_text(
+                    arc_bundle.model_dump_json(indent=2),
+                    encoding="utf-8",
+                )
+                constraints = DirectorIntentInternalizer.fallback(
+                    raw_intent=user_note or choice.hook_excerpt or choice.title,
+                    work_skill=current.work_skill,
+                    selected_option=director_option,
+                )
+                (branch_session_dir / "director_constraints.json").write_text(
+                    constraints.model_dump_json(indent=2),
+                    encoding="utf-8",
+                )
+                selected_arc = SelectedArc(
+                    selected_option_id=choice.id,
+                    selected_at=datetime.now(timezone.utc),
+                    arc_options_digest=digest_payload(arc_bundle.model_dump(mode="json")),
+                    user_note=user_note,
+                    locked_constraints=[
+                        *choice.must_happen,
+                        *choice.must_not_break,
+                        *constraints.internalized_actions,
+                    ],
+                    director_constraints=constraints,
+                )
+                (branch_session_dir / "selected_arc.json").write_text(
+                    selected_arc.model_dump_json(indent=2),
+                    encoding="utf-8",
+                )
+
+                orchestrator = TaiJianOrchestrator(run_settings)
+                result = await orchestrator.run_revival_generation(
+                    input_path=prefix_input,
+                    session_name=branch_session,
+                    goal_hint=user_note or choice.title,
+                    planning_mode=current.request.planning_mode,
+                    new_character_budget=current.request.new_character_budget,
+                    new_location_budget=current.request.new_location_budget,
+                    new_faction_budget=current.request.new_faction_budget,
+                    use_existing_index=False,
+                    overwrite=True,
+                    start_chapter=target_chapter,
+                    progress_callback=lambda msg: self._append_log(run_id, f"[分支 {choice.title}] {msg}"),
+                )
+
+                chapter_text = ""
+                chapter_status = result.status
+                quality_summary = ""
+                if result.chapters:
+                    last_ch = result.chapters[-1]
+                    chapter_status = last_ch.status
+                    if last_ch.output_path and Path(last_ch.output_path).is_file():
+                        chapter_text = Path(last_ch.output_path).read_text(encoding="utf-8")
+                    if last_ch.quality_report is not None:
+                        quality_summary = last_ch.quality_report.reason or last_ch.quality_report.verdict
+                if not chapter_text:
+                    candidate = self._read_candidate(branch_session, target_chapter)
+                    if candidate:
+                        chapter_text = candidate
+                if not chapter_text:
+                    raise RuntimeError("模型未产出可用章节正文。")
+
+                trust_report = self._load_or_build_trust_report(session_dir=branch_session_dir)
+
+                # Prepare next chapter choices before marking node completed (avoid race & useless unauthenticated LLM calls)
+                has_llm_credentials = bool(
+                    run_settings.runtime_api_key
+                    or run_settings.runtime_api_base_url
+                    or run_settings.deepseek_api_key
+                    or run_settings.openai_api_key
+                )
+                llm_service = LiteLLMService(run_settings) if has_llm_credentials else None
+                model_name = run_settings.models.plot_model if has_llm_credentials else None
+
+                with self._story_tree_lock:
+                    fresh_tree = self._story_tree_store.load(session_dir) or tree
+                    temp_node = fresh_tree.nodes[node_id].model_copy(
+                        update={"text": chapter_text.strip(), "title": choice.title}
+                    )
+                    temp_tree = fresh_tree.model_copy(
+                        update={"nodes": {**fresh_tree.nodes, node_id: temp_node}}
+                    )
+                try:
+                    next_choices = await self._story_tree_service.generate_next_choices(
+                        tree=temp_tree,
+                        parent_node_id=node_id,
+                        work_skill=current.work_skill,
+                        llm_service=llm_service,
+                        model_name=model_name,
+                    )
+                except Exception:
+                    next_choices = await self._story_tree_service.generate_next_choices(
+                        tree=temp_tree,
+                        parent_node_id=node_id,
+                        work_skill=current.work_skill,
+                    )
+
+                with self._story_tree_lock:
+                    fresh_tree = self._story_tree_store.load(session_dir) or tree
+                    self._story_tree_service.complete_branch_node(
+                        tree=fresh_tree,
+                        node_id=node_id,
+                        text=chapter_text,
+                        title=choice.title,
+                        status=chapter_status,
+                        trust_status=trust_report.status if trust_report else None,
+                        quality_summary=quality_summary,
+                        blind_summary=(
+                            trust_report.summary if trust_report and trust_report.summary else ""
+                        ),
+                        next_choices=next_choices,
+                        activate=(idx == 0),
+                    )
+                    if auto_generate_image:
+                        fresh_tree.nodes[node_id].media.image_status = "generating"
+                    self._story_tree_store.save(session_dir, fresh_tree)
+
+                if auto_generate_image:
+                    try:
+                        await self.generate_story_node_media(
+                            run_id,
+                            node_id,
+                            WebStoryNodeMediaRequest(kind="image", media_override=media_override),
+                        )
+                    except Exception:
+                        pass
+            except Exception as exc:
+                with self._story_tree_lock:
+                    fresh_tree = self._story_tree_store.load(session_dir) or tree
+                    if node_id in fresh_tree.nodes:
+                        self._story_tree_service.fail_branch_node(
+                            tree=fresh_tree,
+                            node_id=node_id,
+                            error_message=str(exc),
+                        )
+                        self._story_tree_store.save(session_dir, fresh_tree)
+
+    async def generate_story_node_media(
+        self,
+        run_id: str,
+        node_id: str,
+        request: WebStoryNodeMediaRequest,
+    ) -> StoryTree:
+        current = self.get_run(run_id)
+        session_dir = self._session_dir(current.session_name)
+        media_dir = self._media_dir(current.session_name)
+        tree = self.get_story_tree(run_id)
+        node = tree.nodes.get(node_id)
+        if node is None:
+            raise ApiError(f"找不到剧情节点：{node_id}", 404, "Not Found")
+
+        engine = MediaGenerationEngine(self.settings)
+
+        if request.choice_id:
+            choice = next((item for item in node.choices if item.id == request.choice_id), None)
+            if choice is None:
+                raise ApiError(f"找不到分岔选项：{request.choice_id}", 404, "Not Found")
+            prompt = VisualPromptComposer.compose_scene_prompt(
+                visual_bible=tree.visual_bible,
+                work_title=tree.work_title,
+                node_title=choice.title,
+                scene_text=choice.scene_visual_hint or choice.hook_excerpt,
+                focus_characters=choice.character_focus,
+                custom_prompt=request.custom_prompt,
+            )
+            try:
+                result = await engine.generate_scene_image(
+                    output_dir=media_dir,
+                    filename_stem=f"choice_{node_id}_{choice.id}",
+                    prompt=prompt,
+                    visual_bible=tree.visual_bible,
+                    work_title=tree.work_title,
+                    title=choice.title,
+                    subtitle=choice.tone_tag,
+                    excerpt=choice.hook_excerpt,
+                    focus_characters=choice.character_focus,
+                    override=request.media_override,
+                )
+            except Exception as exc:
+                raise ApiError(str(exc), 422, "Media Generation Failed") from exc
+            with self._story_tree_lock:
+                fresh = self._story_tree_store.load(session_dir) or tree
+                target_node = fresh.nodes[node_id]
+                target_choice = next((item for item in target_node.choices if item.id == request.choice_id), None)
+                if target_choice is not None:
+                    target_choice.preview_image_filename = result.filename
+                    target_choice.preview_image_url = self._media_url(run_id, result.filename)
+                self._story_tree_store.save(session_dir, fresh)
+                return fresh
+
+        if request.kind == "image":
+            prompt = VisualPromptComposer.compose_scene_prompt(
+                visual_bible=tree.visual_bible,
+                work_title=tree.work_title,
+                node_title=node.title,
+                scene_text=node.summary or node.text[:400],
+                focus_characters=[item.name for item in tree.visual_bible.character_anchors[:3]],
+                custom_prompt=request.custom_prompt,
+            )
+            try:
+                result = await engine.generate_scene_image(
+                    output_dir=media_dir,
+                    filename_stem=f"scene_{node_id}_{uuid4().hex[:6]}",
+                    prompt=prompt,
+                    visual_bible=tree.visual_bible,
+                    work_title=tree.work_title,
+                    title=node.title,
+                    subtitle=node.branch_label or f"第 {node.chapter_number} 章",
+                    excerpt=node.summary or node.text[:90],
+                    focus_characters=[item.name for item in tree.visual_bible.character_anchors[:3]],
+                    override=request.media_override,
+                )
+            except Exception as exc:
+                with self._story_tree_lock:
+                    fresh = self._story_tree_store.load(session_dir) or tree
+                    fresh.nodes[node_id].media.image_status = "failed"
+                    fresh.nodes[node_id].media.image_error = str(exc)
+                    self._story_tree_store.save(session_dir, fresh)
+                raise ApiError(str(exc), 422, "Image Generation Failed") from exc
+
+            with self._story_tree_lock:
+                fresh = self._story_tree_store.load(session_dir) or tree
+                media = fresh.nodes[node_id].media
+                media.image_filename = result.filename
+                media.image_url = self._media_url(run_id, result.filename)
+                media.image_prompt = result.prompt
+                media.image_provider = result.provider
+                media.image_is_placeholder = result.is_placeholder
+                media.image_status = "ready"
+                media.image_error = None
+                media.updated_at = datetime.now(timezone.utc)
+                self._story_tree_store.save(session_dir, fresh)
+                return fresh
+
+        # Video (I2V)
+        motion_prompt = VisualPromptComposer.compose_motion_prompt(
+            visual_bible=tree.visual_bible,
+            node_title=node.title,
+            scene_text=node.summary or node.text[:300],
+            custom_prompt=request.custom_prompt,
+        )
+        ref_image_path = (
+            media_dir / node.media.image_filename
+            if node.media.image_filename and (media_dir / node.media.image_filename).is_file()
+            else None
+        )
+        try:
+            result = await engine.generate_motion_video(
+                output_dir=media_dir,
+                filename_stem=f"motion_{node_id}_{uuid4().hex[:6]}",
+                prompt=motion_prompt,
+                image_path=ref_image_path,
+                override=request.media_override,
+            )
+        except Exception as exc:
+            with self._story_tree_lock:
+                fresh = self._story_tree_store.load(session_dir) or tree
+                fresh.nodes[node_id].media.video_status = "failed"
+                fresh.nodes[node_id].media.video_error = str(exc)
+                self._story_tree_store.save(session_dir, fresh)
+            raise ApiError(str(exc), 422, "Video Generation Failed") from exc
+
+        with self._story_tree_lock:
+            fresh = self._story_tree_store.load(session_dir) or tree
+            media = fresh.nodes[node_id].media
+            media.video_filename = result.filename
+            media.video_url = self._media_url(run_id, result.filename)
+            media.video_prompt = result.prompt
+            media.video_provider = result.provider
+            media.video_status = "ready"
+            media.video_error = None
+            media.updated_at = datetime.now(timezone.utc)
+            self._story_tree_store.save(session_dir, fresh)
+            return fresh
+
+    def export_story_tree_text(
+        self,
+        run_id: str,
+        node_id: str | None = None,
+    ) -> WebStoryTreeExport:
+        tree = self.get_story_tree(run_id)
+        target = node_id or tree.active_node_id
+        if target not in tree.nodes:
+            raise ApiError(f"找不到剧情节点：{target}", 404, "Not Found")
+        path = tree.path_to(target)
+        return WebStoryTreeExport(
+            work_title=tree.work_title,
+            active_node_id=target,
+            chapter_count=len(path),
+            text_content=tree.export_path_text(target),
+        )
+
+    def get_run_media_file(self, run_id: str, filename: str) -> Path:
+        current = self.get_run(run_id)
+        if not filename or "/" in filename or "\\" in filename or ".." in filename:
+            raise ApiError("非法的媒体文件名。", 400, "Bad Request")
+        media_dir = self._media_dir(current.session_name).resolve()
+        candidate = (media_dir / filename).resolve()
+        if media_dir not in candidate.parents or not candidate.is_file():
+            raise ApiError("找不到对应的视觉媒体文件。", 404, "Not Found")
+        return candidate
 
 
 class _ReferenceProfileBundle(BaseModel):

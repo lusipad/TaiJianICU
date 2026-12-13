@@ -22,6 +22,7 @@
             <a href="/static/manuscript.html" data-nav-icon="✎">本机稿本</a>
             <a href="/studio/start" data-nav-icon="＋" data-studio-page-link="start">在线续写</a>
             <a href="/studio/director" data-nav-icon="◇" data-studio-page-link="director">导演计划</a>
+            <a href="/studio/theater" data-nav-icon="❖" data-studio-page-link="theater">互动影游</a>
             <a href="/studio/chapters" data-nav-icon="▦" data-studio-page-link="chapters">章节队列</a>
             <a href="/studio/review" data-nav-icon="◉" data-studio-page-link="review">单章评审</a>
           </div>
@@ -57,7 +58,7 @@
         <section
           id="empty-state"
           class="workbench-home page-section"
-          data-page-section="overview director chapters review world characters threads stats artifacts"
+          data-page-section="overview director theater chapters review world characters threads stats artifacts"
           aria-label="工作台首页"
         >
           <article class="workbench-hero" data-workbench-panel="start">
@@ -85,7 +86,7 @@
         <div
           id="run-view"
           class="run-view hidden page-section"
-          data-page-section="overview director chapters review world characters threads stats artifacts"
+          data-page-section="overview director theater chapters review world characters threads stats artifacts"
         >
           <div id="error-banner" class="status-banner hidden"></div>
 
@@ -96,6 +97,7 @@
               <p id="workbench-current-summary"></p>
               <div class="workbench-primary-actions">
                 <a id="workbench-primary-action" class="utility-button workbench-primary-action" href="/studio/director">查看导演计划</a>
+                <a class="utility-button" href="/studio/theater">互动影游模式</a>
                 <a class="utility-button" href="/static/manuscript.html">打开本机稿本</a>
               </div>
             </article>
@@ -370,6 +372,150 @@
                 <p class="label">章节评测</p>
                 <pre id="evaluation-summary">-</pre>
               </article>
+            </div>
+          </section>
+
+          <section id="theater" class="workspace-block detail-panel" data-tab-panel="theater" aria-label="互动影游与分支树">
+            <div id="theater-empty" class="chapter-item hidden">
+              <strong>请先打开一部作品或内置样例</strong>
+              <p class="hint">在工作台点击「打开样例评审」或导入原稿后，即可在此以 GALGAME / 影游方式逐章择线、渲染场景 CG 并自由回溯平行世界线。</p>
+            </div>
+            <div id="theater-shell" class="theater-shell">
+              <div class="theater-topbar">
+                <div id="theater-breadcrumbs" class="theater-breadcrumbs" aria-label="当前世界线路径"></div>
+                <div class="theater-top-actions">
+                  <button id="theater-export-txt" type="button" class="utility-button">导出当前世界线 TXT</button>
+                  <a class="utility-button" href="/studio/review">切到创作者评审</a>
+                </div>
+              </div>
+              <p id="theater-status" class="theater-status-bar" role="status" aria-live="polite"></p>
+
+              <div class="theater-stage">
+                <div id="theater-backdrop" class="theater-backdrop is-motion-on"></div>
+                <div class="theater-vignette"></div>
+
+                <div class="theater-stage-header">
+                  <div class="theater-stage-heading">
+                    <div id="theater-stage-kicker" class="theater-stage-kicker"></div>
+                    <h2 id="theater-stage-title" class="theater-stage-title">正在载入剧场…</h2>
+                  </div>
+                  <div class="theater-stage-tools">
+                    <button id="theater-gen-image" type="button" class="utility-button">渲染场景 CG</button>
+                    <button id="theater-gen-video" type="button" class="utility-button">渲染动态镜头 (I2V)</button>
+                    <button id="theater-toggle-motion" type="button" class="utility-button">微动镜：开</button>
+                  </div>
+                </div>
+
+                <div id="theater-cast-strip" class="theater-cast-strip" aria-label="登场人物视觉锚点"></div>
+
+                <div class="theater-vn-box">
+                  <div class="theater-vn-toolbar">
+                    <div class="theater-mode-tabs" role="group" aria-label="影游阅读模式">
+                      <button id="theater-mode-step" type="button" class="theater-mode-tab is-active">逐段影游模式</button>
+                      <button id="theater-mode-full" type="button" class="theater-mode-tab">全章沉浸阅读</button>
+                    </div>
+                    <input
+                      id="theater-media-custom-prompt"
+                      type="text"
+                      placeholder="可选：补充本幕镜头画面或运镜提示（如：雨丝特写、推近手部铜扣）"
+                      style="max-width: 420px; width: 100%; font-size: 12px; padding: 6px 10px;"
+                    />
+                  </div>
+                  <div id="theater-vn-body" class="theater-vn-body is-step-mode"></div>
+                  <div class="theater-vn-footer">
+                    <span id="theater-vn-progress" class="theater-vn-progress">-</span>
+                    <div class="theater-vn-controls">
+                      <button id="theater-beat-prev" type="button" class="utility-button">上一段</button>
+                      <button id="theater-beat-next" type="button">下一段 →</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="theater-siblings-bar" class="theater-siblings-bar hidden"></div>
+
+              <section class="theater-section-card" aria-label="章末分岔抉择">
+                <div class="theater-section-head">
+                  <div>
+                    <p class="label">交互抉择 · 下一章</p>
+                    <h3 id="theater-choices-heading">选择下一章走向</h3>
+                    <p>不需要一次硬写几十章：挑一条分支精写，或勾选多条 / 选择多份候选一次生成后横评定稿。</p>
+                  </div>
+                  <div class="theater-choice-controls">
+                    <button id="theater-refresh-choices" type="button" class="utility-button">重新构思 3 个分岔</button>
+                  </div>
+                </div>
+                <div id="theater-choice-grid" class="theater-choice-grid"></div>
+                <div class="theater-branch-toolbar">
+                  <input
+                    id="theater-branch-note"
+                    type="text"
+                    placeholder="可选导演指令：例如「让顾行舟露出一处破绽，但别提前揭开黑玉全貌」"
+                  />
+                  <label class="theater-choice-check">
+                    <span>单分支抽</span>
+                    <select id="theater-candidate-count" style="width: auto; padding: 5px 8px;">
+                      <option value="1" selected>1 版</option>
+                      <option value="2">2 版候选</option>
+                      <option value="3">3 版候选</option>
+                    </select>
+                  </label>
+                  <label class="theater-choice-check">
+                    <input id="theater-auto-image" type="checkbox" checked />
+                    <span>自动配场景图</span>
+                  </label>
+                  <button id="theater-branch-selected" type="button">并行生成所选候选</button>
+                </div>
+              </section>
+
+              <section class="theater-section-card" aria-label="世界线分支树">
+                <div class="theater-section-head">
+                  <div>
+                    <p class="label">世界线总览 · Save / Load</p>
+                    <h3>互动剧情树（点击任意节点即时读档或切平行线）</h3>
+                    <p>所有探索过的分岔与平行候选稿都会保留在树上，互不覆盖。高亮路径为当前正史主线。</p>
+                  </div>
+                </div>
+                <div id="theater-tree-lanes" class="theater-tree-lanes"></div>
+              </section>
+
+              <details class="theater-visual-bible-details">
+                <summary>
+                  <span>全书视觉圣经（VisualBible · 锁定画风与人物外观锚点）</span>
+                  <span class="hint">展开编辑</span>
+                </summary>
+                <div class="theater-visual-bible-body">
+                  <div class="field-grid model-grid">
+                    <label class="field">
+                      <span>统一画风</span>
+                      <input id="vb-art-style" type="text" />
+                    </label>
+                    <label class="field">
+                      <span>主色调</span>
+                      <input id="vb-palette" type="text" />
+                    </label>
+                    <label class="field">
+                      <span>光影风格</span>
+                      <input id="vb-lighting" type="text" />
+                    </label>
+                    <label class="field">
+                      <span>镜头语言</span>
+                      <input id="vb-camera" type="text" />
+                    </label>
+                  </div>
+                  <label class="field">
+                    <span>禁止画面元素（Negative Prompt）</span>
+                    <input id="vb-negative" type="text" />
+                  </label>
+                  <label class="field">
+                    <span>人物外观锚点（每行一人：姓名 | 外貌神态 | 服饰 | 主色调）</span>
+                    <textarea id="vb-characters" rows="4"></textarea>
+                  </label>
+                  <div class="action-row">
+                    <button id="theater-save-vb" type="button">保存视觉圣经</button>
+                  </div>
+                </div>
+              </details>
             </div>
           </section>
 
@@ -709,6 +855,70 @@
               </div>
             </section>
 
+            <section
+              id="visual-media-settings"
+              class="api-panel anchor-target page-section"
+              data-page-section="settings"
+            >
+              <div class="quickstart-panel-head">
+                <div>
+                  <p class="label">视觉与视频模型</p>
+                  <strong>生图（CG）与图生视频（I2V）配置</strong>
+                </div>
+              </div>
+              <p class="field-note">
+                用于「互动影游」页的场景 CG 与微动态镜头渲染。留空时默认使用内置电影感氛围分镜图与慢推镜动效，零 Key 也可体验。
+              </p>
+              <div class="field-grid model-grid">
+                <label class="field">
+                  <span>生图提供方</span>
+                  <select id="media-image-provider">
+                    <option value="auto">自动检测（无 Key 则用氛围分镜）</option>
+                    <option value="openai">OpenAI 兼容（gpt-image / Flux / 即梦代理）</option>
+                    <option value="gemini">Google Gemini 图像</option>
+                    <option value="comfyui">本地 ComfyUI</option>
+                    <option value="storyboard_svg">内置电影氛围分镜（免 Key）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>生图模型名</span>
+                  <input id="media-image-model" type="text" placeholder="例如 gpt-image-1 / flux-pro" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>生图 API Endpoint</span>
+                  <input id="media-image-base-url" type="url" placeholder="例如 https://api.openai.com/v1" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>生图 API Key</span>
+                  <input id="media-image-api-key" type="password" placeholder="仅当前页有效，不落盘" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>视频提供方（I2V）</span>
+                  <select id="media-video-provider">
+                    <option value="auto">自动检测（未配置时启用 CSS 慢推镜）</option>
+                    <option value="openai_compat">OpenAI 兼容视频接口（可灵 / 即梦 / Sora 代理）</option>
+                    <option value="disabled">关闭视频生成</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>视频模型名</span>
+                  <input id="media-video-model" type="text" placeholder="例如 sora-2 / kling-v2-i2v" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>视频 API Endpoint</span>
+                  <input id="media-video-base-url" type="url" placeholder="兼容 /videos/generations 接口地址" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>视频 API Key</span>
+                  <input id="media-video-api-key" type="password" placeholder="仅当前页有效，不落盘" autocomplete="off" />
+                </label>
+                <label class="field model-span-wide">
+                  <span>本地 ComfyUI 地址</span>
+                  <input id="media-comfyui-base-url" type="url" placeholder="默认 http://127.0.0.1:8188" autocomplete="off" />
+                </label>
+              </div>
+            </section>
+
             <details id="advanced-options" class="advanced-panel anchor-target page-section" data-page-section="settings">
               <summary>
                 <span>
@@ -819,6 +1029,7 @@
     </div>
 
     <script src="/static/manuscript-transfer.js" defer></script>
-    <script src="/static/app.js?v=studio-workflow-v9" defer></script>
+    <script src="/static/story-theater.js?v=theater-v1" defer></script>
+    <script src="/static/app.js?v=studio-workflow-v10" defer></script>
   </body>
 </html>
