@@ -49,11 +49,27 @@ from core.models.story_tree import StoryBranchNode, StoryChoiceOption, StoryTree
 from core.models.style_profile import ExtractionSnapshot
 from core.models.world_model import WorldModel
 from orchestrator import PipelineRunResult, RevivalAnalysisResult, TaiJianOrchestrator
+from pipeline.html_exporter import export_playable_theater_html
+from pipeline.reader_catalog import (
+    BUILTIN_WORK_ID,
+    ReaderCatalogService,
+    build_reader_work_detail,
+    build_reader_work_summary,
+    pick_best_cover_url,
+    sanitize_story_tree_for_reader,
+)
 from pipeline.revival import DirectorIntentInternalizer, TrustReportBuilder, digest_payload
 from pipeline.story_tree import StoryTreeService, StoryTreeStore
 from webapp.builtin_examples import BUILT_IN_EXAMPLES, BuiltInExample
 from webapp.errors import ApiError
 from webapp.models import (
+    PublishedWorkRecord,
+    PublishStatusResponse,
+    PublishWorkRequest,
+    ReaderExploreRequest,
+    ReaderExploreResponse,
+    ReaderWorkDetail,
+    ReaderWorkSummary,
     WebDirectorPlan,
     WebDirectorPlanChapterItem,
     WebDirectorPlanUpdate,
@@ -122,6 +138,8 @@ class WebRunManager:
         self._trust_report_builder = TrustReportBuilder()
         self._story_tree_store = StoryTreeStore()
         self._story_tree_service = StoryTreeService(self._story_tree_store)
+        self._reader_catalog = ReaderCatalogService(settings, self._story_tree_service)
+        self._static_dir = Path(__file__).resolve().parent / "static"
         self._load_existing_runs()
 
     def _run_file(self, run_id: str) -> Path:
@@ -2987,6 +3005,365 @@ class WebRunManager:
         if media_dir not in candidate.parents or not candidate.is_file():
             raise ApiError("找不到对应的视觉媒体文件。", 404, "Not Found")
         return candidate
+
+    # ── Reader Platform & Creator Publishing ──────────────────────────────────
+
+    def _session_dir_for_published_record(self, record: PublishedWorkRecord) -> Path | None:
+        if record.is_builtin or not record.run_id:
+            return None
+        with self._lock:
+            run = self._runs.get(record.run_id)
+        if run is None:
+            return None
+        return self._session_dir(run.session_name)
+
+    def _load_tree_for_published_record(self, record: PublishedWorkRecord) -> StoryTree | None:
+        if record.is_builtin or record.work_id == BUILTIN_WORK_ID:
+            return self._reader_catalog.load_builtin_tree()
+        session_dir = self._session_dir_for_published_record(record)
+        if session_dir is None:
+            return None
+        existing = self._story_tree_store.load(session_dir)
+        if existing is not None:
+            return existing
+        try:
+            return self.get_story_tree(record.run_id)
+        except Exception:
+            return None
+
+    def _ensure_publishable_story_tree(self, run_id: str) -> StoryTree:
+        current = self.get_run(run_id)
+        session_dir = self._session_dir(current.session_name)
+        existing = self._story_tree_store.load(session_dir)
+        if existing is not None and existing.nodes:
+            return existing
+
+        try:
+            return self.get_story_tree(run_id)
+        except ApiError:
+            pass
+
+        # Fallback: try assembling an initial tree from latest generated output text
+        fallback_text = ""
+        try:
+            fallback_text = self.get_run_latest_output_text(run_id).strip()
+        except ApiError:
+            fallback_text = (current.latest_output_preview or current.latest_source_preview or "").strip()
+
+        if not fallback_text:
+            raise ValueError(
+                "该任务尚未初始化互动剧情树，也没有可导入的原稿或章节文本，请先导入原稿或生成章节后再发布。"
+            )
+
+        work_title = (
+            (current.work_skill.work_title if current.work_skill else None)
+            or Path(current.input_filename or current.session_name).stem
+        )
+        with self._story_tree_lock:
+            tree = self._story_tree_service.build_initial_tree(
+                tree_id=run_id,
+                work_title=work_title,
+                source_filename=current.input_filename,
+                source_text=fallback_text,
+                work_skill=current.work_skill,
+                arc_options=current.arc_options,
+                selected_arc=current.selected_arc,
+                latest_chapter_number=current.metrics.latest_chapter_number or current.request.start_chapter,
+                latest_chapter_text=None,
+                latest_chapter_status=current.status,
+                trust_report=current.trust_report,
+                source_run_id=run_id,
+            )
+            self._story_tree_store.save(session_dir, tree)
+            return self._sync_sample_tree_visuals(run_id, session_dir, tree)
+
+    def get_publish_status(self, run_id: str) -> PublishStatusResponse:
+        self.get_run(run_id)
+        record = self._reader_catalog.store.get_by_run_id(run_id)
+        if record is None:
+            return PublishStatusResponse(published=False, work=None)
+        tree = self._load_tree_for_published_record(record)
+        if tree is None:
+            return PublishStatusResponse(published=False, work=None)
+        sanitized = sanitize_story_tree_for_reader(record.work_id, tree)
+        return PublishStatusResponse(
+            published=True,
+            work=build_reader_work_summary(record, sanitized),
+        )
+
+    def publish_run_to_reader(
+        self,
+        run_id: str,
+        request: PublishWorkRequest,
+    ) -> PublishStatusResponse:
+        current = self.get_run(run_id)
+        tree = self._ensure_publishable_story_tree(run_id)
+        existing = self._reader_catalog.store.get_by_run_id(run_id)
+        now = datetime.now(timezone.utc)
+
+        default_title = (
+            (tree.work_title or "").strip()
+            or (current.work_skill.work_title if current.work_skill else "")
+            or Path(current.input_filename or current.session_name).stem
+        )
+        title = (request.title or "").strip() or (existing.title if existing else default_title) or "未命名互动影游"
+
+        if existing is not None and not (request.work_id and request.work_id.strip()):
+            work_id = existing.work_id
+        else:
+            work_id = self._reader_catalog.allocate_work_id(
+                request.work_id,
+                fallback_title=title,
+                run_id=run_id,
+            )
+
+        root_node = tree.nodes.get(tree.root_node_id)
+        default_synopsis = (root_node.summary if root_node and root_node.summary else "") or (
+            current.request.goal_hint or ""
+        )
+        subtitle = (
+            request.subtitle.strip()
+            if request.subtitle is not None
+            else (existing.subtitle if existing else f"{len(tree.nodes)} 幕互动分支影游")
+        )
+        author_label = (
+            request.author_label.strip()
+            if request.author_label is not None and request.author_label.strip()
+            else (existing.author_label if existing else "匿名创作者")
+        )
+        genre = (
+            request.genre.strip()
+            if request.genre is not None and request.genre.strip()
+            else (existing.genre if existing else "互动影游")
+        )
+        tags = (
+            [tag.strip() for tag in request.tags if tag and tag.strip()][:12]
+            if request.tags is not None
+            else (list(existing.tags) if existing else ["互动影游", "多分支"])
+        )
+        synopsis = (
+            request.synopsis.strip()
+            if request.synopsis is not None
+            else (existing.synopsis if existing else default_synopsis)
+        )
+        cover_url = pick_best_cover_url(
+            work_id,
+            tree,
+            request.cover_url if request.cover_url is not None else (existing.cover_url if existing else None),
+        )
+
+        record = PublishedWorkRecord(
+            work_id=work_id,
+            run_id=run_id,
+            title=title,
+            subtitle=subtitle,
+            author_label=author_label,
+            genre=genre,
+            tags=tags,
+            synopsis=synopsis,
+            cover_url=cover_url,
+            allow_reader_branching=bool(request.allow_reader_branching),
+            is_builtin=False,
+            published_at=existing.published_at if existing else now,
+            updated_at=now,
+        )
+        self._reader_catalog.store.upsert(record)
+        sanitized = sanitize_story_tree_for_reader(record.work_id, tree)
+        return PublishStatusResponse(
+            published=True,
+            work=build_reader_work_summary(record, sanitized),
+        )
+
+    def unpublish_run(self, run_id: str) -> PublishStatusResponse:
+        self.get_run(run_id)
+        self._reader_catalog.store.remove_by_run_id(run_id)
+        return PublishStatusResponse(published=False, work=None)
+
+    def list_reader_works(self) -> list[ReaderWorkSummary]:
+        return self._reader_catalog.list_reader_works(self._load_tree_for_published_record)
+
+    def get_reader_work(self, work_id: str) -> ReaderWorkDetail:
+        record = self._reader_catalog.resolve_record(work_id)
+        if record is None:
+            raise ApiError(f"找不到已发布的互动作品：{work_id}", 404, "Not Found")
+        tree = self._load_tree_for_published_record(record)
+        if tree is None:
+            raise ApiError(f"作品剧情数据暂不可用：{work_id}", 404, "Not Found")
+        return build_reader_work_detail(
+            record,
+            tree,
+            server_llm_configured=self._reader_catalog.is_server_llm_configured(),
+        )
+
+    def resolve_reader_media_file(
+        self,
+        work_id: str,
+        filename: str,
+        static_dir: Path | None = None,
+    ) -> Path:
+        try:
+            return self._reader_catalog.resolve_media_file(
+                work_id=work_id,
+                filename=filename,
+                static_dir=static_dir or self._static_dir,
+                session_dir_for_record=self._session_dir_for_published_record,
+            )
+        except ValueError as exc:
+            raise ApiError(str(exc), 400, "Bad Request") from exc
+        except FileNotFoundError as exc:
+            raise ApiError(str(exc), 404, "Not Found") from exc
+
+    async def explore_reader_work(
+        self,
+        work_id: str,
+        request: ReaderExploreRequest,
+    ) -> ReaderExploreResponse:
+        record = self._reader_catalog.resolve_record(work_id)
+        if record is None:
+            raise ApiError(f"找不到已发布的互动作品：{work_id}", 404, "Not Found")
+        tree = self._load_tree_for_published_record(record)
+        if tree is None:
+            raise ApiError(f"作品剧情数据暂不可用：{work_id}", 404, "Not Found")
+        parent = tree.nodes.get(request.node_id)
+        if parent is None:
+            raise ApiError(f"找不到剧情节点：{request.node_id}", 404, "Not Found")
+
+        # 1. Prebuilt branch: zero latency, zero API key required
+        if request.choice_id:
+            prebuilt_target_id = self._reader_catalog.find_prebuilt_target_node(
+                tree,
+                request.node_id,
+                request.choice_id,
+            )
+            if prebuilt_target_id is not None:
+                detail = build_reader_work_detail(
+                    record,
+                    tree,
+                    server_llm_configured=self._reader_catalog.is_server_llm_configured(),
+                    active_node_id=prebuilt_target_id,
+                )
+                return ReaderExploreResponse(
+                    work=detail,
+                    new_node_id=prebuilt_target_id,
+                    generated_by="prebuilt",
+                )
+
+        # 2. Live AI branch exploration requires permission on the published work
+        if not record.allow_reader_branching:
+            raise ApiError(
+                "该作品已关闭阅读者自由分支探索，仅支持游玩创作者已发布的剧情路线。",
+                403,
+                "Forbidden",
+            )
+
+        cleaned_action = (request.action_text or "").strip()
+        if not request.choice_id and not cleaned_action:
+            raise ApiError("请选择一个剧情分支，或输入你的自由行动描述。", 422, "Invalid Input")
+
+        override = request.runtime_api_override
+        if override is not None:
+            base_url = (override.api_base_url or "").strip()
+            if base_url and not base_url.startswith(("http://", "https://")):
+                raise ApiError("API endpoint 必须以 http:// 或 https:// 开头。", 422, "Invalid Input")
+
+        has_byo = bool(
+            override is not None
+            and ((override.api_key or "").strip() or (override.api_base_url or "").strip())
+        )
+        has_server = self._reader_catalog.is_server_llm_configured()
+        if not has_byo and not has_server:
+            raise ApiError(
+                "当前服务器未配置默认推理模型。请在阅读器中填写你自己的临时 API Endpoint / Key（绝不落盘），即可实时生成新支线。",
+                422,
+                "Model Credentials Required",
+            )
+
+        # Build ephemeral settings (BYO override is kept strictly in memory and never persisted)
+        run_settings = self._settings_for_request(WebRunRequest(), override)
+        generated_by = "byo_llm" if has_byo else "server_llm"
+
+        working_tree = tree.model_copy(deep=True)
+        working_parent = working_tree.nodes[request.node_id]
+        chosen_option: StoryChoiceOption | None = None
+        if request.choice_id:
+            chosen_option = next(
+                (item for item in working_parent.choices if item.id == request.choice_id),
+                None,
+            )
+            if chosen_option is None:
+                raise ApiError(f"当前节点下不存在分岔选项：{request.choice_id}", 422, "Invalid Input")
+        else:
+            chosen_option = self._story_tree_service.add_free_action_choice(
+                tree=working_tree,
+                parent_node_id=request.node_id,
+                action_text=cleaned_action,
+            )
+
+        try:
+            new_node = await self._reader_catalog.generate_reader_branch_node(
+                tree=working_tree,
+                parent_node_id=request.node_id,
+                choice=chosen_option,
+                action_text=cleaned_action or None,
+                tone=request.tone,
+                run_settings=run_settings,
+                source_run_id="" if record.is_builtin else record.run_id,
+            )
+        except Exception as exc:
+            raise ApiError(f"探索新分支生成失败：{exc}", 502, "Generation Failed") from exc
+
+        # Persist safely: builtin goes to reader_sessions/sample_novel_tree.json; creator works to session story_tree.json
+        if record.is_builtin:
+            self._reader_catalog.save_builtin_tree(working_tree)
+            persisted_tree = working_tree
+        else:
+            session_dir = self._session_dir_for_published_record(record)
+            if session_dir is not None:
+                with self._story_tree_lock:
+                    self._story_tree_store.save(session_dir, working_tree)
+            persisted_tree = working_tree
+            if request.generate_media and record.run_id:
+                try:
+                    persisted_tree = await self.generate_story_node_media(
+                        record.run_id,
+                        new_node.node_id,
+                        WebStoryNodeMediaRequest(kind="image"),
+                    )
+                except Exception:
+                    pass
+
+        detail = build_reader_work_detail(
+            record,
+            persisted_tree,
+            server_llm_configured=has_server,
+            active_node_id=new_node.node_id,
+        )
+        return ReaderExploreResponse(
+            work=detail,
+            new_node_id=new_node.node_id,
+            generated_by=generated_by,  # type: ignore[arg-type]
+        )
+
+    def export_reader_work_html(
+        self,
+        work_id: str,
+        static_dir: Path | None = None,
+    ) -> tuple[ReaderWorkDetail, str]:
+        detail = self.get_reader_work(work_id)
+        target_static = static_dir or self._static_dir
+
+        def _resolver(filename: str) -> Path | None:
+            try:
+                return self.resolve_reader_media_file(work_id, filename, static_dir=target_static)
+            except ApiError:
+                return None
+
+        html_content = export_playable_theater_html(
+            work=detail,
+            static_dir=target_static,
+            media_resolver=_resolver,
+        )
+        return detail, html_content
 
 
 class _ReferenceProfileBundle(BaseModel):
