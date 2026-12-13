@@ -35,6 +35,7 @@
 13. `director_constraints.json`：导演意图内部化，优先 LLM 结构化转换，失败时规则兜底，Studio 可编辑并在选择人物走向时锁定快照。
 14. `benchmark-multi` 连续可信回归：每章输出长度、叙述节奏、对白比例、clean prose、重复和 overall issue 摘要，并给出 `revival_status`。
 15. Studio 单章评审：可信报告按 `fail -> warning -> not_ready -> pass` 排序，把“优先处理”“检查明细”和可保存/可再生成的修订提示草稿分开展示；修订重生成后显示上一版与当前版的可信状态、失败项和警告项对比。
+16. 互动影游与世界线分支树（`/studio/theater`）：用逐章多候选分岔替代“一次性盲写几十章”。支持原稿/章节节点存档回溯（S/L）、章末 3 分岔试读抉择、单选精写与多分支并行候选横评、GALGAME 逐段推进阅读、全书 `VisualBible`（画风与人物外貌锚点）以及可插拔生图（OpenAI 兼容 / Gemini / ComfyUI / 内置氛围分镜）与图生视频（I2V 微动态镜头）渲染。
 
 ## 4. 旧 V2 的处理
 

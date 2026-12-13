@@ -19,6 +19,8 @@
 - 执行层支持 skeleton / draft 多候选生成与 rerank，可通过 CLI / Web 配置候选数。
 - 章节完成后会增量刷新 `WorldModel`，并把候选骨架、候选正文落盘到会话目录。
 - Web 支持上传 `.txt`、提交 Revival 分析、编辑导演内部化约束、选择人物走向、轮询进度、查看可信报告、产物路径和历史任务。
+- Studio 互动影游（`/studio/theater`）：新增 `StoryTree` 分支树存储（`story_tree.json`）、多候选并行分支续写、S/L 读档与平行线切换、主线全文 TXT 导出、`VisualBible` 画风与角色外貌锚点编辑，以及可插拔媒体引擎（`core/media/visual_engine.py`，支持 OpenAI 兼容生图、Gemini 图像、本地 ComfyUI、I2V 视频异步轮询和零 Key 电影氛围分镜兜底）。
+- 独立盲评对照（`scripts/compare_continuations.py`）：强制写作与评审异模型、等长中段裁切三选一识别与 A/B 互换顺序全文对照。
 - CLI 支持 `taijianicu run`、`taijianicu benchmark`、`taijianicu benchmark-multi`、`taijianicu web`、`taijianicu inspect`、`taijianicu intervene`；兼容旧命令 `taijian`。
 
 ## 质量门行为
@@ -126,7 +128,13 @@ taijianicu benchmark-multi --dataset hongloumeng-111-120-revival-trust --source-
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-当前结果：`156 passed, 3 warnings`。
+当前结果：`214 passed`（已在 `pyproject.toml` 约束 `sentry-sdk<3` 并在 pytest 配置中隔离 `deepeval` 插件，避免依赖升级导致 pytest 启动失败）。
+
+新增验证覆盖：
+- `tests/test_story_tree.py`：分支树初始化、多候选并行变体、S/L 读档切换、主线导出、无 Key 分岔兜底与 VisualBible 更新。
+- `tests/test_visual_engine.py`：角色锚点 Prompt 合成、零 Key 电影分镜 SVG、OpenAI 兼容生图、I2V 图生视频轮询及无 Endpoint 降级提示。
+- `tests/test_story_tree_web.py`：`/studio/theater` 页面、样例互动影游树加载、媒体文件安全读取、多分支异步生成与主线 TXT 导出。
+- `tests/browser/studio-theater.cjs`：Chromium 互动影游回归（逐段推进、多选分支派发、平行线 S/L 切换）。
 
 小规模 fixture 版连续可信回归：
 
