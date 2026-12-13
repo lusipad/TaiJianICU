@@ -58,6 +58,21 @@ class ModelRoutes(BaseModel):
     chapter_max_tokens: int = 6144
 
 
+class MediaRoutes(BaseModel):
+    image_provider: Literal["auto", "openai", "gemini", "comfyui", "storyboard_svg", "disabled"] = "auto"
+    image_model: str = "gpt-image-1"
+    image_api_base_url: str | None = None
+    image_api_key: str | None = None
+    image_size: str = "1536x1024"
+    video_provider: Literal["auto", "openai_compat", "comfyui", "disabled"] = "auto"
+    video_model: str = "sora-2"
+    video_api_base_url: str | None = None
+    video_api_key: str | None = None
+    video_duration_seconds: int = 5
+    comfyui_base_url: str = "http://127.0.0.1:8188"
+    timeout_seconds: float = 120.0
+
+
 class RuntimeTuning(BaseModel):
     rag_query_mode: Literal["local", "global", "hybrid", "naive", "mix", "bypass"] = (
         "mix"
@@ -94,6 +109,7 @@ class AppSettings(BaseSettings):
 
     deepseek_api_key: str | None = Field(default=None, alias="DEEPSEEK_API_KEY")
     openai_api_key: str | None = Field(default=None, alias="OPENAI_API_KEY")
+    gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
     runtime_api_base_url: str | None = None
     runtime_api_key: str | None = None
     runtime_wire_api: Literal["chat", "responses"] = "chat"
@@ -125,6 +141,7 @@ class AppSettings(BaseSettings):
     )
 
     models: ModelRoutes = Field(default_factory=ModelRoutes)
+    media: MediaRoutes = Field(default_factory=MediaRoutes)
     tuning: RuntimeTuning = Field(default_factory=RuntimeTuning)
 
     @property
@@ -244,6 +261,19 @@ def get_settings() -> AppSettings:
             str(settings.tuning.blind_judge_confidence_threshold),
         )
     )
+    settings.media.image_provider = getenv("TAIJIAN_IMAGE_PROVIDER", settings.media.image_provider)
+    settings.media.image_model = getenv("TAIJIAN_IMAGE_MODEL", settings.media.image_model)
+    settings.media.image_api_base_url = getenv("TAIJIAN_IMAGE_API_BASE_URL") or settings.media.image_api_base_url
+    settings.media.image_api_key = getenv("TAIJIAN_IMAGE_API_KEY") or settings.media.image_api_key
+    settings.media.image_size = getenv("TAIJIAN_IMAGE_SIZE", settings.media.image_size)
+    settings.media.video_provider = getenv("TAIJIAN_VIDEO_PROVIDER", settings.media.video_provider)
+    settings.media.video_model = getenv("TAIJIAN_VIDEO_MODEL", settings.media.video_model)
+    settings.media.video_api_base_url = getenv("TAIJIAN_VIDEO_API_BASE_URL") or settings.media.video_api_base_url
+    settings.media.video_api_key = getenv("TAIJIAN_VIDEO_API_KEY") or settings.media.video_api_key
+    settings.media.video_duration_seconds = int(
+        getenv("TAIJIAN_VIDEO_DURATION_SECONDS", str(settings.media.video_duration_seconds))
+    )
+    settings.media.comfyui_base_url = getenv("TAIJIAN_COMFYUI_BASE_URL", settings.media.comfyui_base_url)
     settings.ensure_directories()
     return settings
 
