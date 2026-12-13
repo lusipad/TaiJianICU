@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>互动影游大厅 · TaiJianICU</title>
+    <meta name="description" content="TaiJianICU 互动影游大厅：沉浸式阅读多线互动小说影游，探索隐藏线索与多结局，支持单文件离线游玩。" />
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+    <link rel="stylesheet" href="/static/reader.css" />
+  </head>
+  <body class="reader-lobby-body" data-reader-page="lobby">
+    <header class="lobby-header">
+      <div class="lobby-header-inner">
+        <a class="lobby-brand" href="/">
+          <span class="lobby-brand-mark" aria-hidden="true">笔</span>
+          <span>TaiJianICU</span>
+        </a>
+        <nav class="lobby-nav" aria-label="主导航">
+          <a href="/play" aria-current="page">互动大厅</a>
+          <a href="/product">产品介绍</a>
+          <a href="/showcase">案例实测</a>
+        </nav>
+        <a class="lobby-studio-link" href="/studio">创作工作台 <span aria-hidden="true">↗</span></a>
+      </div>
+    </header>
+
+    <main class="lobby-main" id="lobby-main">
+      <!-- Featured Cinema Hero Banner (Apple TV+ / A24 Marquee) -->
+      <section class="lobby-hero" id="lobby-hero" aria-label="精选互动影游推荐">
+        <div class="lobby-hero-media">
+          <img id="hero-cover" src="/static/theater/scene-yizhuan.jpg" alt="精选互动影游封面" />
+        </div>
+        <div class="lobby-hero-scrim" aria-hidden="true"></div>
+        <div class="lobby-hero-grain" aria-hidden="true"></div>
+        <div class="lobby-hero-content">
+          <div class="lobby-hero-copy">
+            <div class="lobby-hero-eyebrow" id="hero-badges">
+              <span class="r-badge is-gold">✦ 精选放映</span>
+              <span class="r-badge">加载作品目录中…</span>
+            </div>
+            <h1 class="lobby-hero-title" id="hero-title">雨夜追魂</h1>
+            <p class="lobby-hero-subtitle" id="hero-subtitle">青石城悬疑武侠互动影游</p>
+            <p class="lobby-hero-synopsis" id="hero-synopsis">正在载入最新上线剧目与你的本地探索进度…</p>
+            <div class="lobby-hero-stats" id="hero-stats"></div>
+            <div class="lobby-hero-progress hidden" id="hero-progress"></div>
+            <div class="lobby-hero-actions" id="hero-actions">
+              <a class="r-btn is-primary is-lg" id="hero-play-btn" href="/play/sample_novel">立即开演 →</a>
+              <a class="r-btn is-lg" id="hero-export-btn" href="/api/reader/works/sample_novel/export-html" download>下载离线影游包</a>
+            </div>
+          </div>
+          <div class="lobby-hero-switcher hidden" id="hero-switcher">
+            <span class="lobby-hero-switcher-label">切换精选剧目</span>
+            <div class="lobby-hero-thumbs" id="hero-thumbs"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Filter & Interactive Bookshelf Grid -->
+      <section class="lobby-catalog-section" aria-labelledby="catalog-heading">
+        <div class="lobby-section-head">
+          <div>
+            <p class="lobby-section-kicker">INTERACTIVE CINEMA SHELF</p>
+            <h2 class="lobby-section-title" id="catalog-heading">互动影游书架</h2>
+          </div>
+          <span class="r-badge" id="lobby-count-badge">载入中…</span>
+        </div>
+
+        <div class="lobby-controls-bar" role="region" aria-label="作品筛选与搜索">
+          <div class="lobby-filter-pills" id="lobby-filter-pills">
+            <button type="button" class="lobby-filter-btn is-active" data-filter-tag="all">全部剧目</button>
+          </div>
+          <div class="lobby-search-wrap">
+            <span class="lobby-search-icon" aria-hidden="true">⌕</span>
+            <label class="sr-only" for="lobby-search-input">搜索互动影游</label>
+            <input
+              id="lobby-search-input"
+              class="lobby-search-input"
+              type="search"
+              placeholder="搜索作品名、作者、标签或简介…"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+
+        <div class="lobby-grid" id="lobby-grid" aria-live="polite">
+          <div class="lobby-empty-state">
+            <div class="stage-spinner" aria-hidden="true"></div>
+            <h3>正在唤醒放映片库…</h3>
+            <p>即将呈现已发布的全部互动影游与你的个人结局收集进度。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Creator Callout Banner -->
+      <section class="lobby-creator-banner" aria-label="创作者发布引导">
+        <div class="lobby-creator-copy">
+          <p class="lobby-section-kicker">CREATOR STUDIO</p>
+          <h2>你也可以把断更小说做成互动影游发布到这里</h2>
+          <p>
+            在创作工作台导入你的长篇原稿，按原著声纹推演多条命运世界线、编排多结局与线索门槛，一键发布至互动大厅或导出单文件离线影游包分享给读者。
+          </p>
+        </div>
+        <a class="r-btn is-primary is-lg" href="/studio">前往创作工作台 →</a>
+      </section>
+    </main>
+
+    <footer class="lobby-footer">
+      <span>TaiJianICU · 沉浸式互动影游放映平台</span>
+      <div class="lobby-footer-links">
+        <a href="/">首页</a>
+        <a href="/product">产品介绍</a>
+        <a href="/showcase">案例实测</a>
+        <a href="/studio">创作工作台</a>
+      </div>
+    </footer>
+
+    <script src="/static/reader.js" defer></script>
+  </body>
+</html>
