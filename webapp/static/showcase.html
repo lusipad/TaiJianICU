@@ -3,31 +3,114 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>案例 · TaiJianICU</title>
+    <title>实测案例 · TaiJianICU</title>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="stylesheet" href="/static/base.css">
     <link rel="stylesheet" href="/static/landing.css">
   </head>
   <body class="landing-body">
     <a class="skip-link" href="#main">跳到正文</a>
-    <header class="site-header">
-      <a class="site-brand" href="/"><span class="brand-mark" aria-hidden="true">笔</span>TaiJianICU</a>
-      <nav aria-label="主导航">
-        <a href="/product">产品</a>
-        <a href="/showcase" aria-current="page">案例</a>
-        <a href="/docs">指南</a>
-        <a href="/about">关于</a>
-      </nav>
-      <a class="site-studio" href="/studio">工作台 <span aria-hidden="true">↗</span></a>
-    </header>
+
+    <div class="site-header-wrap">
+      <header class="site-header">
+        <a class="site-brand" href="/">
+          <span class="brand-mark" aria-hidden="true">笔</span>
+          <span>
+            TaiJianICU
+            <span class="brand-sub">Cinema &amp; Studio</span>
+          </span>
+        </a>
+        <nav class="site-nav" aria-label="主导航">
+          <a href="/play">互动大厅</a>
+          <a href="/product">产品方案</a>
+          <a href="/showcase" aria-current="page">实测案例</a>
+          <a href="/docs">文档中心</a>
+          <a href="/about">关于</a>
+        </nav>
+        <div class="site-actions">
+          <a class="nav-cta-play" href="/play/sample_novel">立即试玩</a>
+          <a class="nav-cta-studio" href="/studio">创作工作台</a>
+        </div>
+      </header>
+    </div>
+
     <main id="main" class="public-page">
-      <header class="page-intro"><h1>把续写放回原文里读</h1><p>对照公版原文与实验续写，也可以打开原创样例，在工作台里亲自评审。</p></header><section class="case-links" aria-label="可阅读的样例">
-        <a href="#benchmark"><span class="eyebrow">公版文本 · 实验续写</span><strong>红楼梦第120回</strong><span>对照原文和续写片段 →</span></a>
-        <a href="/studio/start#quickstart-sample"><span class="eyebrow">原创样例 · 悬疑</span><strong>雨夜追魂</strong><span>前往工作台试看 →</span></a>
+      <header class="page-intro">
+        <span class="eyebrow-pill">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          LIVE SHOWCASE &amp; BLIND BENCHMARK
+        </span>
+        <h1>一边现场试玩互动影游，<br>一边<span>逐句审视续写实证</span></h1>
+        <p>
+          既提供零门槛开箱即玩的官方互动剧《雨夜追魂》，也公开公版经典《红楼梦第120回》声口回归盲测对照——把文字和五维质检分数同时摊开给你检验。
+        </p>
+      </header>
+
+      <section class="showcase-hero-card" aria-label="互动影游现场试玩主推">
+        <div class="showcase-hero-media">
+          <img src="/static/theater/scene-yizhuan.jpg" alt="《雨夜追魂》互动影游现场剧照">
+        </div>
+        <div class="showcase-hero-body">
+          <span class="eyebrow">INTERACTIVE DEMO · 互动影游现场试玩</span>
+          <h2>雨夜追魂 · 官方示范互动剧</h2>
+          <p>
+            无需填写 API Key，点击即可进入全屏暗夜放映厅：体验城南义庄雨夜抉择、4 枚旧案线索搜证、Web Audio 实时雨声、角色立绘演出与 4 重不同结局，亦可导出离线单文件 HTML 随时重玩。
+          </p>
+          <div class="screening-stats">
+            <span class="meta-chip gold">8 剧情节点</span>
+            <span class="meta-chip">4 重结局</span>
+            <span class="meta-chip">4 枚线索门槛</span>
+            <span class="meta-chip sky">9 张内置电影资产</span>
+          </div>
+          <div class="hero-cta-row">
+            <a class="button primary" href="/play/sample_novel">立即试玩《雨夜追魂》 <span aria-hidden="true">→</span></a>
+            <a class="button secondary" href="/studio/start#quickstart-sample">在工作台查看原稿与续写</a>
+          </div>
+        </div>
       </section>
-      <section id="benchmark" aria-label="公开样例对照"><div id="landing-benchmark-list" aria-live="polite"><p>正在读取原文、续写与评语…</p></div></section>
+
+      <section class="case-links" aria-label="可阅读的样例">
+        <a href="#benchmark">
+          <span class="eyebrow">公版文本 · 声口回归实验续写</span>
+          <strong>红楼梦第120回</strong>
+          <span>对照原文断点、AI 续写片段与五维质检评分 →</span>
+        </a>
+        <a href="/play/sample_novel">
+          <span class="eyebrow">原创样例 · 古风悬疑互动影游</span>
+          <strong>雨夜追魂</strong>
+          <span>直接进入放映厅试玩完整分支剧情 →</span>
+        </a>
+      </section>
+
+      <section id="benchmark" style="margin-top: 44px;" aria-labelledby="benchmark-heading">
+        <div class="section-head" style="margin-bottom: 18px;">
+          <div class="section-head-copy">
+            <p class="eyebrow">BLIND REVIEW REPORT · 商业评审级对照报告</p>
+            <h2 id="benchmark-heading" class="section-title">公版原文断点 × AI 续写实测</h2>
+          </div>
+        </div>
+        <div id="landing-benchmark-list" aria-live="polite">
+          <p class="hint">正在读取原文、续写与盲测质检报告…</p>
+        </div>
+      </section>
     </main>
-    <footer class="site-footer"><span>TaiJianICU</span><a href="/docs#standalone-download">桌面版下载</a></footer>
+
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <div class="footer-brand">
+          <strong>TaiJianICU</strong>
+          <span>给阅读者的互动影游放映厅 · 给创作者的续写制片工坊</span>
+        </div>
+        <div class="footer-links">
+          <a href="/play">互动大厅</a>
+          <a href="/play/sample_novel">试玩《雨夜追魂》</a>
+          <a href="/studio">创作工作台</a>
+          <a href="/static/manuscript.html">本机稿本</a>
+          <a href="/docs#standalone-download">桌面版下载</a>
+        </div>
+      </div>
+    </footer>
+
     <script src="/static/landing.js" defer></script>
   </body>
 </html>
