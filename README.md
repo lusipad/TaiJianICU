@@ -21,9 +21,10 @@ TaiJianICU 帮助中文长篇作者接着原稿写下一章。你可以在本机
 
 ## 使用方式
 
-- 网站版：部署或本地启动 Web 服务后进入 `/studio`，适合在线演示和持续迭代。
-- 桌面版：下载 Release 里的 Windows / macOS zip，双击打开同一套 Studio 工作台。
-- CLI：开发者可以直接用 `taijianicu run`、`inspect`、`benchmark`、`benchmark-multi` 跑兼容续写和验证链路。
+- **网站版 · 阅读者互动大厅（`/play` 与 `/play/{work_id}`）**：面向阅读者的独立暗夜影院大厅与纯净放映室——内置《雨夜追魂》8 幕 4 结局互动影游（免 Key 开箱畅玩），支持 Web Audio 雨夜声景、立绘站位、线索门槛解锁真结局、3 槽位本地 S/L 存档、世界线星图回溯、第 4 项自由行动（支持读者自备临时 Key `sessionStorage` 探索）与一键下载**单文件离线可玩 HTML**。
+- **网站版 · 创作工作台（`/studio` 与 `/studio/theater`）**：面向创作者的续写与制片工坊，支持声口锁死续写、盲测质检、多候选互动分岔、LibTV / 秘塔 MiniMax H3 / Google Flow (Veo) 三平台分镜制片，并支持**一键发布到阅读者大厅**。
+- **桌面版**：下载 Release 里的 Windows / macOS zip，双击打开同一套网站与 Studio 工作台。
+- **CLI**：开发者可以直接用 `taijianicu run`、`inspect`、`benchmark`、`benchmark-multi` 跑兼容续写和验证链路。
 
 ## 示例输出
 

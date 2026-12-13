@@ -19,7 +19,8 @@
 - 执行层支持 skeleton / draft 多候选生成与 rerank，可通过 CLI / Web 配置候选数。
 - 章节完成后会增量刷新 `WorldModel`，并把候选骨架、候选正文落盘到会话目录。
 - Web 支持上传 `.txt`、提交 Revival 分析、编辑导演内部化约束、选择人物走向、轮询进度、查看可信报告、产物路径和历史任务。
-- Studio 互动影游（`/studio/theater`）：新增 `StoryTree` 分支树存储（`story_tree.json`）、多候选并行分支续写、S/L 读档与平行线切换、主线全文 TXT 导出、`VisualBible` 画风与角色外貌锚点编辑，以及可插拔媒体引擎（`core/media/visual_engine.py`，支持 OpenAI 兼容生图、Gemini 图像、本地 ComfyUI、I2V 视频异步轮询和零 Key 电影氛围分镜兜底）。
+- Studio 互动影游（`/studio/theater`）：新增 `StoryTree` 分支树存储（`story_tree.json`）、多候选并行分支续写、S/L 读档与平行线切换、主线全文 TXT 导出、`VisualBible` 画风与角色外貌锚点编辑、一键发布到阅读者大厅，以及可插拔媒体引擎（`core/media/visual_engine.py`，支持 LibTV / 秘塔 MiniMax H3 / Google Flow (Veo) / OpenAI 兼容生图 / ComfyUI 与零 Key 电影分镜兜底）。
+- 独立阅读者互动影游平台（`/play`、`/play/{work_id}`）：新增 `PublishedWork` 持久化目录（`pipeline/reader_catalog.py`）、脱敏阅读者 API（`/api/reader/works`、`explore`、`media`、`export-html`）、创作者发布/下架链路（`/api/runs/{run_id}/publish`）、纯净阅读者影游放映室（本地 `localStorage` 3 槽位 S/L 存档、线索解锁、世界线星图、BYO 临时 `sessionStorage` 模型探索）与零外部依赖单文件离线可玩 HTML 导出器（`pipeline/html_exporter.py`）。
 - 独立盲评对照（`scripts/compare_continuations.py`）：强制写作与评审异模型、等长中段裁切三选一识别与 A/B 互换顺序全文对照。
 - CLI 支持 `taijianicu run`、`taijianicu benchmark`、`taijianicu benchmark-multi`、`taijianicu web`、`taijianicu inspect`、`taijianicu intervene`；兼容旧命令 `taijian`。
 
@@ -128,12 +129,13 @@ taijianicu benchmark-multi --dataset hongloumeng-111-120-revival-trust --source-
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-当前结果：`216 passed`（已在 `pyproject.toml` 约束 `sentry-sdk<3` 并在 pytest 配置中隔离 `deepeval` 插件，避免依赖升级导致 pytest 启动失败）。
+当前结果：`222 passed`（已在 `pyproject.toml` 约束 `sentry-sdk<3` 并在 pytest 配置中隔离 `deepeval` 插件，避免依赖升级导致 pytest 启动失败）。
 
 新增验证覆盖：
 - `tests/test_story_tree.py`：分支树初始化、多候选并行变体、S/L 读档切换、主线导出、无 Key 分岔兜底与 VisualBible 更新。
 - `tests/test_visual_engine.py`：角色锚点 Prompt 合成、零 Key 电影分镜 SVG、OpenAI 兼容生图、I2V 图生视频轮询及无 Endpoint 降级提示。
 - `tests/test_story_tree_web.py`：`/studio/theater` 页面、样例互动影游树加载、媒体文件安全读取、多分支异步生成与主线 TXT 导出。
+- `tests/test_reader_platform.py`：内置作品脱敏与 `/play` 路由、创作者发布/更新/下架闭环、媒体防路径穿越、prebuilt 零 Key 探索、403/422 边界、BYO 临时 Key 绝不落盘、单文件离线影游 HTML 导出与 XSS 防护。
 - `tests/browser/studio-theater.cjs`：Chromium 互动影游回归（逐段推进、多选分支派发、平行线 S/L 切换）。
 
 小规模 fixture 版连续可信回归：
