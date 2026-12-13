@@ -133,6 +133,9 @@ test("互动影游支持逐段推进、平行线切换与多候选分支派发",
 
   await page.goto("http://studio.test/studio/theater");
   await page.locator("#theater-stage-title").filter({ hasText: "旧货栈暗会" }).waitFor();
+  // Dismiss title card if visible
+  const titleCard = page.locator("#theater-title-card");
+  if (await titleCard.isVisible()) await titleCard.click();
   assert.match(await page.locator("#theater-vn-body").innerText(), /第一段/);
   assert.doesNotMatch(await page.locator("#theater-vn-body").innerText(), /第二段/);
 

@@ -509,7 +509,8 @@ def test_studio_static_assets_support_workflow_home() -> None:
     assert 'data-page-section="start"' in html
     assert 'id="bring-your-own-api"' in html
     assert 'data-page-section="settings"' in html
-    assert 'story-theater.js?v=theater-v2' in html
+    assert 'story-theater.js?v=theater-v3' in html
+    assert 'theater-audio.js?v=theater-v3' in html
     assert 'app.js?v=studio-workflow-v10' in html
     assert ".empty-state::before" not in styles
     assert ".empty-state::after" not in styles

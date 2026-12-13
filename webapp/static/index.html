@@ -376,14 +376,19 @@
           </section>
 
           <section id="theater" class="workspace-block detail-panel" data-tab-panel="theater" aria-label="互动影游与世界线星图">
-            <div id="theater-empty" class="cinema-empty-card hidden">
-              <p class="cinema-overlay-kicker">TaiJianICU Cinema Theater</p>
-              <h2>从断更处，步入你的互动影游</h2>
-              <p class="hint">先在工作台点击「打开样例评审」体验《雨夜追魂》全套电影 CG 与多线分支，或上传你自己的原稿开启互动续写。</p>
-              <div style="display:flex;justify-content:center;gap:12px;margin-top:8px;">
-                <a class="cinema-btn is-primary" href="/studio">返回工作台</a>
-                <a class="cinema-btn" href="/studio/start">上传原稿</a>
+            <div id="theater-empty" class="cinema-empty-card hidden" style="max-width: 960px; text-align: left;">
+              <div class="cinema-overlay-head">
+                <div>
+                  <p class="cinema-overlay-kicker">TaiJianICU Interactive Cinema Lobby</p>
+                  <h2 style="margin-top:6px;">互动影游书架大厅</h2>
+                  <p class="cinema-overlay-sub">选择一部作品步入 100vh 电影剧场——支持声画演出、羁绊与线索系统、多结局探索和自由行动。</p>
+                </div>
+                <div style="display:flex;gap:10px;">
+                  <a class="cinema-btn" href="/studio">返回工作台</a>
+                  <a class="cinema-btn is-primary" href="/studio/start">导入我的原稿</a>
+                </div>
               </div>
+              <div id="theater-empty-bookshelf" class="cinema-bookshelf-grid" style="margin-top:16px;"></div>
             </div>
 
             <div id="theater-shell" class="cinema-viewport hidden">
@@ -396,11 +401,12 @@
               <!-- Layer 3: Dynamic Left/Right Character Portrait Staging -->
               <div id="theater-cast-stage" class="cinema-cast-stage" aria-label="人物立绘演出"></div>
 
-              <!-- Layer 4: Minimal Floating Glass HUD Stack (Never overlaps on narrow viewports) -->
+              <!-- Layer 4: Minimal Floating Glass HUD Stack -->
               <div class="cinema-hud-stack">
                 <header class="cinema-hud-top">
                   <div class="cinema-hud-group">
                     <a class="cinema-pill" href="/studio" title="返回 Studio 工作台">← 工作台</a>
+                    <button id="theater-open-lobby" type="button" class="cinema-pill">📚 书架</button>
                     <div class="cinema-title-capsule">
                       <span id="theater-work-mark" class="cinema-work-mark">雨夜追魂</span>
                       <span class="cinema-dot-sep" aria-hidden="true"></span>
@@ -409,11 +415,13 @@
                     <div id="theater-hud-badges" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
                   </div>
                   <div class="cinema-hud-group">
-                    <button id="theater-toggle-sound" type="button" class="cinema-pill">🔇 声音：关</button>
+                    <button id="theater-open-dossier" type="button" class="cinema-pill">🎭 羁绊与线索</button>
                     <button id="theater-open-choices" type="button" class="cinema-pill is-gold">✦ 命运抉择</button>
-                    <button id="theater-open-flowchart" type="button" class="cinema-pill">❖ 世界线星图</button>
-                    <button id="theater-open-drawer" type="button" class="cinema-pill">⚙ 制片工坊</button>
-                    <a class="cinema-pill" href="/studio/review">单章评审 ↗</a>
+                    <button id="theater-open-flowchart" type="button" class="cinema-pill">❖ 星图</button>
+                    <button id="theater-toggle-sound" type="button" class="cinema-pill">🔇 声场：关</button>
+                    <button id="theater-toggle-tts" type="button" class="cinema-pill">🗣 朗读：关</button>
+                    <button id="theater-open-drawer" type="button" class="cinema-pill">⚙ 制片</button>
+                    <a class="cinema-pill" href="/studio/review">评审 ↗</a>
                   </div>
                 </header>
 
@@ -421,8 +429,14 @@
                 <div id="theater-siblings-bar" class="cinema-sibling-ribbon hidden" aria-label="本章平行候选切换"></div>
               </div>
 
+              <!-- Detroit-style Memory & Clue Consequence Notifications -->
+              <div id="theater-consequences" class="cinema-consequence-stack" aria-live="polite"></div>
+
               <!-- Floating Glass Status Toast -->
               <p id="theater-status" class="cinema-toast is-empty" role="status" aria-live="polite"></p>
+
+              <!-- Pure View Restore Button -->
+              <button id="theater-restore-hud" type="button" class="cinema-pill cinema-restore-hud-btn">恢复剧场界面 (H)</button>
 
               <!-- Layer 5: Editorial Dialogue / Visual Novel Stage -->
               <div class="cinema-dialogue-dock">
@@ -432,7 +446,12 @@
                       <span class="cinema-speaker-line" aria-hidden="true"></span>
                       <span id="theater-speaker-name" class="cinema-speaker-name">序幕</span>
                     </div>
-                    <span id="theater-beat-label" class="cinema-beat-label"></span>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <span id="theater-beat-label" class="cinema-beat-label"></span>
+                      <button id="theater-open-backlog" type="button" class="cinema-btn" style="height:26px;padding:0 10px;font-size:11.5px;">剧本回放</button>
+                      <button id="theater-open-edit" type="button" class="cinema-btn" style="height:26px;padding:0 10px;font-size:11.5px;">✎ 精修</button>
+                      <button id="theater-hide-hud" type="button" class="cinema-btn" style="height:26px;padding:0 10px;font-size:11.5px;" title="快捷键 H">纯享</button>
+                    </div>
                   </div>
                   <div id="theater-vn-body" class="cinema-dialogue-text"></div>
                   <div class="cinema-progress-track">
@@ -442,6 +461,7 @@
                   <div class="cinema-dialogue-controls">
                     <span id="theater-vn-progress" class="cinema-progress-caption">-</span>
                     <div class="cinema-control-cluster">
+                      <button id="theater-speed-btn" type="button" class="cinema-btn">语速：中</button>
                       <button id="theater-toggle-readmode" type="button" class="cinema-btn">展开全章</button>
                       <button id="theater-autoplay-btn" type="button" class="cinema-btn">自动播放</button>
                       <button id="theater-beat-prev" type="button" class="cinema-btn">← 上一段</button>
@@ -451,14 +471,24 @@
                 </div>
               </div>
 
-              <!-- Overlay 1: Cinematic Choice Ceremony (Poster Cards) -->
+              <!-- A24 Chapter Title Card Overlay -->
+              <div id="theater-title-card" class="cinema-title-card hidden" role="status">
+                <div class="cinema-title-card-inner">
+                  <p id="theater-title-card-kicker">CHAPTER</p>
+                  <div class="cinema-title-card-rule"></div>
+                  <h2 id="theater-title-card-main">旧货栈暗会</h2>
+                  <p id="theater-title-card-sub" style="color:rgba(235,222,208,0.72);letter-spacing:0.08em;">点击任意位置继续</p>
+                </div>
+              </div>
+
+              <!-- Overlay 1: Cinematic Choice Ceremony (Poster Cards + Free Action 4th Choice) -->
               <div id="theater-choices-overlay" class="cinema-overlay hidden" role="dialog" aria-label="命运抉择时刻">
                 <div class="cinema-overlay-inner">
                   <div class="cinema-overlay-head">
                     <div>
                       <p class="cinema-overlay-kicker">Fate Divergence · 抉择时刻</p>
                       <h2 id="theater-choices-heading">选择下一章命运走向</h2>
-                      <p class="cinema-overlay-sub">不用一次盲写几十章：挑一条分支精写，或勾选多条并行抽卡横评定稿。</p>
+                      <p class="cinema-overlay-sub">每条抉择都会改变人物信任与线索档案；也可在下方输入「自由行动」打破预设剧本。</p>
                     </div>
                     <div style="display:flex;gap:10px;flex-wrap:wrap;">
                       <button id="theater-refresh-choices" type="button" class="cinema-btn">重新构思 3 个分岔</button>
@@ -468,11 +498,20 @@
 
                   <div id="theater-choice-grid" class="cinema-poster-grid"></div>
 
+                  <div class="cinema-free-action-box">
+                    <input
+                      id="theater-free-action-input"
+                      type="text"
+                      placeholder="✦ 第 4 选项 · 自由行动（打破预设）：例如「故意把铜扣扔给捕头，反向试探顾行舟的反应」"
+                    />
+                    <button id="theater-free-action-submit" type="button" class="cinema-btn is-primary">以自由行动开辟世界线 →</button>
+                  </div>
+
                   <div class="cinema-choice-bar">
                     <input
                       id="theater-branch-note"
                       type="text"
-                      placeholder="可选导演指令：例如「让顾行舟露出一处破绽，但别提前揭开黑玉全貌」"
+                      placeholder="可选附加导演要求：例如「保持原著冷峻短句，别提前揭开黑玉全貌」"
                     />
                     <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#ead9c7;">
                       <span>单线抽</span>
@@ -486,7 +525,7 @@
                       <input id="theater-auto-image" type="checkbox" checked />
                       <span>自动配镜</span>
                     </label>
-                    <button id="theater-branch-selected" type="button" class="cinema-btn is-primary">并行生成所选候选</button>
+                    <button id="theater-branch-selected" type="button" class="cinema-btn">并行生成所选候选</button>
                   </div>
                 </div>
               </div>
@@ -498,7 +537,7 @@
                     <div>
                       <p class="cinema-overlay-kicker">Worldline Flowchart · Save &amp; Load</p>
                       <h2>世界线星图</h2>
-                      <p class="cinema-overlay-sub">鎏金光脉为当前正史主线，点击任意节点即刻读档切换；点击虚线星点可直接开启新分支。</p>
+                      <p id="theater-flowchart-sub" class="cinema-overlay-sub">鎏金光脉为当前正史主线，点击任意节点即刻读档切换；点击虚线星点可直接开启新分支。</p>
                     </div>
                     <div style="display:flex;gap:10px;flex-wrap:wrap;">
                       <button id="theater-export-txt-flow" type="button" class="cinema-btn is-primary">导出正史全文 TXT</button>
@@ -507,6 +546,91 @@
                   </div>
                   <div class="cinema-flowchart-canvas">
                     <div id="theater-flowchart-stage" class="cinema-flowchart-stage"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Overlay 3: Character Bonds & Clues Archive Dossier -->
+              <div id="theater-dossier-overlay" class="cinema-overlay hidden" role="dialog" aria-label="人物羁绊与线索档案">
+                <div class="cinema-overlay-inner">
+                  <div class="cinema-overlay-head">
+                    <div>
+                      <p class="cinema-overlay-kicker">Character Bonds &amp; Evidence Dossier</p>
+                      <h2>人物羁绊与线索档案</h2>
+                      <p class="cinema-overlay-sub">每个存档节点独立记录当时的人物信任、紧张度与物证；关键铁证可解锁隐藏世界线。</p>
+                    </div>
+                    <button id="theater-close-dossier" type="button" class="cinema-btn">返回剧场 (Esc)</button>
+                  </div>
+                  <div class="cinema-dossier-grid">
+                    <div class="cinema-dossier-col">
+                      <h3>人物关系与状态</h3>
+                      <div id="theater-bonds-list" style="display:grid;gap:12px;"></div>
+                    </div>
+                    <div class="cinema-dossier-col">
+                      <h3>已收录线索与物证</h3>
+                      <div id="theater-clues-list" style="display:grid;gap:10px;"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Overlay 4: Backlog Transcript -->
+              <div id="theater-backlog-overlay" class="cinema-overlay hidden" role="dialog" aria-label="剧本回放">
+                <div class="cinema-overlay-inner" style="max-width: 860px;">
+                  <div class="cinema-overlay-head">
+                    <div>
+                      <p class="cinema-overlay-kicker">Script Backlog · 剧本回放</p>
+                      <h2>本章已读台词与旁白</h2>
+                      <p class="cinema-overlay-sub">点击任意一行即可瞬时跳回该段重新观赏演出。</p>
+                    </div>
+                    <button id="theater-close-backlog" type="button" class="cinema-btn">返回剧场 (Esc)</button>
+                  </div>
+                  <div id="theater-backlog-list" class="cinema-backlog-list"></div>
+                </div>
+              </div>
+
+              <!-- Overlay 5: Ending Summary Curtain -->
+              <div id="theater-ending-overlay" class="cinema-overlay hidden" role="dialog" aria-label="结局结算">
+                <div class="cinema-overlay-inner">
+                  <div id="theater-ending-card" class="cinema-ending-card"></div>
+                </div>
+              </div>
+
+              <!-- Overlay 6: Bookshelf Lobby Switcher -->
+              <div id="theater-lobby-overlay" class="cinema-overlay hidden" role="dialog" aria-label="剧场作品书架">
+                <div class="cinema-overlay-inner">
+                  <div class="cinema-overlay-head">
+                    <div>
+                      <p class="cinema-overlay-kicker">Cinema Bookshelf · 互动作品书架</p>
+                      <h2>选择一部作品开演</h2>
+                      <p class="cinema-overlay-sub">所有内置示范与你上传的原稿都在这里汇聚，支持随时切换存档续玩。</p>
+                    </div>
+                    <div style="display:flex;gap:10px;">
+                      <a class="cinema-btn is-primary" href="/studio/start">导入新原稿</a>
+                      <button id="theater-close-lobby" type="button" class="cinema-btn">返回当前剧场 (Esc)</button>
+                    </div>
+                  </div>
+                  <div id="theater-lobby-bookshelf" class="cinema-bookshelf-grid"></div>
+                </div>
+              </div>
+
+              <!-- Overlay 7: Inline Scene Text Editor -->
+              <div id="theater-edit-overlay" class="cinema-overlay hidden" role="dialog" aria-label="精修当前章节">
+                <div class="cinema-overlay-inner" style="max-width: 820px;">
+                  <div class="cinema-overlay-head">
+                    <div>
+                      <p class="cinema-overlay-kicker">Inline Director Polish · 剧场内精修</p>
+                      <h2>就地润色当前章节正文</h2>
+                      <p class="cinema-overlay-sub">修改后直接写入当前世界线节点，立刻反映在字幕演出与主线导出中。</p>
+                    </div>
+                    <button id="theater-close-edit" type="button" class="cinema-btn">取消 (Esc)</button>
+                  </div>
+                  <div class="cinema-card-mini">
+                    <label><span>章节标题</span><input id="theater-edit-title" type="text" /></label>
+                    <label><span>章节正文</span><textarea id="theater-edit-text" rows="14" style="font-family:var(--font-display);font-size:15px;line-height:1.8;"></textarea></label>
+                    <div style="display:flex;justify-content:flex-end;gap:10px;">
+                      <button id="theater-save-edit" type="button" class="cinema-btn is-primary">保存修订并回到剧场</button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1177,7 +1301,8 @@
     </div>
 
     <script src="/static/manuscript-transfer.js" defer></script>
-    <script src="/static/story-theater.js?v=theater-v2" defer></script>
+    <script src="/static/theater-audio.js?v=theater-v3" defer></script>
+    <script src="/static/story-theater.js?v=theater-v3" defer></script>
     <script src="/static/app.js?v=studio-workflow-v10" defer></script>
   </body>
 </html>

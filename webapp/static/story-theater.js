@@ -1,20 +1,42 @@
 (function () {
+  const SPEED_PRESETS = [
+    { key: "fast", label: "语速：快", ms: 12 },
+    { key: "medium", label: "语速：中", ms: 26 },
+    { key: "slow", label: "语速：慢", ms: 46 },
+    { key: "instant", label: "语速：瞬", ms: 0 },
+  ];
+
   const theaterState = {
     runId: null,
     tree: null,
+    bookshelf: [],
     readMode: "step", // "step" | "full"
     beatIndex: 0,
+    speedIdx: 0,
+    typingTimer: null,
+    typingFullText: "",
+    isTyping: false,
     motionEnabled: true,
     soundEnabled: false,
+    ttsEnabled: false,
+    hudHidden: false,
     autoPlay: false,
     autoPlayTimer: null,
+    titleCardTimer: null,
+    consequenceTimer: null,
     choicesOpen: false,
     flowchartOpen: false,
+    dossierOpen: false,
+    backlogOpen: false,
+    endingOpen: false,
+    lobbyOpen: false,
+    editOpen: false,
     drawerOpen: false,
-    drawerTab: "render", // "render" | "handoff" | "beats" | "bible"
+    drawerTab: "render",
     selectedChoiceIds: new Set(),
     storyboardPack: null,
     lastBackdropKey: "",
+    lastPresentedNodeId: null,
     busy: false,
     pollTimer: null,
     toastTimer: null,
@@ -32,6 +54,28 @@
       .replaceAll(">", "&gt;")
       .replaceAll('"', "&quot;")
       .replaceAll("'", "&#39;");
+  }
+
+  function closeAllModals() {
+    theaterState.choicesOpen = false;
+    theaterState.flowchartOpen = false;
+    theaterState.dossierOpen = false;
+    theaterState.backlogOpen = false;
+    theaterState.endingOpen = false;
+    theaterState.lobbyOpen = false;
+    theaterState.editOpen = false;
+  }
+
+  function anyModalOpen() {
+    return (
+      theaterState.choicesOpen ||
+      theaterState.flowchartOpen ||
+      theaterState.dossierOpen ||
+      theaterState.backlogOpen ||
+      theaterState.endingOpen ||
+      theaterState.lobbyOpen ||
+      theaterState.editOpen
+    );
   }
 
   function getMediaOverrideFromSettings() {
@@ -93,9 +137,10 @@
   }
 
   async function apiJson(url, options = {}) {
-    const headers = options.body instanceof FormData
-      ? { ...(options.headers || {}) }
-      : { "Content-Type": "application/json", ...(options.headers || {}) };
+    const headers =
+      options.body instanceof FormData
+        ? { ...(options.headers || {}) }
+        : { "Content-Type": "application/json", ...(options.headers || {}) };
     const response = await fetch(url, { ...options, headers });
     const text = await response.text();
     let data = {};
@@ -128,11 +173,68 @@
     }
   }
 
+  function showTitleCard(node) {
+    const overlay = el("theater-title-card");
+    if (!overlay || !node) return;
+    if (theaterState.titleCardTimer) window.clearTimeout(theaterState.titleCardTimer);
+    el("theater-title-card-kicker").textContent = node.parent_id
+      ? `CHAPTER ${node.chapter_number} · ${node.branch_label || "WORLDLINE"}`
+      : "PROLOGUE · 原著序幕";
+    el("theater-title-card-main").textContent = node.title || "未命名章节";
+    el("theater-title-card-sub").textContent = node.chapter_subtitle || "点击任意位置立即继续";
+    overlay.classList.remove("hidden");
+    theaterState.titleCardTimer = window.setTimeout(() => {
+      overlay.classList.add("hidden");
+    }, 1350);
+  }
+
+  function showConsequenceNotices(notices) {
+    const container = el("theater-consequences");
+    if (!container) return;
+    if (theaterState.consequenceTimer) window.clearTimeout(theaterState.consequenceTimer);
+    const items = (notices || []).filter(Boolean).slice(0, 3);
+    if (!items.length) {
+      container.innerHTML = "";
+      return;
+    }
+    window.theaterAudio?.playClueUnlock();
+    container.innerHTML = items
+      .map((line, i) => `<div class="cinema-consequence-item" style="animation-delay:${i * 120}ms">${esc(line)}</div>`)
+      .join("");
+    theaterState.consequenceTimer = window.setTimeout(() => {
+      container.innerHTML = "";
+    }, 5600);
+  }
+
   function splitParagraphs(text) {
     return String(text || "")
       .split(/\r?\n\s*\r?\n|\r?\n/)
       .map((line) => line.trim().replace(/^#{1,6}\s+/, ""))
       .filter(Boolean);
+  }
+
+  function computeExplorationStats(tree) {
+    const nodes = Object.values(tree?.nodes || {});
+    let totalChoices = 0;
+    let exploredChoices = 0;
+    let endings = 0;
+    for (const n of nodes) {
+      if (n.ending) endings += 1;
+      for (const c of n.choices || []) {
+        totalChoices += 1;
+        if ((c.child_node_ids || []).length) exploredChoices += 1;
+      }
+    }
+    const percent = totalChoices ? Math.min(100, Math.round((exploredChoices / totalChoices) * 100)) : 100;
+    const active = tree?.nodes?.[tree.active_node_id];
+    return {
+      nodeCount: nodes.length,
+      exploredChoices,
+      totalChoices,
+      percent,
+      endings,
+      activeClues: (active?.clues || []).length,
+    };
   }
 
   function getActivePath(tree) {
@@ -160,10 +262,11 @@
   function resolveActiveBeat(node, paragraphIndex) {
     const beats = node?.beats || [];
     if (!beats.length) return null;
-    const matched = beats.find(
-      (b) => paragraphIndex >= Number(b.start_paragraph || 0) && paragraphIndex <= Number(b.end_paragraph ?? 9999)
+    return (
+      beats.find(
+        (b) => paragraphIndex >= Number(b.start_paragraph || 0) && paragraphIndex <= Number(b.end_paragraph ?? 9999)
+      ) || beats[0]
     );
-    return matched || beats[0];
   }
 
   function detectSpeaker(paragraph, anchors) {
@@ -172,7 +275,6 @@
     const mentioned = names.filter((name) => paragraph.includes(name));
     const hasQuote = /[“「『"]/.test(paragraph);
     if (hasQuote && mentioned.length) {
-      // Prefer character appearing closest before or inside dialogue
       const quoteIdx = paragraph.search(/[“「『"]/);
       const before = mentioned.find((name) => {
         const idx = paragraph.indexOf(name);
@@ -184,6 +286,10 @@
   }
 
   function formatStatusBadge(node) {
+    if (node.ending) {
+      const cls = node.ending.tier === "true" || node.ending.tier === "good" ? "is-pass" : node.ending.tier === "bad" ? "is-fail" : "is-warn";
+      return { label: node.ending.ending_code || "结局", cls };
+    }
     if (node.status === "root") return { label: "原稿起点", cls: "" };
     if (node.status === "generating") return { label: "编织世界线…", cls: "is-generating" };
     if (node.status === "failed") return { label: "生成失败", cls: "is-fail" };
@@ -192,6 +298,46 @@
       return { label: "建议精修", cls: "is-warn" };
     }
     return { label: "已解锁", cls: "" };
+  }
+
+  function stopTyping() {
+    if (theaterState.typingTimer) {
+      window.clearInterval(theaterState.typingTimer);
+      theaterState.typingTimer = null;
+    }
+    theaterState.isTyping = false;
+  }
+
+  function finishTypingImmediately() {
+    if (!theaterState.isTyping) return false;
+    stopTyping();
+    const target = el("theater-live-line");
+    if (target) target.textContent = theaterState.typingFullText;
+    return true;
+  }
+
+  function startTypewriter(fullText) {
+    stopTyping();
+    theaterState.typingFullText = fullText;
+    const target = el("theater-live-line");
+    if (!target) return;
+    const preset = SPEED_PRESETS[theaterState.speedIdx] || SPEED_PRESETS[0];
+    if (!preset.ms || fullText.length <= 16) {
+      target.textContent = fullText;
+      return;
+    }
+    theaterState.isTyping = true;
+    let cursor = Math.min(4, fullText.length);
+    target.innerHTML = `${esc(fullText.slice(0, cursor))}<span class="cinema-cursor"></span>`;
+    theaterState.typingTimer = window.setInterval(() => {
+      cursor += 2;
+      if (cursor >= fullText.length) {
+        stopTyping();
+        target.textContent = fullText;
+      } else {
+        target.innerHTML = `${esc(fullText.slice(0, cursor))}<span class="cinema-cursor"></span>`;
+      }
+    }, preset.ms);
   }
 
   function stopAutoPlay() {
@@ -212,20 +358,25 @@
       if (!theaterState.autoPlay) return;
       if (theaterState.beatIndex < paragraphs.length - 1) {
         theaterState.beatIndex += 1;
-        renderTheater();
+        renderTheater({ animateType: true });
         scheduleAutoPlayStep();
       } else {
         stopAutoPlay();
-        theaterState.choicesOpen = true;
+        if (node.ending) {
+          theaterState.endingOpen = true;
+          window.theaterAudio?.playEnding(node.ending.tier);
+        } else {
+          theaterState.choicesOpen = true;
+          window.theaterAudio?.playChoiceOpen();
+        }
         renderTheater();
       }
-    }, 4200);
+    }, 4400);
   }
 
   function startAtmosphereCanvas() {
     const canvas = el("theater-atmosphere");
-    if (!canvas) return;
-    if (theaterState.rainRaf) return;
+    if (!canvas || theaterState.rainRaf) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
@@ -236,13 +387,13 @@
       speed: 0.004 + Math.random() * 0.006,
       alpha: 0.06 + Math.random() * 0.14,
     }));
-    const motes = Array.from({ length: 22 }, () => ({
+    const motes = Array.from({ length: 24 }, () => ({
       x: Math.random(),
       y: Math.random(),
-      r: 0.8 + Math.random() * 1.8,
+      r: 0.8 + Math.random() * 1.9,
       vx: (Math.random() - 0.5) * 0.00025,
       vy: -0.00015 - Math.random() * 0.00035,
-      alpha: 0.12 + Math.random() * 0.25,
+      alpha: 0.12 + Math.random() * 0.28,
     }));
 
     const frame = () => {
@@ -253,26 +404,28 @@
       const w = (canvas.width = canvas.clientWidth || window.innerWidth);
       const h = (canvas.height = canvas.clientHeight || window.innerHeight);
       ctx.clearRect(0, 0, w, h);
+      const preset = theaterState.tree?.nodes?.[theaterState.tree.active_node_id]?.ambience_preset || "rain_night";
 
       if (theaterState.motionEnabled) {
-        // Subtle fine night drizzle
-        ctx.lineWidth = 1;
-        for (const d of drops) {
-          d.y += d.speed;
-          d.x -= d.speed * 0.22;
-          if (d.y > 1.05) {
-            d.y = -0.05;
-            d.x = Math.random() * 1.15;
+        if (preset === "rain_night" || preset === "river_fog") {
+          ctx.lineWidth = 1;
+          for (const d of drops) {
+            d.y += d.speed;
+            d.x -= d.speed * 0.22;
+            if (d.y > 1.05) {
+              d.y = -0.05;
+              d.x = Math.random() * 1.15;
+            }
+            const px = d.x * w;
+            const py = d.y * h;
+            ctx.strokeStyle = `rgba(205, 224, 236, ${preset === "river_fog" ? d.alpha * 0.55 : d.alpha})`;
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(px - d.len * 0.22, py + d.len);
+            ctx.stroke();
           }
-          const px = d.x * w;
-          const py = d.y * h;
-          ctx.strokeStyle = `rgba(205, 224, 236, ${d.alpha})`;
-          ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.lineTo(px - d.len * 0.22, py + d.len);
-          ctx.stroke();
         }
-        // Floating warm amber lantern dust
+        const moteColor = preset === "teahouse_ember" ? "238, 124, 78" : "241, 193, 132";
         for (const m of motes) {
           m.x += m.vx;
           m.y += m.vy;
@@ -280,7 +433,7 @@
             m.y = 1.02;
             m.x = Math.random();
           }
-          ctx.fillStyle = `rgba(241, 193, 132, ${m.alpha})`;
+          ctx.fillStyle = `rgba(${moteColor}, ${m.alpha})`;
           ctx.beginPath();
           ctx.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2);
           ctx.fill();
@@ -314,17 +467,59 @@
         theaterState.tree = latest;
         renderTheater();
         schedulePollIfGenerating();
-      } catch {
-        // Ignore transient poll errors
-      }
+      } catch {}
     }, 2200);
+  }
+
+  function renderBookshelfCards(containerId) {
+    const container = el(containerId);
+    if (!container) return;
+    const list = theaterState.bookshelf || [];
+    if (!list.length) {
+      container.innerHTML = '<div class="cinema-card-mini"><p class="hint">暂无可用作品，请先上传原稿。</p></div>';
+      return;
+    }
+    container.innerHTML = list
+      .map(
+        (book) => `
+        <article class="cinema-book-card">
+          <img class="cinema-book-cover" src="${esc(book.cover_url)}" alt="${esc(book.work_title)}" />
+          <div class="cinema-book-body">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${book.is_builtin_sample ? '<span class="cinema-badge is-pass">✦ 免 Key 完整可玩</span>' : '<span class="cinema-badge">在线作品</span>'}
+              <span class="cinema-badge">${book.node_count} 幕节点</span>
+              ${book.unlocked_endings ? `<span class="cinema-badge">结局 ${book.unlocked_endings}</span>` : ""}
+              <span class="cinema-badge">探索 ${book.exploration_percent}%</span>
+            </div>
+            <h3>${esc(book.work_title)}</h3>
+            <p class="hint" style="margin:0;line-height:1.6;">${esc(book.subtitle)}</p>
+            <div style="margin-top:auto;padding-top:8px;">
+              <button type="button" class="cinema-btn is-primary" style="width:100%;" data-open-book-run="${esc(
+                book.run_id || ""
+              )}" data-open-book-example="${esc(book.example_id || "")}">
+                ${book.run_id && book.run_id === theaterState.runId ? "继续当前剧场 →" : "步入剧场开演 →"}
+              </button>
+            </div>
+          </div>
+        </article>
+      `
+      )
+      .join("");
+  }
+
+  async function loadBookshelf() {
+    try {
+      theaterState.bookshelf = await apiJson("/api/theater/bookshelf");
+      renderBookshelfCards("theater-empty-bookshelf");
+      renderBookshelfCards("theater-lobby-bookshelf");
+    } catch {}
   }
 
   function renderBackdropAndCast(tree, activeNode, activeBeat, currentParagraph) {
     const backdrop = el("theater-backdrop");
     if (backdrop) {
       backdrop.classList.toggle("is-motion-on", theaterState.motionEnabled);
-      const media = (activeBeat?.media?.video_url || activeBeat?.media?.image_url) ? activeBeat.media : activeNode.media || {};
+      const media = activeBeat?.media?.video_url || activeBeat?.media?.image_url ? activeBeat.media : activeNode.media || {};
       const key = `${media.video_url || ""}|${media.image_url || ""}|${theaterState.soundEnabled}`;
       if (key !== theaterState.lastBackdropKey) {
         theaterState.lastBackdropKey = key;
@@ -353,23 +548,23 @@
         ? mentioned
         : anchors.slice(0, 2).map((a) => a.name);
 
-      // Show up to 2 portraits (left & right dramatic staging)
       const visibleAnchors = [];
       for (const name of focusNames) {
         const found = anchors.find((a) => a.name === name);
         if (found && !visibleAnchors.includes(found)) visibleAnchors.push(found);
         if (visibleAnchors.length === 2) break;
       }
-      if (!visibleAnchors.length && anchors.length) {
-        visibleAnchors.push(...anchors.slice(0, 2));
-      }
+      if (!visibleAnchors.length && anchors.length) visibleAnchors.push(...anchors.slice(0, 2));
 
       if (theaterState.readMode === "full") {
         castStage.innerHTML = "";
       } else {
+        const relMap = new Map((activeNode.relationships || []).map((r) => [r.character_name, r]));
         castStage.innerHTML = visibleAnchors
           .map((anchor) => {
             const isSpeaking = speaker ? anchor.name === speaker : visibleAnchors[0] === anchor;
+            const rel = relMap.get(anchor.name);
+            const sub = rel ? `${rel.mood} · 信任 ${rel.trust >= 0 ? "+" : ""}${rel.trust}` : (anchor.color_accent || "").slice(0, 20);
             const visual = anchor.portrait_url
               ? `<img src="${esc(anchor.portrait_url)}" alt="${esc(anchor.name)}" />`
               : `<div class="cinema-portrait-fallback">${esc((anchor.name || "角").slice(0, 1))}</div>`;
@@ -378,7 +573,7 @@
                 ${visual}
                 <div class="cinema-portrait-meta">
                   <strong>${esc(anchor.name)}</strong>
-                  <span>${esc((anchor.color_accent || anchor.costume || "").slice(0, 20))}</span>
+                  <span>${esc(sub)}</span>
                 </div>
               </div>
             `;
@@ -388,43 +583,41 @@
     }
   }
 
-  function renderHudAndSiblings(tree, activeNode, activeBeat) {
-    const workMark = el("theater-work-mark");
-    if (workMark) workMark.textContent = tree.work_title || "TaiJianICU";
-
-    const titleEl = el("theater-stage-title");
-    if (titleEl) titleEl.textContent = activeNode.title || "未命名章节";
+  function renderHudAndSiblings(tree, activeNode) {
+    el("theater-work-mark").textContent = tree.work_title || "TaiJianICU";
+    el("theater-stage-title").textContent = activeNode.title || "未命名章节";
 
     const badge = formatStatusBadge(activeNode);
+    const stats = computeExplorationStats(tree);
     const metaEl = el("theater-hud-badges");
     if (metaEl) {
-      const media = activeBeat?.media?.video_url ? activeBeat.media : activeNode.media || {};
-      const mediaTag = media.video_url
-        ? `动态镜头${media.has_audio ? " · 音轨" : ""}`
-        : media.source_mode === "builtin_asset"
-        ? "电影剧照 CG"
-        : media.image_url && !media.image_is_placeholder
-        ? "AI 场景 CG"
-        : "氛围分镜";
       metaEl.innerHTML = `
         <span class="cinema-badge ${badge.cls}">${esc(badge.label)}</span>
-        <span class="cinema-badge">${esc(activeNode.branch_label || "主线")}</span>
-        <span class="cinema-badge">${esc(mediaTag)}</span>
+        <span class="cinema-badge">探索 ${stats.percent}%</span>
+        <span class="cinema-badge">线索 ${stats.activeClues}</span>
+        ${stats.endings ? `<span class="cinema-badge">结局 ${stats.endings}</span>` : ""}
       `;
     }
 
     const soundBtn = el("theater-toggle-sound");
     if (soundBtn) {
-      soundBtn.textContent = theaterState.soundEnabled ? "🔊 声音：开" : "🔇 声音：关";
+      soundBtn.textContent = theaterState.soundEnabled ? "🔊 声场：开" : "🔇 声场：关";
       soundBtn.classList.toggle("is-active", theaterState.soundEnabled);
     }
-
+    const ttsBtn = el("theater-toggle-tts");
+    if (ttsBtn) {
+      ttsBtn.textContent = theaterState.ttsEnabled ? "🗣 朗读：开" : "🗣 朗读：关";
+      ttsBtn.classList.toggle("is-active", theaterState.ttsEnabled);
+    }
     const motionBtn = el("theater-toggle-motion");
     if (motionBtn) {
       motionBtn.textContent = theaterState.motionEnabled ? "微动镜：开" : "微动镜：关";
     }
+    const speedBtn = el("theater-speed-btn");
+    if (speedBtn) {
+      speedBtn.textContent = (SPEED_PRESETS[theaterState.speedIdx] || SPEED_PRESETS[0]).label;
+    }
 
-    // Parallel sibling quick-switch ribbon
     const ribbon = el("theater-siblings-bar");
     if (ribbon) {
       const siblings = getSiblings(tree, activeNode);
@@ -446,7 +639,7 @@
     }
   }
 
-  function renderDialogueStage(tree, activeNode) {
+  function renderDialogueStage(tree, activeNode, { animateType = false } = {}) {
     const stageBox = el("theater-dialogue-stage");
     const bodyEl = el("theater-vn-body");
     const speakerEl = el("theater-speaker-name");
@@ -461,20 +654,19 @@
     if (!bodyEl) return { activeBeat: null, currentParagraph: "" };
 
     stageBox?.classList.toggle("is-full-mode", theaterState.readMode === "full");
-    if (modeBtn) {
-      modeBtn.textContent = theaterState.readMode === "step" ? "展开全章" : "切回逐段影游";
-    }
+    if (modeBtn) modeBtn.textContent = theaterState.readMode === "step" ? "展开全章" : "切回逐段影游";
     if (autoBtn) {
-      autoBtn.textContent = theaterState.autoPlay ? "暂停自动播放" : "自动播放";
+      autoBtn.textContent = theaterState.autoPlay ? "暂停自动" : "自动播放";
       autoBtn.classList.toggle("is-active", theaterState.autoPlay);
     }
 
     if (activeNode.status === "generating") {
+      stopTyping();
       if (speakerEl) speakerEl.textContent = "命运线编织中";
       if (beatLabelEl) beatLabelEl.textContent = "按原著声纹续写并配镜…";
       bodyEl.innerHTML = `<p class="is-reveal">正在沿「${esc(
         activeNode.choice_title || activeNode.title
-      )}」续写本章正文，完成后会自动呈现并解锁下一章分岔…</p>`;
+      )}」续写本章正文，完成后会自动展开并解锁下一章分岔…</p>`;
       if (progressEl) progressEl.textContent = "正在生成 · 自动同步中";
       if (fillEl) fillEl.style.width = "35%";
       if (nextBtn) nextBtn.disabled = true;
@@ -483,6 +675,7 @@
     }
 
     if (activeNode.status === "failed" && !activeNode.text) {
+      stopTyping();
       if (speakerEl) speakerEl.textContent = "分支生成中断";
       bodyEl.innerHTML = `<p>${esc(activeNode.error_message || "请检查模型连接后重试或切换其他分支。")}</p>`;
       if (progressEl) progressEl.textContent = "可打开世界线星图切换分支";
@@ -510,7 +703,6 @@
       beatLabelEl.textContent = activeBeat ? activeBeat.label : activeNode.branch_label || "";
     }
 
-    // Beat markers on progress hairline
     if (markersEl) {
       const beats = activeNode.beats || [];
       markersEl.innerHTML = beats
@@ -526,22 +718,34 @@
     const percent = paragraphs.length > 1 ? ((clamped + 1) / paragraphs.length) * 100 : 100;
     if (fillEl) fillEl.style.width = `${percent}%`;
 
+    const isEnding = Boolean(activeNode.ending);
     if (theaterState.readMode === "step") {
       const prevLine = clamped > 0 ? `<p class="is-prev-context">${esc(paragraphs[clamped - 1])}</p>` : "";
-      bodyEl.innerHTML = `${prevLine}<p class="is-reveal">${esc(currentParagraph)}</p>`;
+      bodyEl.innerHTML = `${prevLine}<p id="theater-live-line" class="is-reveal">${esc(currentParagraph)}</p>`;
+      if (animateType) {
+        startTypewriter(currentParagraph);
+      } else {
+        stopTyping();
+      }
+      if (theaterState.ttsEnabled && animateType) {
+        window.theaterAudio?.speak(currentParagraph);
+      }
       const atEnd = clamped >= paragraphs.length - 1;
       if (progressEl) {
         progressEl.textContent = atEnd
-          ? `本章终幕（${paragraphs.length} / ${paragraphs.length}）· 点击进入命运抉择`
+          ? isEnding
+            ? `终章已落幕（${paragraphs.length}/${paragraphs.length}）· 点击查看结局结算`
+            : `本章终幕（${paragraphs.length}/${paragraphs.length}）· 点击进入命运抉择`
           : `第 ${clamped + 1} / ${paragraphs.length} 段 · 空格或点击推进`;
       }
       if (prevBtn) prevBtn.disabled = clamped <= 0;
       if (nextBtn) {
         nextBtn.disabled = false;
-        nextBtn.textContent = atEnd ? "进入命运抉择 ✦" : "下一段 →";
+        nextBtn.textContent = atEnd ? (isEnding ? "查看结局结算 ✦" : "进入命运抉择 ✦") : "下一段 →";
         nextBtn.classList.toggle("is-pulse", atEnd);
       }
     } else {
+      stopTyping();
       bodyEl.innerHTML = paragraphs.map((p) => `<p>${esc(p)}</p>`).join("");
       if (progressEl) {
         progressEl.textContent = `全章共 ${paragraphs.length} 段 · ${activeNode.quality_summary || activeNode.blind_summary || ""}`;
@@ -549,7 +753,7 @@
       if (prevBtn) prevBtn.disabled = true;
       if (nextBtn) {
         nextBtn.disabled = false;
-        nextBtn.textContent = "进入命运抉择 ✦";
+        nextBtn.textContent = isEnding ? "查看结局结算 ✦" : "进入命运抉择 ✦";
         nextBtn.classList.add("is-pulse");
       }
     }
@@ -566,25 +770,37 @@
     overlay.classList.toggle("hidden", !theaterState.choicesOpen);
     const nextChapter = (activeNode.chapter_number || 0) + 1;
     if (heading) {
-      heading.textContent = `第 ${nextChapter} 章 · 命运分岔`;
+      heading.textContent = activeNode.ending
+        ? `当前已达结局「${activeNode.ending.title}」· 可继续向第 ${nextChapter} 章开拓新篇`
+        : `第 ${nextChapter} 章 · 命运分岔`;
     }
 
     const choices = activeNode.choices || [];
     if (!choices.length) {
       grid.innerHTML =
-        '<div class="cinema-card-mini"><strong>当前节点暂无下一章分岔</strong><p class="hint">点击右上角「重新构思 3 个分岔」生成带试读钩子的选项。</p></div>';
+        '<div class="cinema-card-mini"><strong>当前节点是阶段终章（或尚未生成下一章选项）</strong><p class="hint">你可以点上方「重新构思 3 个分岔」继续向下一章推进，或在下方输入「自由行动」亲自改写后续，也可打开世界线星图回溯探索其他结局。</p></div>';
       return;
     }
 
+    const ownedClueIds = new Set((activeNode.clues || []).map((c) => c.clue_id));
     const fallbackThumb = activeNode.media?.image_url || "/static/theater/scene-ferry.jpg";
     grid.innerHTML = choices
       .map((choice) => {
         const checked = theaterState.selectedChoiceIds.has(choice.id);
         const explored = (choice.child_node_ids || []).map((id) => tree.nodes?.[id]).filter(Boolean);
         const artUrl = choice.preview_image_url || explored[0]?.media?.image_url || fallbackThumb;
+        const missingClues = (choice.required_clue_ids || []).filter((id) => !ownedClueIds.has(id));
+        const locked = missingClues.length > 0;
         const consequences = (choice.consequences || []).slice(0, 3);
+        const secretBanner = choice.is_secret
+          ? locked
+            ? `<div class="cinema-badge is-warn">🔒 隐藏路线 · 需先获取关键线索</div>`
+            : `<div class="cinema-badge is-pass">✦ 凭已收集铁证解锁隐藏真结局路线</div>`
+          : "";
         return `
-          <article class="cinema-poster-card${checked ? " is-selected" : ""}" data-tilt-card="1">
+          <article class="cinema-poster-card${checked ? " is-selected" : ""}${choice.is_secret ? " is-secret" : ""}${
+            locked ? " is-locked" : ""
+          }" data-tilt-card="1">
             <div class="cinema-poster-art">
               <img src="${esc(artUrl)}" alt="${esc(choice.title)}" />
               <div class="cinema-poster-badges">
@@ -599,6 +815,7 @@
               </div>
             </div>
             <div class="cinema-poster-body">
+              ${secretBanner}
               <h3>${esc(choice.title)}</h3>
               <p class="cinema-poster-hook">${esc(choice.hook_excerpt || choice.emotional_direction || "")}</p>
               ${
@@ -608,7 +825,9 @@
               }
               <div class="cinema-poster-actions">
                 ${
-                  explored.length
+                  locked
+                    ? `<button type="button" class="cinema-btn" disabled>需在其它世界线收集线索</button>`
+                    : explored.length
                     ? `<button type="button" class="cinema-btn is-primary" data-theater-activate="${esc(
                         explored[0].node_id
                       )}">踏入已解锁世界线 →</button>
@@ -626,7 +845,6 @@
       })
       .join("");
 
-    // Bind 3D specular sheen tilt effect
     grid.querySelectorAll('[data-tilt-card="1"]').forEach((card) => {
       card.addEventListener("pointermove", (ev) => {
         const rect = card.getBoundingClientRect();
@@ -634,14 +852,159 @@
         const y = ((ev.clientY - rect.top) / rect.height) * 100;
         card.style.setProperty("--mx", `${x}%`);
         card.style.setProperty("--my", `${y}%`);
-        const rx = ((y - 50) / 50) * -3.2;
-        const ry = ((x - 50) / 50) * 3.8;
+        const rx = ((y - 50) / 50) * -3.0;
+        const ry = ((x - 50) / 50) * 3.5;
         card.style.transform = `perspective(900px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(-3px)`;
       });
       card.addEventListener("pointerleave", () => {
         card.style.transform = "";
       });
     });
+  }
+
+  function renderDossierOverlay(tree, activeNode) {
+    const overlay = el("theater-dossier-overlay");
+    if (!overlay) return;
+    overlay.classList.toggle("hidden", !theaterState.dossierOpen);
+    if (!theaterState.dossierOpen) return;
+
+    const portraitMap = new Map((tree.visual_bible?.character_anchors || []).map((a) => [a.name, a.portrait_url]));
+    const bondsEl = el("theater-bonds-list");
+    const rels = activeNode.relationships || [];
+    if (bondsEl) {
+      bondsEl.innerHTML = rels.length
+        ? rels
+            .map((r) => {
+              const avatar = portraitMap.get(r.character_name);
+              const trustPct = Math.round(((r.trust + 5) / 10) * 100);
+              const tensionPct = Math.round((r.tension / 10) * 100);
+              return `
+                <div class="cinema-bond-card">
+                  ${
+                    avatar
+                      ? `<img class="cinema-bond-avatar" src="${esc(avatar)}" alt="${esc(r.character_name)}" />`
+                      : `<div class="cinema-bond-avatar" style="display:grid;place-items:center;color:#dda872;font-weight:700;">${esc(
+                          r.character_name.slice(0, 1)
+                        )}</div>`
+                  }
+                  <div class="cinema-bond-body">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                      <strong style="font-size:15px;color:#fcf2e6;">${esc(r.character_name)} <small style="color:#dda872;font-weight:400;">${esc(
+                        r.role_tag
+                      )}</small></strong>
+                      <span class="cinema-badge">${esc(r.mood)}</span>
+                    </div>
+                    <div class="cinema-meter-row">
+                      <span>信任度</span>
+                      <div class="cinema-meter-bar"><div class="cinema-meter-fill ${
+                        r.trust >= 2 ? "is-positive" : r.trust < 0 ? "is-danger" : ""
+                      }" style="width:${trustPct}%"></div></div>
+                      <span>${r.trust >= 0 ? "+" : ""}${r.trust}</span>
+                    </div>
+                    <div class="cinema-meter-row">
+                      <span>紧张度</span>
+                      <div class="cinema-meter-bar"><div class="cinema-meter-fill is-danger" style="width:${tensionPct}%"></div></div>
+                      <span>${r.tension}/10</span>
+                    </div>
+                    <p class="hint" style="margin:2px 0 0;font-size:12px;">${esc(r.note)}</p>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")
+        : '<p class="hint">当前节点暂无人物关系记录。</p>';
+    }
+
+    const cluesEl = el("theater-clues-list");
+    const clues = activeNode.clues || [];
+    if (cluesEl) {
+      cluesEl.innerHTML = clues.length
+        ? clues
+            .map(
+              (c) => `
+              <div class="cinema-clue-card${c.is_key ? " is-key" : ""}">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <strong>${esc(c.name)}</strong>
+                  <div style="display:flex;gap:6px;">
+                    <span class="cinema-badge">${esc(c.category)}</span>
+                    ${c.is_key ? '<span class="cinema-badge is-pass">✦ 核心铁证</span>' : ""}
+                  </div>
+                </div>
+                <p>${esc(c.summary)}</p>
+              </div>
+            `
+            )
+            .join("")
+        : '<p class="hint">尚未收录线索物证，继续推进章节或探索分支以解锁。</p>';
+    }
+  }
+
+  function renderBacklogOverlay(tree, activeNode) {
+    const overlay = el("theater-backlog-overlay");
+    const list = el("theater-backlog-list");
+    if (!overlay || !list) return;
+    overlay.classList.toggle("hidden", !theaterState.backlogOpen);
+    if (!theaterState.backlogOpen) return;
+
+    const paragraphs = splitParagraphs(activeNode.text);
+    const anchors = tree.visual_bible?.character_anchors || [];
+    const upto = theaterState.readMode === "full" ? paragraphs.length : Math.min(paragraphs.length, theaterState.beatIndex + 1);
+    list.innerHTML = paragraphs
+      .slice(0, upto)
+      .map((para, idx) => {
+        const { speaker } = detectSpeaker(para, anchors);
+        return `
+          <button type="button" class="cinema-backlog-row${idx === theaterState.beatIndex ? " is-current" : ""}" data-backlog-jump="${idx}">
+            <span>#${idx + 1} · ${esc(speaker || "旁白")}</span>
+            <p>${esc(para)}</p>
+          </button>
+        `;
+      })
+      .join("");
+  }
+
+  function renderEndingOverlay(tree, activeNode) {
+    const overlay = el("theater-ending-overlay");
+    const card = el("theater-ending-card");
+    if (!overlay || !card) return;
+    overlay.classList.toggle("hidden", !theaterState.endingOpen || !activeNode.ending);
+    if (!theaterState.endingOpen || !activeNode.ending) return;
+
+    const ending = activeNode.ending;
+    const stats = computeExplorationStats(tree);
+    card.className = `cinema-ending-card tier-${ending.tier || "normal"}`;
+    const bondsHtml = (activeNode.relationships || [])
+      .map(
+        (r) =>
+          `<span class="cinema-badge">${esc(r.character_name)}：${esc(r.mood)}（信任 ${r.trust >= 0 ? "+" : ""}${r.trust}）</span>`
+      )
+      .join("");
+
+    card.innerHTML = `
+      <p class="cinema-overlay-kicker">${esc(ending.ending_code)}</p>
+      <div class="cinema-title-card-rule"></div>
+      <h2>${esc(ending.title)}</h2>
+      <p class="cinema-ending-epilogue">${esc(ending.epilogue)}</p>
+      <p class="hint" style="margin:0;">${esc(ending.unlock_summary)}</p>
+      <div class="cinema-ending-metrics">${bondsHtml}</div>
+      <div class="cinema-ending-metrics">
+        <span class="cinema-badge is-pass">世界线探索率 ${stats.percent}%</span>
+        <span class="cinema-badge">已收录线索 ${stats.activeClues} 项</span>
+        <span class="cinema-badge">全书结局数 ${stats.endings}</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:8px;">
+        ${
+          activeNode.parent_id
+            ? `<button type="button" class="cinema-btn is-primary" data-theater-activate="${esc(
+                activeNode.parent_id
+              )}">↺ 回溯上一岔路口改命</button>`
+            : ""
+        }
+        <button type="button" class="cinema-btn" id="theater-ending-open-star">❖ 打开世界线星图探索全结局</button>
+        <button type="button" class="cinema-btn" id="theater-ending-export">导出本条正史 TXT</button>
+        <button type="button" class="cinema-btn" id="theater-ending-close">留在剧场</button>
+      </div>
+    `;
   }
 
   function renderFlowchartOverlay(tree, activeNode, path) {
@@ -651,6 +1014,12 @@
 
     overlay.classList.toggle("hidden", !theaterState.flowchartOpen);
     if (!theaterState.flowchartOpen) return;
+
+    const stats = computeExplorationStats(tree);
+    const sub = el("theater-flowchart-sub");
+    if (sub) {
+      sub.textContent = `当前探索度 ${stats.percent}%（${stats.nodeCount} 幕节点 · ${stats.endings} 个结局）— 鎏金光脉为当前正史主线，点击任意节点即刻读档切换。`;
+    }
 
     const onPathIds = new Set(path.map((n) => n.node_id));
     const depthMap = new Map();
@@ -695,7 +1064,6 @@
       });
     }
 
-    // Also include unexplored ghost nodes for active node's choices
     const ghosts = [];
     const activePos = positions.get(activeNode.node_id);
     if (activePos && activeNode.choices?.length) {
@@ -703,9 +1071,12 @@
       const nextDepth = activePos.depth + 1;
       const existingAtNext = (columns.get(nextDepth) || []).length;
       unexplored.forEach((choice, i) => {
-        const gy = 20 + (existingAtNext + i) * rowGap;
-        const gx = 20 + nextDepth * colGap;
-        ghosts.push({ choice, parentId: activeNode.node_id, x: gx, y: gy });
+        ghosts.push({
+          choice,
+          parentId: activeNode.node_id,
+          x: 20 + nextDepth * colGap,
+          y: 20 + (existingAtNext + i) * rowGap,
+        });
         maxRows = Math.max(maxRows, existingAtNext + i + 1);
       });
     }
@@ -715,7 +1086,6 @@
     stage.style.width = `${totalW}px`;
     stage.style.height = `${totalH}px`;
 
-    // Build SVG cubic Bezier edges
     const edgesSvg = [];
     for (const node of Object.values(tree.nodes || {})) {
       if (!node.parent_id) continue;
@@ -730,9 +1100,7 @@
       const dPath = `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`;
       const isCanon = onPathIds.has(node.node_id) && onPathIds.has(node.parent_id);
       edgesSvg.push(`<path d="${dPath}" class="cinema-edge${isCanon ? " is-canon" : ""}" />`);
-      if (isCanon) {
-        edgesSvg.push(`<path d="${dPath}" class="cinema-edge-flow" />`);
-      }
+      if (isCanon) edgesSvg.push(`<path d="${dPath}" class="cinema-edge-flow" />`);
     }
 
     for (const g of ghosts) {
@@ -803,13 +1171,12 @@
       panel.classList.toggle("hidden", panel.dataset.drawerPanel !== theaterState.drawerTab);
     });
 
-    // Render Beats tab
     const beatsList = el("theater-beats-list");
     if (beatsList) {
       const beats = activeNode.beats || [];
       if (!beats.length) {
         beatsList.innerHTML =
-          '<p class="hint">当前章节尚未拆镜。点击上方「一键自动拆分为 3 幕」后，逐段阅读时画面将随剧情自动切换。</p>';
+          '<p class="hint">当前章节尚未拆镜。点击上方「自动拆 3 幕」后，逐段阅读时画面将随剧情自动切换。</p>';
       } else {
         const currentBeat = resolveActiveBeat(activeNode, theaterState.beatIndex);
         beatsList.innerHTML = beats
@@ -834,7 +1201,6 @@
       }
     }
 
-    // Render Storyboard Pack tab
     const packContainer = el("theater-pack-cards");
     if (packContainer && theaterState.storyboardPack) {
       packContainer.innerHTML = (theaterState.storyboardPack.cards || [])
@@ -857,7 +1223,6 @@
         .join("");
     }
 
-    // Render VisualBible + Character Lock Portraits
     const bible = tree.visual_bible || {};
     const setVal = (id, value) => {
       const input = el(id);
@@ -903,7 +1268,7 @@
     }
   }
 
-  function renderTheater() {
+  function renderTheater({ animateType = false } = {}) {
     const shell = el("theater-shell");
     const empty = el("theater-empty");
     if (!shell) return;
@@ -916,22 +1281,34 @@
     if (!hasTree) {
       shell.classList.add("hidden");
       empty?.classList.remove("hidden");
+      if (onTheaterPage) loadBookshelf();
       return;
     }
 
     shell.classList.remove("hidden");
     shell.classList.toggle("is-drawer-open", theaterState.drawerOpen);
+    shell.classList.toggle("is-hud-hidden", theaterState.hudHidden);
     empty?.classList.add("hidden");
     startAtmosphereCanvas();
 
     const activeNode = tree.nodes[tree.active_node_id];
     const path = getActivePath(tree);
-    const { activeBeat, currentParagraph } = renderDialogueStage(tree, activeNode);
+
+    // Sync Web Audio ambient preset to current scene
+    window.theaterAudio?.setPreset(activeNode.ambience_preset || "rain_night");
+
+    const { activeBeat, currentParagraph } = renderDialogueStage(tree, activeNode, { animateType });
     renderBackdropAndCast(tree, activeNode, activeBeat, currentParagraph);
-    renderHudAndSiblings(tree, activeNode, activeBeat);
+    renderHudAndSiblings(tree, activeNode);
     renderChoicesOverlay(tree, activeNode);
     renderFlowchartOverlay(tree, activeNode, path);
+    renderDossierOverlay(tree, activeNode);
+    renderBacklogOverlay(tree, activeNode);
+    renderEndingOverlay(tree, activeNode);
     renderProducerDrawer(tree, activeNode);
+
+    el("theater-lobby-overlay")?.classList.toggle("hidden", !theaterState.lobbyOpen);
+    el("theater-edit-overlay")?.classList.toggle("hidden", !theaterState.editOpen);
   }
 
   async function loadStoryboardPack() {
@@ -951,7 +1328,7 @@
     }
   }
 
-  async function loadTree(runId, { resetBeat = false } = {}) {
+  async function loadTree(runId, { resetBeat = false, showCeremony = false } = {}) {
     if (!runId) return;
     theaterState.runId = runId;
     try {
@@ -961,10 +1338,16 @@
       if (resetBeat || activeChanged) {
         theaterState.beatIndex = 0;
         theaterState.selectedChoiceIds.clear();
-        theaterState.choicesOpen = false;
+        closeAllModals();
         theaterState.lastBackdropKey = "";
       }
       renderTheater();
+      const activeNode = tree.nodes?.[tree.active_node_id];
+      if (showCeremony && activeNode && theaterState.lastPresentedNodeId !== activeNode.node_id) {
+        theaterState.lastPresentedNodeId = activeNode.node_id;
+        showTitleCard(activeNode);
+        showConsequenceNotices(activeNode.consequence_notices);
+      }
       schedulePollIfGenerating();
     } catch (error) {
       showToast(`读取互动剧场失败：${error.message}`, "error");
@@ -974,6 +1357,7 @@
   async function activateNode(nodeId) {
     if (!theaterState.runId || !nodeId) return;
     stopAutoPlay();
+    window.theaterAudio?.stopSpeech();
     try {
       theaterState.busy = true;
       const tree = await apiJson(`/api/runs/${encodeURIComponent(theaterState.runId)}/story-tree/activate`, {
@@ -982,18 +1366,103 @@
       });
       theaterState.tree = tree;
       theaterState.beatIndex = 0;
-      theaterState.choicesOpen = false;
-      theaterState.flowchartOpen = false;
+      closeAllModals();
       theaterState.selectedChoiceIds.clear();
       theaterState.lastBackdropKey = "";
       theaterState.storyboardPack = null;
-      renderTheater();
-      showToast(`已读档切入「${tree.nodes[nodeId]?.title || nodeId}」`, "ok");
+      const activeNode = tree.nodes[nodeId];
+      theaterState.lastPresentedNodeId = nodeId;
+      renderTheater({ animateType: true });
+      if (activeNode) {
+        showTitleCard(activeNode);
+        showConsequenceNotices(activeNode.consequence_notices);
+      }
+      showToast(`已读档切入「${activeNode?.title || nodeId}」`, "ok");
     } catch (error) {
       showToast(`切换世界线失败：${error.message}`, "error");
     } finally {
       theaterState.busy = false;
       renderTheater();
+    }
+  }
+
+  async function openBookFromLobby(runId, exampleId) {
+    try {
+      let targetRunId = runId;
+      if (!targetRunId && exampleId) {
+        const preview = await apiJson(`/api/examples/${encodeURIComponent(exampleId)}/preview-run`, { method: "POST" });
+        targetRunId = preview.id;
+      }
+      if (!targetRunId) return;
+      theaterState.lobbyOpen = false;
+      await loadTree(targetRunId, { resetBeat: true, showCeremony: true });
+      await loadBookshelf();
+    } catch (error) {
+      showToast(`打开作品失败：${error.message}`, "error");
+    }
+  }
+
+  async function submitFreeAction() {
+    if (!theaterState.runId || !theaterState.tree) return;
+    const input = el("theater-free-action-input");
+    const actionText = input?.value?.trim() || "";
+    if (actionText.length < 2) {
+      showToast("请先输入你的自由行动描述（至少 2 个字）。", "error");
+      return;
+    }
+    stopAutoPlay();
+    try {
+      theaterState.busy = true;
+      showToast("正在以你的自由行动开辟全新世界线…", "", 0);
+      const tree = await apiJson(`/api/runs/${encodeURIComponent(theaterState.runId)}/story-tree/free-action`, {
+        method: "POST",
+        body: JSON.stringify({
+          parent_node_id: theaterState.tree.active_node_id,
+          action_text: actionText,
+          auto_generate_image: Boolean(el("theater-auto-image")?.checked ?? true),
+          runtime_connection: getRuntimeConnectionFromSettings(),
+          media_override: getMediaOverrideFromSettings(),
+        }),
+      });
+      if (input) input.value = "";
+      theaterState.tree = tree;
+      theaterState.beatIndex = 0;
+      closeAllModals();
+      theaterState.lastBackdropKey = "";
+      renderTheater();
+      schedulePollIfGenerating();
+      showToast("自由行动分支已派发，模型正在按原著声纹演绎你的决定！", "ok");
+    } catch (error) {
+      showToast(`自由行动启动失败：${error.message}`, "error");
+    } finally {
+      theaterState.busy = false;
+      renderTheater();
+    }
+  }
+
+  async function saveInlineEdit() {
+    if (!theaterState.runId || !theaterState.tree) return;
+    const nodeId = theaterState.tree.active_node_id;
+    const title = el("theater-edit-title")?.value?.trim() || "";
+    const text = el("theater-edit-text")?.value?.trim() || "";
+    if (!text) {
+      showToast("章节正文不能为空。", "error");
+      return;
+    }
+    try {
+      const tree = await apiJson(
+        `/api/runs/${encodeURIComponent(theaterState.runId)}/story-tree/nodes/${encodeURIComponent(nodeId)}/edit-text`,
+        {
+          method: "POST",
+          body: JSON.stringify({ title: title || null, text }),
+        }
+      );
+      theaterState.tree = tree;
+      theaterState.editOpen = false;
+      renderTheater();
+      showToast("章节精修已保存并立即生效。", "ok");
+    } catch (error) {
+      showToast(`保存失败：${error.message}`, "error");
     }
   }
 
@@ -1013,7 +1482,7 @@
       });
       theaterState.tree = tree;
       theaterState.selectedChoiceIds.clear();
-      showToast("已更新 3 条新分岔，请选择一条踏入或勾选多条并行抽卡。", "ok");
+      showToast("已更新 3 条新分岔。", "ok");
     } catch (error) {
       showToast(`构思分岔失败：${error.message}`, "error");
     } finally {
@@ -1044,8 +1513,7 @@
       });
       theaterState.tree = tree;
       theaterState.beatIndex = 0;
-      theaterState.choicesOpen = false;
-      theaterState.flowchartOpen = false;
+      closeAllModals();
       theaterState.selectedChoiceIds.clear();
       theaterState.lastBackdropKey = "";
       renderTheater();
@@ -1127,7 +1595,7 @@
       );
       theaterState.tree = tree;
       renderTheater();
-      showToast("已将本章自动拆分为多幕镜头节拍，逐段阅读时画面自动切换。", "ok");
+      showToast("已将本章自动拆分为多幕镜头节拍。", "ok");
     } catch (error) {
       showToast(`拆镜失败：${error.message}`, "error");
     }
@@ -1201,18 +1669,26 @@
     }
   }
 
-  function advanceBeat() {
+  function advanceBeat({ allowFinishTyping = false } = {}) {
     if (!theaterState.tree) return;
+    if (allowFinishTyping && finishTypingImmediately()) return;
+    window.theaterAudio?.playStep();
     const node = theaterState.tree.nodes?.[theaterState.tree.active_node_id];
     const paragraphs = splitParagraphs(node?.text || "");
     if (theaterState.readMode === "full" || theaterState.beatIndex >= paragraphs.length - 1) {
       stopAutoPlay();
-      theaterState.choicesOpen = true;
+      if (node?.ending) {
+        theaterState.endingOpen = true;
+        window.theaterAudio?.playEnding(node.ending.tier);
+      } else {
+        theaterState.choicesOpen = true;
+        window.theaterAudio?.playChoiceOpen();
+      }
       renderTheater();
       return;
     }
     theaterState.beatIndex += 1;
-    renderTheater();
+    renderTheater({ animateType: true });
   }
 
   function bindEvents() {
@@ -1221,6 +1697,15 @@
     section.dataset.theaterBound = "1";
 
     section.addEventListener("click", async (event) => {
+      if (event.target.closest("#theater-title-card")) {
+        el("theater-title-card")?.classList.add("hidden");
+        return;
+      }
+      const bookBtn = event.target.closest("[data-open-book-run], [data-open-book-example]");
+      if (bookBtn) {
+        openBookFromLobby(bookBtn.dataset.openBookRun || "", bookBtn.dataset.openBookExample || "");
+        return;
+      }
       const activateTarget = event.target.closest("[data-theater-activate]");
       if (activateTarget) {
         activateNode(activateTarget.dataset.theaterActivate);
@@ -1236,6 +1721,14 @@
       if (jumpBeat) {
         theaterState.readMode = "step";
         theaterState.beatIndex = Number(jumpBeat.dataset.theaterJumpBeat || 0);
+        renderTheater({ animateType: true });
+        return;
+      }
+      const backlogJump = event.target.closest("[data-backlog-jump]");
+      if (backlogJump) {
+        theaterState.backlogOpen = false;
+        theaterState.readMode = "step";
+        theaterState.beatIndex = Number(backlogJump.dataset.backlogJump || 0);
         renderTheater();
         return;
       }
@@ -1268,14 +1761,33 @@
         }
         return;
       }
-      // Click anywhere on empty cinema canvas to advance beat smoothly
+      if (event.target.id === "theater-ending-open-star") {
+        theaterState.endingOpen = false;
+        theaterState.flowchartOpen = true;
+        renderTheater();
+        return;
+      }
+      if (event.target.id === "theater-ending-export") {
+        exportActiveLineTxt();
+        return;
+      }
+      if (event.target.id === "theater-ending-close") {
+        theaterState.endingOpen = false;
+        renderTheater();
+        return;
+      }
       if (
         event.target.closest("#theater-backdrop") ||
         event.target.classList.contains("cinema-vignette") ||
         event.target.id === "theater-shell"
       ) {
-        if (!theaterState.choicesOpen && !theaterState.flowchartOpen && !theaterState.drawerOpen) {
-          advanceBeat();
+        if (!anyModalOpen() && !theaterState.drawerOpen) {
+          if (theaterState.hudHidden) {
+            theaterState.hudHidden = false;
+            renderTheater();
+          } else {
+            advanceBeat({ allowFinishTyping: true });
+          }
         }
       }
     });
@@ -1296,10 +1808,14 @@
       }
     });
 
-    el("theater-beat-next")?.addEventListener("click", advanceBeat);
+    el("theater-beat-next")?.addEventListener("click", () => advanceBeat({ allowFinishTyping: false }));
     el("theater-beat-prev")?.addEventListener("click", () => {
       stopAutoPlay();
       theaterState.beatIndex = Math.max(0, theaterState.beatIndex - 1);
+      renderTheater();
+    });
+    el("theater-speed-btn")?.addEventListener("click", () => {
+      theaterState.speedIdx = (theaterState.speedIdx + 1) % SPEED_PRESETS.length;
       renderTheater();
     });
     el("theater-toggle-readmode")?.addEventListener("click", () => {
@@ -1319,32 +1835,111 @@
     });
     el("theater-toggle-sound")?.addEventListener("click", () => {
       theaterState.soundEnabled = !theaterState.soundEnabled;
+      const preset = theaterState.tree?.nodes?.[theaterState.tree.active_node_id]?.ambience_preset || "rain_night";
+      window.theaterAudio?.setEnabled(theaterState.soundEnabled, preset);
       renderTheater();
+      if (theaterState.soundEnabled) showToast("已开启电影环境声场（雨夜 / 荒茶寮 / 江雾 / 破晓）", "ok");
+    });
+    el("theater-toggle-tts")?.addEventListener("click", () => {
+      theaterState.ttsEnabled = !theaterState.ttsEnabled;
+      window.theaterAudio?.setTtsEnabled(theaterState.ttsEnabled);
+      renderTheater();
+      if (theaterState.ttsEnabled && theaterState.tree) {
+        const node = theaterState.tree.nodes?.[theaterState.tree.active_node_id];
+        const paragraphs = splitParagraphs(node?.text || "");
+        window.theaterAudio?.speak(paragraphs[theaterState.beatIndex] || "");
+      }
     });
     el("theater-toggle-motion")?.addEventListener("click", () => {
       theaterState.motionEnabled = !theaterState.motionEnabled;
       renderTheater();
     });
+    el("theater-hide-hud")?.addEventListener("click", () => {
+      theaterState.hudHidden = true;
+      renderTheater();
+    });
+    el("theater-restore-hud")?.addEventListener("click", () => {
+      theaterState.hudHidden = false;
+      renderTheater();
+    });
+
     el("theater-open-choices")?.addEventListener("click", () => {
       stopAutoPlay();
-      theaterState.flowchartOpen = false;
-      theaterState.choicesOpen = !theaterState.choicesOpen;
+      const willOpen = !theaterState.choicesOpen;
+      closeAllModals();
+      theaterState.choicesOpen = willOpen;
+      if (willOpen) window.theaterAudio?.playChoiceOpen();
       renderTheater();
     });
     el("theater-close-choices")?.addEventListener("click", () => {
       theaterState.choicesOpen = false;
       renderTheater();
     });
+
     el("theater-open-flowchart")?.addEventListener("click", () => {
       stopAutoPlay();
-      theaterState.choicesOpen = false;
-      theaterState.flowchartOpen = !theaterState.flowchartOpen;
+      const willOpen = !theaterState.flowchartOpen;
+      closeAllModals();
+      theaterState.flowchartOpen = willOpen;
       renderTheater();
     });
     el("theater-close-flowchart")?.addEventListener("click", () => {
       theaterState.flowchartOpen = false;
       renderTheater();
     });
+
+    el("theater-open-dossier")?.addEventListener("click", () => {
+      stopAutoPlay();
+      const willOpen = !theaterState.dossierOpen;
+      closeAllModals();
+      theaterState.dossierOpen = willOpen;
+      renderTheater();
+    });
+    el("theater-close-dossier")?.addEventListener("click", () => {
+      theaterState.dossierOpen = false;
+      renderTheater();
+    });
+
+    el("theater-open-backlog")?.addEventListener("click", () => {
+      stopAutoPlay();
+      closeAllModals();
+      theaterState.backlogOpen = true;
+      renderTheater();
+    });
+    el("theater-close-backlog")?.addEventListener("click", () => {
+      theaterState.backlogOpen = false;
+      renderTheater();
+    });
+
+    el("theater-open-lobby")?.addEventListener("click", async () => {
+      stopAutoPlay();
+      closeAllModals();
+      theaterState.lobbyOpen = true;
+      renderTheater();
+      await loadBookshelf();
+    });
+    el("theater-close-lobby")?.addEventListener("click", () => {
+      theaterState.lobbyOpen = false;
+      renderTheater();
+    });
+
+    el("theater-open-edit")?.addEventListener("click", () => {
+      if (!theaterState.tree) return;
+      stopAutoPlay();
+      const node = theaterState.tree.nodes?.[theaterState.tree.active_node_id];
+      if (!node) return;
+      el("theater-edit-title").value = node.title || "";
+      el("theater-edit-text").value = node.text || "";
+      closeAllModals();
+      theaterState.editOpen = true;
+      renderTheater();
+    });
+    el("theater-close-edit")?.addEventListener("click", () => {
+      theaterState.editOpen = false;
+      renderTheater();
+    });
+    el("theater-save-edit")?.addEventListener("click", saveInlineEdit);
+
     el("theater-open-drawer")?.addEventListener("click", () => {
       theaterState.drawerOpen = !theaterState.drawerOpen;
       renderTheater();
@@ -1357,6 +1952,7 @@
       renderTheater();
     });
 
+    el("theater-free-action-submit")?.addEventListener("click", submitFreeAction);
     el("theater-gen-image")?.addEventListener("click", () => generateMedia("image"));
     el("theater-gen-video")?.addEventListener("click", () => generateMedia("video"));
     el("theater-refresh-pack")?.addEventListener("click", loadStoryboardPack);
@@ -1377,7 +1973,6 @@
     el("theater-export-txt")?.addEventListener("click", exportActiveLineTxt);
     el("theater-export-txt-flow")?.addEventListener("click", exportActiveLineTxt);
 
-    // File input & drag-drop anywhere over theater viewport
     const uploadInput = el("theater-upload-media-input");
     uploadInput?.addEventListener("change", () => {
       const file = uploadInput.files?.[0];
@@ -1415,16 +2010,24 @@
       if (document.body.dataset.studioPage !== "theater") return;
       if (event.target && ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)) return;
       if (event.code === "Escape") {
-        theaterState.choicesOpen = false;
-        theaterState.flowchartOpen = false;
+        closeAllModals();
         theaterState.drawerOpen = false;
+        theaterState.hudHidden = false;
+        el("theater-title-card")?.classList.add("hidden");
         renderTheater();
         return;
       }
-      if (theaterState.choicesOpen || theaterState.flowchartOpen) return;
+      if (event.key === "h" || event.key === "H") {
+        if (!anyModalOpen()) {
+          theaterState.hudHidden = !theaterState.hudHidden;
+          renderTheater();
+        }
+        return;
+      }
+      if (anyModalOpen()) return;
       if (event.code === "Space" || event.code === "ArrowRight") {
         event.preventDefault();
-        advanceBeat();
+        advanceBeat({ allowFinishTyping: true });
       } else if (event.code === "ArrowLeft") {
         event.preventDefault();
         stopAutoPlay();
@@ -1439,8 +2042,11 @@
       bindEvents();
       if (page !== "theater") {
         document.body.classList.remove("theater-immersive-active");
+        window.theaterAudio?.setEnabled(false);
+        window.theaterAudio?.stopSpeech();
         stopPolling();
         stopAutoPlay();
+        stopTyping();
         return;
       }
       if (!run?.id) {
@@ -1450,7 +2056,7 @@
         return;
       }
       if (theaterState.runId !== run.id || !theaterState.tree) {
-        loadTree(run.id, { resetBeat: true });
+        loadTree(run.id, { resetBeat: true, showCeremony: true });
       } else {
         renderTheater();
         schedulePollIfGenerating();

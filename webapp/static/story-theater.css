@@ -1278,3 +1278,424 @@ body[data-studio-page="theater"].theater-immersive-active #theater {
   background: rgba(221, 168, 114, 0.24);
   color: #fff5e8;
 }
+
+/* ==========================================================================
+   Complete Interactive Film Systems (Title Card, Consequences, Dossier,
+   Backlog, Ending Curtain, Bookshelf Lobby, Pure View, Free Action)
+   ========================================================================== */
+
+/* Pure Cinema Mode (Hide all HUD/Dialogue to admire CG/Video) */
+.cinema-viewport.is-hud-hidden .cinema-hud-stack,
+.cinema-viewport.is-hud-hidden .cinema-cast-stage,
+.cinema-viewport.is-hud-hidden .cinema-dialogue-dock,
+.cinema-viewport.is-hud-hidden .cinema-consequence-stack {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.cinema-restore-hud-btn {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  z-index: 42;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.cinema-viewport.is-hud-hidden .cinema-restore-hud-btn {
+  opacity: 0.85;
+  pointer-events: auto;
+}
+
+/* A24-style Chapter Title Card Transition */
+.cinema-title-card {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 45%, rgba(20, 24, 34, 0.92), rgba(4, 6, 10, 0.98));
+  backdrop-filter: blur(18px);
+  text-align: center;
+  cursor: pointer;
+  animation: cinema-titlecard-fade 0.4s ease forwards;
+}
+
+.cinema-title-card.hidden {
+  display: none;
+}
+
+.cinema-title-card-inner {
+  display: grid;
+  gap: 14px;
+  padding: 24px 40px;
+  max-width: 720px;
+}
+
+.cinema-title-card-rule {
+  width: 140px;
+  height: 1.5px;
+  margin: 4px auto;
+  background: linear-gradient(90deg, transparent, var(--cinema-gold-bright), transparent);
+  animation: cinema-rule-expand 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.cinema-title-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(32px, 4.5vw, 52px);
+  letter-spacing: 0.14em;
+  color: #fcf3e8;
+  font-weight: 700;
+}
+
+.cinema-title-card p {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.16em;
+  color: var(--cinema-gold);
+}
+
+@keyframes cinema-titlecard-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cinema-rule-expand {
+  from { transform: scaleX(0.15); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+
+/* Detroit-style Consequence Memory Notices (Top-Left below HUD) */
+.cinema-consequence-stack {
+  position: absolute;
+  top: 112px;
+  left: 26px;
+  z-index: 16;
+  display: grid;
+  gap: 8px;
+  max-width: 380px;
+  pointer-events: none;
+}
+
+.cinema-consequence-item {
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(221, 168, 114, 0.38);
+  border-left: 3px solid var(--cinema-gold-bright);
+  background: rgba(8, 11, 18, 0.82);
+  backdrop-filter: blur(16px);
+  color: #fae8d4;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  animation: cinema-notice-slide 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes cinema-notice-slide {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* Typewriter cursor */
+.cinema-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 4px;
+  vertical-align: -2px;
+  background: var(--cinema-gold-bright);
+  animation: cinema-blink 0.9s steps(2) infinite;
+}
+
+@keyframes cinema-blink {
+  50% { opacity: 0; }
+}
+
+/* Dossier Overlay (Character Bonds & Clues Archive) */
+.cinema-dossier-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 22px;
+}
+
+@media (max-width: 960px) {
+  .cinema-dossier-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cinema-dossier-col {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid rgba(221, 168, 114, 0.22);
+  background: rgba(11, 14, 21, 0.88);
+}
+
+.cinema-dossier-col h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  color: #f9ecdd;
+}
+
+.cinema-bond-card {
+  display: flex;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.cinema-bond-avatar {
+  width: 62px;
+  height: 82px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid rgba(221, 168, 114, 0.4);
+  flex-shrink: 0;
+}
+
+.cinema-bond-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.cinema-meter-row {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--cinema-muted);
+}
+
+.cinema-meter-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.cinema-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b8834d, #f3cfa3);
+}
+
+.cinema-meter-fill.is-danger {
+  background: linear-gradient(90deg, #a84242, #eb8a8a);
+}
+
+.cinema-meter-fill.is-positive {
+  background: linear-gradient(90deg, #3f9c6d, #72d69f);
+}
+
+.cinema-clue-card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  display: grid;
+  gap: 6px;
+}
+
+.cinema-clue-card.is-key {
+  border-color: rgba(221, 168, 114, 0.56);
+  background: linear-gradient(155deg, rgba(221, 168, 114, 0.12), rgba(14, 17, 24, 0.9));
+}
+
+.cinema-clue-card strong {
+  font-size: 15px;
+  color: #fcf1e5;
+}
+
+.cinema-clue-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: rgba(235, 222, 208, 0.78);
+}
+
+/* Backlog Transcript Overlay */
+.cinema-backlog-list {
+  max-height: 62vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 10px;
+  padding-right: 6px;
+}
+
+.cinema-backlog-row {
+  text-align: left;
+  width: 100%;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(14, 18, 26, 0.82);
+  color: #f2e6d9;
+  cursor: pointer;
+  display: grid;
+  gap: 6px;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.cinema-backlog-row:hover,
+.cinema-backlog-row.is-current {
+  border-color: rgba(221, 168, 114, 0.65);
+  background: rgba(221, 168, 114, 0.12);
+}
+
+.cinema-backlog-row span {
+  font-size: 11.5px;
+  color: var(--cinema-gold);
+  font-weight: 700;
+}
+
+.cinema-backlog-row p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  line-height: 1.75;
+}
+
+/* Ending Summary Curtain */
+.cinema-ending-card {
+  max-width: 780px;
+  width: 100%;
+  margin: auto;
+  padding: 36px 40px;
+  border-radius: 22px;
+  border: 1px solid rgba(221, 168, 114, 0.42);
+  background: linear-gradient(165deg, rgba(16, 20, 30, 0.94), rgba(6, 8, 13, 0.98));
+  box-shadow: 0 36px 90px rgba(0, 0, 0, 0.8);
+  display: grid;
+  gap: 18px;
+  text-align: center;
+}
+
+.cinema-ending-card.tier-true {
+  border-color: rgba(245, 211, 167, 0.82);
+  box-shadow: 0 0 60px rgba(221, 168, 114, 0.22), 0 36px 90px rgba(0, 0, 0, 0.82);
+}
+
+.cinema-ending-card.tier-good {
+  border-color: rgba(114, 214, 159, 0.6);
+}
+
+.cinema-ending-card.tier-bad {
+  border-color: rgba(235, 138, 138, 0.62);
+}
+
+.cinema-ending-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 36px;
+  color: #fff4e8;
+  letter-spacing: 0.08em;
+}
+
+.cinema-ending-epilogue {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  line-height: 1.9;
+  color: rgba(245, 234, 222, 0.88);
+}
+
+.cinema-ending-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* Theater Bookshelf Lobby Grid */
+.cinema-bookshelf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 20px;
+}
+
+.cinema-book-card {
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(221, 168, 114, 0.28);
+  background: rgba(13, 16, 24, 0.92);
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.cinema-book-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(243, 207, 163, 0.72);
+}
+
+.cinema-book-cover {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+}
+
+.cinema-book-body {
+  padding: 16px 18px 18px;
+  display: grid;
+  gap: 10px;
+  flex: 1;
+}
+
+.cinema-book-body h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  color: #fcf2e6;
+}
+
+/* Secret Clue-Locked Choice Styling */
+.cinema-poster-card.is-secret {
+  border-color: rgba(243, 207, 163, 0.75);
+  box-shadow: 0 0 32px rgba(221, 168, 114, 0.22), 0 24px 56px rgba(0, 0, 0, 0.65);
+}
+
+.cinema-poster-card.is-locked {
+  opacity: 0.62;
+  filter: grayscale(0.4);
+}
+
+/* Free-Action 4th Choice Bar inside Choice Overlay */
+.cinema-free-action-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(221, 168, 114, 0.34);
+  background: linear-gradient(135deg, rgba(221, 168, 114, 0.08), rgba(11, 14, 21, 0.88));
+}
+
+.cinema-free-action-box input {
+  background: rgba(5, 7, 11, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f6ede3;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+}
+
+@media (max-width: 720px) {
+  .cinema-free-action-box {
+    grid-template-columns: 1fr;
+  }
+}
+
