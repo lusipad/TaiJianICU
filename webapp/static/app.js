@@ -20,6 +20,8 @@ const state = {
   revisionDrafts: new Map(),
   readingChapter: false,
   actionBusy: false,
+  publishStatusCache: {},
+  publishStatusVersion: 0,
 };
 
 const elements = {
@@ -141,6 +143,9 @@ const elements = {
   workbenchCurrentTitle: document.getElementById("workbench-current-title"),
   workbenchCurrentSummary: document.getElementById("workbench-current-summary"),
   workbenchPrimaryAction: document.getElementById("workbench-primary-action"),
+  workbenchPublishBadge: document.getElementById("workbench-publish-badge"),
+  workbenchPublishButton: document.getElementById("workbench-publish-button"),
+  workbenchOpenReaderLink: document.getElementById("workbench-open-reader-link"),
   workbenchNextStep: document.getElementById("workbench-next-step"),
   workbenchNextDetail: document.getElementById("workbench-next-detail"),
   workbenchLatestResult: document.getElementById("workbench-latest-result"),
@@ -1670,6 +1675,7 @@ function scrollActiveStudioNavIntoView() {
 const emptyStatePageCopy = {
   overview: ["本机稿本", "从上一章，接着写。", "打开原稿，写下一章，留下修订笔记。稿件保存在这台设备上，随时可以导出。"],
   director: ["导演计划", "先创建任务，才能制定阶段计划", "导入原稿或打开样例后，就能查看人物走向、章节目标和伏笔。"],
+  theater: ["互动影游", "在剧场里演绎与发布你的互动影游", "先去阅读者大厅试玩《雨夜追魂》，或导入原稿后进入 100vh 电影剧场并一键发布给阅读者。"],
   chapters: ["章节队列", "还没有生成的章节", "导入原稿开始在线任务，或打开样例查看已生成的提纲与续章。"],
   review: ["单章评审", "还没有待评审的章节", "打开样例，可以立即对照原文、阅读续章并查看评审依据。"],
   world: ["资料库", "资料库会随任务自动生成", "分析原稿后，在这里查看世界观、人物与伏笔。"],
@@ -1791,6 +1797,90 @@ function workTitle(run) {
   return run.input_filename?.replace(/\.txt$/i, "") || run.session_name;
 }
 
+function isSamplePreviewRun(run) {
+  return Boolean(run?.id && (run.id.startsWith("example-preview-") || run.id === "sample_novel"));
+}
+
+function renderWorkbenchPublishState(run, statusPayload = null) {
+  const badge = elements.workbenchPublishBadge;
+  const publishBtn = elements.workbenchPublishButton;
+  const openLink = elements.workbenchOpenReaderLink;
+  if (!badge && !publishBtn && !openLink) return;
+
+  if (!run) {
+    if (badge) {
+      badge.textContent = "未发布给阅读者";
+      badge.className = "studio-publish-badge is-draft";
+    }
+    if (publishBtn) {
+      publishBtn.textContent = "发布给阅读者";
+      publishBtn.classList.remove("is-published");
+    }
+    openLink?.classList.add("hidden");
+    return;
+  }
+
+  if (isSamplePreviewRun(run)) {
+    if (badge) {
+      badge.textContent = "官方试玩已上线";
+      badge.className = "studio-publish-badge is-live";
+    }
+    if (publishBtn) {
+      publishBtn.textContent = "已上线 · 分享与导出";
+      publishBtn.classList.add("is-published");
+    }
+    if (openLink) {
+      openLink.href = "/play/sample_novel";
+      openLink.classList.remove("hidden");
+    }
+    return;
+  }
+
+  const isPublished = Boolean(statusPayload?.published && statusPayload?.work);
+  if (badge) {
+    badge.textContent = isPublished ? "已上线阅读者大厅" : "未发布给阅读者";
+    badge.className = `studio-publish-badge ${isPublished ? "is-live" : "is-draft"}`;
+  }
+  if (publishBtn) {
+    publishBtn.textContent = isPublished ? "已上线 · 管理发布" : "发布给阅读者";
+    publishBtn.classList.toggle("is-published", isPublished);
+  }
+  if (openLink) {
+    if (isPublished) {
+      const work = statusPayload.work;
+      openLink.href = work.play_url || `/play/${encodeURIComponent(work.work_id)}`;
+      openLink.classList.remove("hidden");
+    } else {
+      openLink.classList.add("hidden");
+    }
+  }
+}
+
+async function loadRunPublishStatus(runId) {
+  if (!runId) return;
+  if (isSamplePreviewRun({ id: runId })) {
+    if (state.activeRunId === runId) {
+      renderWorkbenchPublishState(state.activeRunDetail, null);
+    }
+    return;
+  }
+  const version = ++state.publishStatusVersion;
+  try {
+    const data = await fetchJson(`/api/runs/${encodeURIComponent(runId)}/publish-status`);
+    if (version !== state.publishStatusVersion) return;
+    const normalized = { published: Boolean(data.published), work: data.work || null };
+    state.publishStatusCache[runId] = normalized;
+    if (state.activeRunId === runId) {
+      renderWorkbenchPublishState(state.activeRunDetail, normalized);
+    }
+  } catch {
+    if (version !== state.publishStatusVersion) return;
+    if (state.activeRunId === runId) {
+      renderWorkbenchPublishState(state.activeRunDetail, state.publishStatusCache[runId] || null);
+    }
+  }
+}
+
 function renderWorkbenchHome(run) {
   const action = getPrimaryActionForRun(run);
   const live = isLiveRunStatus(run.status);
@@ -1813,6 +1903,7 @@ function renderWorkbenchHome(run) {
     elements.workbenchPrimaryAction.textContent = action.label;
     elements.workbenchPrimaryAction.href = action.href;
   }
+  renderWorkbenchPublishState(run, state.publishStatusCache[run.id] || null);
   if (elements.workbenchNextStep) elements.workbenchNextStep.textContent = action.step;
   if (elements.workbenchNextDetail) elements.workbenchNextDetail.textContent = action.detail;
   if (elements.workbenchLatestResult) {
@@ -3034,6 +3125,7 @@ async function loadRun(runId) {
     state.activeRunId = runId;
     window.history.replaceState({ ...window.history.state, runId }, "");
     renderRun(run);
+    void loadRunPublishStatus(runId);
     emptyDirectorPlanEditor();
     renderDirectorConstraints(run.director_constraints);
     await Promise.all([loadDirectorPlan(runId), loadDirectorConstraints(runId)]);
@@ -3301,6 +3393,28 @@ window.addEventListener("load", async () => {
     if (elements.emptyExampleButton) {
       elements.emptyExampleButton.addEventListener("click", previewExampleRun);
     }
+    if (elements.workbenchPublishButton) {
+      elements.workbenchPublishButton.addEventListener("click", () => {
+        const activeRun = state.activeRunDetail;
+        const hints = activeRun
+          ? {
+              title: workTitle(activeRun),
+              synopsis: activeRun.story_state?.summary || activeRun.latest_chapter_goal || "",
+            }
+          : null;
+        navigateStudio("/studio/theater");
+        window.storyTheater?.openPublishModal(state.activeRunId, hints);
+      });
+    }
+    window.addEventListener("studio:publish-status-changed", (event) => {
+      const detail = event.detail || {};
+      if (!detail.runId) return;
+      const normalized = { published: Boolean(detail.published), work: detail.work || null };
+      state.publishStatusCache[detail.runId] = normalized;
+      if (state.activeRunId === detail.runId) {
+        renderWorkbenchPublishState(state.activeRunDetail, normalized);
+      }
+    });
     elements.draftModelInput.addEventListener("input", updateReviewModelHint);
     elements.qualityModelInput.addEventListener("input", updateReviewModelHint);
     if (elements.resetModelsButton) {
