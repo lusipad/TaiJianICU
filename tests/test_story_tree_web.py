@@ -42,6 +42,12 @@ def test_sample_preview_opens_interactive_story_tree_with_media_and_export(tmp_p
     assert "story-theater.js" in page_resp.text
     assert 'id="theater"' in page_resp.text
 
+    # Bookshelf lists built-in playable sample even before any run exists
+    shelf_before = client.get("/api/theater/bookshelf")
+    assert shelf_before.status_code == 200
+    assert shelf_before.json()[0]["is_builtin_sample"] is True
+    assert shelf_before.json()[0]["unlocked_endings"] == 4
+
     # Open built-in sample preview without any API key
     preview_resp = client.post("/api/examples/sample_novel/preview-run")
     assert preview_resp.status_code == 201
@@ -53,6 +59,16 @@ def test_sample_preview_opens_interactive_story_tree_with_media_and_export(tmp_p
     assert tree["work_title"] == "雨夜追魂"
     assert tree["active_node_id"] == "node_ch3_warehouse"
     assert "node_ch3_tail" in tree["nodes"]
+    assert "node_ch4_true_end" in tree["nodes"]
+    assert tree["nodes"]["node_ch4_true_end"]["ending"]["tier"] == "true"
+
+    # Inline edit node text
+    edit_resp = client.post(
+        f"/api/runs/{run_id}/story-tree/nodes/node_ch3_tail/edit-text",
+        json={"text": "第三章 黑线捕头\n\n雨声更密，沈照按住袖中铜扣。", "title": "黑线捕头·修订"},
+    )
+    assert edit_resp.status_code == 200
+    assert edit_resp.json()["nodes"]["node_ch3_tail"]["title"] == "黑线捕头·修订"
 
     # Built-in Nano Banana cinematic art asset is attached and servable
     image_url = tree["nodes"]["node_ch3_warehouse"]["media"]["image_url"]
@@ -234,9 +250,27 @@ def test_story_tree_multi_candidate_branch_execution_completes_asynchronously(
     created_ids = [
         node["node_id"]
         for node in branch_resp.json()["nodes"].values()
-        if node["parent_id"] == "node_ch3_warehouse"
+        if node["parent_id"] == "node_ch3_warehouse" and node["status"] == "generating"
     ]
     assert len(created_ids) == 2
+
+    # Also test custom free-action ("4th choice") branching
+    free_resp = client.post(
+        f"/api/runs/{run_id}/story-tree/free-action",
+        json={
+            "parent_node_id": "node_ch3_gate",
+            "action_text": "故意将假黑玉抛进江心，诱使暗青锦现身。",
+            "auto_generate_image": True,
+        },
+    )
+    assert free_resp.status_code == 200
+    free_created = [
+        node["node_id"]
+        for node in free_resp.json()["nodes"].values()
+        if node["parent_id"] == "node_ch3_gate" and node["status"] == "generating"
+    ]
+    assert len(free_created) == 1
+    created_ids.extend(free_created)
 
     # Poll until both parallel candidate nodes and their auto-generated images finish
     final_tree = None

@@ -397,6 +397,35 @@ class WebStoryNodeBeatsRequest(BaseModel):
     beat_count: int = Field(default=3, ge=1, le=4)
 
 
+class WebStoryTreeFreeActionRequest(BaseModel):
+    parent_node_id: str
+    action_text: str = Field(min_length=2, max_length=600)
+    title: str = ""
+    auto_generate_image: bool = True
+    runtime_connection: WebRuntimeApiOverride | None = None
+    media_override: MediaRuntimeOverride | None = None
+
+
+class WebStoryNodeTextUpdateRequest(BaseModel):
+    text: str = Field(min_length=1)
+    title: str | None = None
+
+
+class WebTheaterBookshelfItem(BaseModel):
+    run_id: str | None = None
+    example_id: str | None = None
+    work_title: str
+    subtitle: str = ""
+    cover_url: str = "/static/theater/scene-yizhuan.jpg"
+    is_builtin_sample: bool = False
+    status: str = "ready"
+    node_count: int = 1
+    exploration_percent: int = 0
+    unlocked_endings: int = 0
+    active_clues: int = 0
+    updated_at: datetime | None = None
+
+
 class WebStoryTreeExport(BaseModel):
     work_title: str
     active_node_id: str

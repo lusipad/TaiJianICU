@@ -37,10 +37,13 @@ from webapp.models import (
     WebRunSummary,
     WebStoryNodeBeatsRequest,
     WebStoryNodeMediaRequest,
+    WebStoryNodeTextUpdateRequest,
     WebStoryTreeActivateRequest,
     WebStoryTreeBranchRequest,
     WebStoryTreeChoicesRequest,
     WebStoryTreeExport,
+    WebStoryTreeFreeActionRequest,
+    WebTheaterBookshelfItem,
     WebTrustRevisionNotesUpdate,
 )
 
@@ -442,6 +445,10 @@ def create_app(
     ) -> WebRunDetail:
         return app.state.run_manager.save_blind_challenge_rating(run_id, request)
 
+    @app.get("/api/theater/bookshelf", response_model=list[WebTheaterBookshelfItem])
+    async def list_theater_bookshelf() -> list[WebTheaterBookshelfItem]:
+        return app.state.run_manager.list_theater_bookshelf()
+
     @app.get("/api/runs/{run_id}/story-tree", response_model=StoryTree)
     async def get_story_tree(run_id: str) -> StoryTree:
         return app.state.run_manager.get_story_tree(run_id)
@@ -466,6 +473,21 @@ def create_app(
         request: WebStoryTreeBranchRequest,
     ) -> StoryTree:
         return app.state.run_manager.branch_story_tree(run_id, request)
+
+    @app.post("/api/runs/{run_id}/story-tree/free-action", response_model=StoryTree)
+    async def branch_story_tree_free_action(
+        run_id: str,
+        request: WebStoryTreeFreeActionRequest,
+    ) -> StoryTree:
+        return app.state.run_manager.branch_story_tree_free_action(run_id, request)
+
+    @app.post("/api/runs/{run_id}/story-tree/nodes/{node_id}/edit-text", response_model=StoryTree)
+    async def update_story_node_text(
+        run_id: str,
+        node_id: str,
+        request: WebStoryNodeTextUpdateRequest,
+    ) -> StoryTree:
+        return app.state.run_manager.update_story_node_text(run_id, node_id, request)
 
     @app.post("/api/runs/{run_id}/story-tree/visual-bible", response_model=StoryTree)
     async def save_story_tree_visual_bible(

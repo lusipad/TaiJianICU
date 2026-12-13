@@ -79,10 +79,13 @@ from webapp.models import (
     WebRuntimeConfig,
     WebStoryNodeBeatsRequest,
     WebStoryNodeMediaRequest,
+    WebStoryNodeTextUpdateRequest,
     WebStoryTreeActivateRequest,
     WebStoryTreeBranchRequest,
     WebStoryTreeChoicesRequest,
     WebStoryTreeExport,
+    WebStoryTreeFreeActionRequest,
+    WebTheaterBookshelfItem,
     WebTrustRevisionNotesUpdate,
 )
 
@@ -2124,7 +2127,10 @@ class WebRunManager:
         with self._story_tree_lock:
             existing = self._story_tree_store.load(session_dir)
             if existing is not None:
-                return existing
+                if run_id == "example-preview-sample_novel" and "node_ch4_true_end" not in existing.nodes:
+                    existing = None
+                else:
+                    return existing
 
             source_payload = self.get_run_source_text(run_id)
             work_title = (
@@ -2820,6 +2826,140 @@ class WebRunManager:
 
             self._story_tree_store.save(session_dir, fresh)
             return fresh
+
+    def branch_story_tree_free_action(
+        self,
+        run_id: str,
+        request: WebStoryTreeFreeActionRequest,
+    ) -> StoryTree:
+        current = self.get_run(run_id)
+        session_dir = self._session_dir(current.session_name)
+        tree = self.get_story_tree(run_id)
+        if request.parent_node_id not in tree.nodes:
+            raise ApiError(f"找不到父节点：{request.parent_node_id}", 404, "Not Found")
+        with self._story_tree_lock:
+            fresh = self._story_tree_store.load(session_dir) or tree
+            choice = self._story_tree_service.add_free_action_choice(
+                tree=fresh,
+                parent_node_id=request.parent_node_id,
+                action_text=request.action_text,
+                title=request.title,
+            )
+            self._story_tree_store.save(session_dir, fresh)
+        return self.branch_story_tree(
+            run_id,
+            WebStoryTreeBranchRequest(
+                parent_node_id=request.parent_node_id,
+                choice_ids=[choice.id],
+                user_note=request.action_text,
+                candidate_count=1,
+                auto_generate_image=request.auto_generate_image,
+                runtime_connection=request.runtime_connection,
+                media_override=request.media_override,
+            ),
+        )
+
+    def update_story_node_text(
+        self,
+        run_id: str,
+        node_id: str,
+        request: WebStoryNodeTextUpdateRequest,
+    ) -> StoryTree:
+        current = self.get_run(run_id)
+        session_dir = self._session_dir(current.session_name)
+        tree = self.get_story_tree(run_id)
+        if node_id not in tree.nodes:
+            raise ApiError(f"找不到剧情节点：{node_id}", 404, "Not Found")
+        with self._story_tree_lock:
+            fresh = self._story_tree_store.load(session_dir) or tree
+            self._story_tree_service.update_node_text(
+                tree=fresh,
+                node_id=node_id,
+                new_text=request.text,
+                new_title=request.title,
+            )
+            self._story_tree_store.save(session_dir, fresh)
+            return fresh
+
+    def list_theater_bookshelf(self) -> list[WebTheaterBookshelfItem]:
+        items: list[WebTheaterBookshelfItem] = []
+        sample_run_id = "example-preview-sample_novel"
+        with self._lock:
+            runs = sorted(self._runs.values(), key=lambda r: r.updated_at, reverse=True)
+
+        has_sample_run = any(run.id == sample_run_id for run in runs)
+        if not has_sample_run:
+            items.append(
+                WebTheaterBookshelfItem(
+                    run_id=None,
+                    example_id="sample_novel",
+                    work_title="雨夜追魂 · 完整互动影游版",
+                    subtitle="青石城雨夜悬疑 · 8幕分支 · 4种结局 · 免 Key 直接开演",
+                    cover_url="/static/theater/scene-yizhuan.jpg",
+                    is_builtin_sample=True,
+                    status="ready",
+                    node_count=8,
+                    exploration_percent=100,
+                    unlocked_endings=4,
+                    active_clues=4,
+                )
+            )
+
+        for run in runs:
+            session_dir = self._session_dir(run.session_name)
+            tree = self._story_tree_store.load(session_dir)
+            if tree is not None:
+                stats = tree.exploration_stats()
+                active = tree.nodes.get(tree.active_node_id)
+                cover = (
+                    (active.media.image_url if active and active.media.image_url else None)
+                    or (tree.nodes.get("root").media.image_url if tree.nodes.get("root") else None)
+                    or "/static/theater/scene-warehouse.jpg"
+                )
+                items.append(
+                    WebTheaterBookshelfItem(
+                        run_id=run.id,
+                        example_id="sample_novel" if run.id == sample_run_id else None,
+                        work_title=tree.work_title,
+                        subtitle=(
+                            f"当前章节：{active.title}"
+                            if active
+                            else (run.request.goal_hint or run.input_filename)
+                        ),
+                        cover_url=cover,
+                        is_builtin_sample=(run.id == sample_run_id),
+                        status=run.status,
+                        node_count=stats["node_count"],
+                        exploration_percent=stats["exploration_percent"],
+                        unlocked_endings=stats["unlocked_endings"],
+                        active_clues=stats["active_clues"],
+                        updated_at=tree.updated_at,
+                    )
+                )
+            else:
+                work_title = (
+                    (run.work_skill.work_title if run.work_skill else None)
+                    or Path(run.input_filename or run.session_name).stem
+                )
+                items.append(
+                    WebTheaterBookshelfItem(
+                        run_id=run.id,
+                        example_id="sample_novel" if run.id == sample_run_id else None,
+                        work_title=work_title,
+                        subtitle=run.request.goal_hint or f"第 {run.request.start_chapter} 章 · {run.status}",
+                        cover_url="/static/theater/scene-yizhuan.jpg"
+                        if run.id == sample_run_id
+                        else "/static/theater/scene-warehouse.jpg",
+                        is_builtin_sample=(run.id == sample_run_id),
+                        status=run.status,
+                        node_count=8 if run.id == sample_run_id else 1,
+                        exploration_percent=100 if run.id == sample_run_id else 0,
+                        unlocked_endings=4 if run.id == sample_run_id else 0,
+                        active_clues=4 if run.id == sample_run_id else 0,
+                        updated_at=run.updated_at,
+                    )
+                )
+        return items
 
     def export_story_tree_text(
         self,
