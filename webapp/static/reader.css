@@ -1437,7 +1437,7 @@ body.reader-play-body {
 }
 
 @media (max-width: 1180px) {
-  .stage-hud-badges {
+  .stage-hud-badges .r-badge:not(.is-fate) {
     display: none;
   }
 }
@@ -2525,6 +2525,146 @@ body.reader-play-body {
 .starmap-edge.is-fog {
   stroke: rgba(132, 197, 244, 0.25);
   stroke-dasharray: 5 6;
+}
+
+.starmap-edge.is-converge {
+  stroke: rgba(114, 214, 159, 0.58);
+  stroke-width: 2.2;
+  stroke-dasharray: 6 5;
+}
+
+/* Butterfly-Effect Echoes & Fate Flags Ledger */
+.stage-butterfly-echoes {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.stage-butterfly-echo {
+  display: grid;
+  gap: 3px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(221, 168, 114, 0.42);
+  background: linear-gradient(135deg, rgba(221, 168, 114, 0.14), rgba(14, 20, 32, 0.78));
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.stage-butterfly-echo strong {
+  color: #f6d5a9;
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+}
+
+.stage-butterfly-echo span {
+  color: rgba(247, 237, 226, 0.9);
+}
+
+.fate-flags-section {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(221, 168, 114, 0.28);
+  background: rgba(15, 20, 31, 0.78);
+  margin-bottom: 12px;
+}
+
+.fate-flags-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #f6d5a9;
+  font-size: 14px;
+}
+
+.fate-flags-tip {
+  margin: 0;
+  font-size: 12px;
+  color: var(--r-muted);
+  line-height: 1.5;
+}
+
+.fate-flags-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.fate-flag-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(8, 12, 20, 0.72);
+}
+
+.fate-flag-card.is-active {
+  border-color: rgba(114, 214, 159, 0.5);
+  background: rgba(16, 32, 28, 0.56);
+}
+
+.fate-flag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: #fcf3e8;
+}
+
+.fate-flag-card p {
+  margin: 0;
+  font-size: 12px;
+  color: rgba(235, 220, 205, 0.72);
+  line-height: 1.48;
+}
+
+.ending-fate-ledger {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(221, 168, 114, 0.28);
+  background: rgba(10, 14, 24, 0.72);
+  text-align: left;
+}
+
+.ending-fate-head {
+  font-size: 12px;
+  color: #f3cfa3;
+  font-weight: 600;
+}
+
+.ending-fate-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ending-fate-chip {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(235, 220, 205, 0.78);
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.ending-fate-chip:hover {
+  border-color: rgba(244, 210, 168, 0.7);
+  color: #fff3de;
+}
+
+.ending-fate-chip.is-active {
+  border-color: rgba(114, 214, 159, 0.62);
+  background: rgba(114, 214, 159, 0.16);
+  color: #c2f7d8;
 }
 
 .starmap-node {

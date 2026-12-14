@@ -561,8 +561,28 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     visitedNodes: new Set(),
     unlockedEndings: new Set(),
     collectedClues: new Set(),
+    fateFlags: new Set(),
     memorySaves: {{ auto: null, slots: [null, null, null] }}
   }};
+
+  function applyOfflineFlags(grants, clears) {{
+    (clears || []).forEach(id => {{ if (id) state.fateFlags.delete(id); }});
+    (grants || []).forEach(id => {{ if (id) state.fateFlags.add(id); }});
+  }}
+
+  function resolveOfflineEnding(node) {{
+    if (!node || !node.ending) return null;
+    const variants = node.ending_variants || [];
+    const activeCount = state.fateFlags.size;
+    for (const v of variants) {{
+      if (!v) continue;
+      const reqOk = !(v.required_flags || []).length || v.required_flags.every(f => state.fateFlags.has(f));
+      const anyOk = !(v.any_flags || []).length || v.any_flags.some(f => state.fateFlags.has(f));
+      const minOk = !Number(v.min_flags || 0) || activeCount >= Number(v.min_flags || 0);
+      if (reqOk && anyOk && minOk) return v;
+    }}
+    return node.ending;
+  }}
 
   // Safe localStorage wrapper (handles file:// restrictions)
   function readStore() {{
@@ -879,6 +899,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
           showToast("线索不足：请先在其他支线搜集关键铁证以解锁此选项。");
           return;
         }}
+        applyOfflineFlags(choice.grants_flags, choice.clears_flags);
         enterNode(targetId, 0, true);
       }});
       panel.appendChild(btn);
@@ -887,17 +908,24 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   }}
 
   function renderEndingCurtain(node) {{
-    if (!node.ending) return;
-    state.unlockedEndings.add(node.node_id);
+    const eff = resolveOfflineEnding(node);
+    if (!eff) return;
+    state.unlockedEndings.add(eff.ending_code || node.node_id);
     autoSave();
     const totalNodes = Object.keys(NODES).length;
-    const totalEndings = Object.values(NODES).filter(n => n && n.ending).length;
+    const endingCodes = new Set();
+    Object.values(NODES).forEach(n => {{
+      if (!n) return;
+      if (n.ending) endingCodes.add(n.ending.ending_code || n.node_id);
+      (n.ending_variants || []).forEach(v => {{ if (v && v.ending_code) endingCodes.add(v.ending_code); }});
+    }});
+    const totalEndings = endingCodes.size;
     const allClues = new Set();
     Object.values(NODES).forEach(n => (n.clues || []).forEach(c => allClues.add(c.clue_id)));
 
-    document.getElementById("ending-tier").textContent = node.ending.ending_code || String(node.ending.tier || "ENDING").toUpperCase();
-    document.getElementById("ending-title").textContent = node.ending.title || node.title;
-    document.getElementById("ending-epilogue").textContent = node.ending.epilogue || node.summary || "";
+    document.getElementById("ending-tier").textContent = eff.ending_code || String(eff.tier || "ENDING").toUpperCase();
+    document.getElementById("ending-title").textContent = eff.title || node.title;
+    document.getElementById("ending-epilogue").textContent = eff.epilogue || node.summary || "";
     document.getElementById("ending-stats").innerHTML =
       '<div class="stat-box"><div class="stat-num">' + state.visitedNodes.size + '/' + totalNodes + '</div><div class="stat-cap">已探索节点</div></div>' +
       '<div class="stat-box"><div class="stat-num">' + state.unlockedEndings.size + '/' + Math.max(1, totalEndings) + '</div><div class="stat-cap">已解锁结局</div></div>' +
@@ -984,6 +1012,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     }} else {{
       const ready = getReadyOfflineChoices(node);
       if (ready.length === 1 && !ready[0].locked) {{
+        applyOfflineFlags(ready[0].choice.grants_flags, ready[0].choice.clears_flags);
         enterNode(ready[0].targetId, 0, true);
       }} else if (ready.length > 0) {{
         renderChoices(node);
@@ -996,6 +1025,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     if (!node) return;
     state.nodeId = nodeId;
     state.visitedNodes.add(nodeId);
+    applyOfflineFlags(node.grants_flags, []);
     const newlyFound = [];
     (node.clues || []).forEach(c => {{
       if (c && c.clue_id && !state.collectedClues.has(c.clue_id)) {{
@@ -1003,8 +1033,9 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
         newlyFound.push(c.name);
       }}
     }});
-    if (node.ending) {{
-      state.unlockedEndings.add(nodeId);
+    const effEnding = resolveOfflineEnding(node);
+    if (effEnding) {{
+      state.unlockedEndings.add(effEnding.ending_code || nodeId);
     }}
     state.lines = splitParagraphs(node.text);
     if (!state.lines.length) state.lines = [node.summary || node.title || ""];
@@ -1033,6 +1064,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
       visitedNodes: Array.from(state.visitedNodes),
       unlockedEndings: Array.from(state.unlockedEndings),
       collectedClues: Array.from(state.collectedClues),
+      fateFlags: Array.from(state.fateFlags),
       savedAt: new Date().toLocaleString("zh-CN")
     }};
   }}
@@ -1042,6 +1074,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     state.visitedNodes = new Set(snap.visitedNodes || [snap.nodeId]);
     state.unlockedEndings = new Set(snap.unlockedEndings || []);
     state.collectedClues = new Set(snap.collectedClues || []);
+    state.fateFlags = new Set(snap.fateFlags || []);
     enterNode(snap.nodeId, snap.lineIndex || 0, false);
   }}
 

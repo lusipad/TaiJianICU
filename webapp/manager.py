@@ -2239,6 +2239,7 @@ class WebRunManager:
                 elif run_id == "example-preview-honglou_dream" and (
                     "node_hl_ch120" not in existing.nodes
                     or len(existing.visual_bible.character_anchors) < 6
+                    or len(existing.fate_flags) < 4
                 ):
                     existing = None
                 else:
@@ -3039,7 +3040,7 @@ class WebRunManager:
                     run_id=None,
                     example_id="honglou_dream",
                     work_title="红楼梦·后四十回全本 · 互动影游",
-                    subtitle="第81–120回全本（28.6万字）· 44幕5重结局 · 任意回目自由分岔",
+                    subtitle="第81–120回全本（28.6万字）· 4处因果插幕 · 第120回5重动态终局",
                     cover_url="/static/theater/scene-honglou-xiaoxiang.jpg",
                     is_builtin_sample=True,
                     status="ready",

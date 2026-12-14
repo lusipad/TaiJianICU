@@ -8,9 +8,12 @@ from pathlib import Path
 from core.models.story_tree import (
     CharacterVisualAnchor,
     StoryBranchNode,
+    StoryButterflyEcho,
     StoryChoiceOption,
     StoryClueItem,
     StoryEndingInfo,
+    StoryEndingVariant,
+    StoryFateFlagDef,
     StoryNodeMedia,
     StoryRelationshipState,
     StoryTree,
@@ -351,197 +354,405 @@ def build_honglou_complete_tree(
         ),
     }
 
-    # 4 playable alternate-history branch endings attached to iconic chapters
+    # 4 tree-level butterfly-effect fate flags that accumulate across the 40-chapter journey
+    # and dynamically reshape the Chapter 120 grand finale.
+    fate_flags: list[StoryFateFlagDef] = [
+        StoryFateFlagDef(
+            flag_id="hl_flag_saved_yingchun",
+            label="迎春脱劫 · 荣府断尾",
+            summary="第八十四回携癸丑年虚契请北静王斡旋，救迎春和离归园并提前清查外债。",
+            source_node_id="node_hl_ch84",
+            source_chapter=84,
+        ),
+        StoryFateFlagDef(
+            flag_id="hl_flag_mushi_vow",
+            label="木石明盟 · 暗备归舟",
+            summary="第八十九回闻听婚盟风声时当面自明心志，携旧诗帕托探春暗备南下商船。",
+            source_node_id="node_hl_ch89",
+            source_chapter=89,
+        ),
+        StoryFateFlagDef(
+            flag_id="hl_flag_kept_handkerchief",
+            label="绛珠留春 · 潇湘续灯",
+            summary="第一百零二回还帕诀别前夜破礼法冲入潇湘馆，拦下旧帕稳住黛玉一线生机。",
+            source_node_id="node_hl_ch102",
+            source_chapter=102,
+        ),
+        StoryFateFlagDef(
+            flag_id="hl_flag_return_hearth",
+            label="寒渡归灯 · 白屋守岁",
+            summary="第一百零五回感念宝钗白屋支户之义，收起绝尘之念，许下红尘守灯之约。",
+            source_node_id="node_hl_ch105",
+            source_chapter=105,
+        ),
+    ]
+
+    # Downstream butterfly-effect echoes displayed when the player carries matching fate flags
+    chapter_echoes: dict[int, list[StoryButterflyEcho]] = {
+        85: [
+            StoryButterflyEcho(
+                flag_id="hl_flag_saved_yingchun",
+                title="蝴蝶效应 · 迎春脱劫",
+                note="因你在第八十四回携虚契请北静王斡旋，孙府来人虽仍口出恶言，紫菱洲却已暗得王府递话，二姑娘生机未绝。",
+            )
+        ],
+        90: [
+            StoryButterflyEcho(
+                flag_id="hl_flag_mushi_vow",
+                title="蝴蝶效应 · 木石明盟",
+                note="前夜你在潇湘馆立下明誓并托探春暗备南舟，黛玉枕畔重新藏好旧诗帕，病中竟添了几分盼头。",
+            )
+        ],
+        97: [
+            StoryButterflyEcho(
+                flag_id="hl_flag_saved_yingchun",
+                title="蝴蝶效应 · 荣府断尾",
+                note="官差查封外库之际，因第八十四回探春已早清癸丑年军马虚账并上折自陈，此番风波虽削去繁华，内宅却暗留了一线元气。",
+            )
+        ],
+        103: [
+            StoryButterflyEcho(
+                flag_id="hl_flag_kept_handkerchief",
+                title="蝴蝶效应 · 绛珠留春",
+                note="因前夜你闯入潇湘馆拦下旧帕并请老太医连夜施方，诗匣未烬，紫鹃暗报林姑娘昨夜脉象竟稳住了半分。",
+            )
+        ],
+        106: [
+            StoryButterflyEcho(
+                flag_id="hl_flag_return_hearth",
+                title="蝴蝶效应 · 寒渡归灯",
+                note="你未在残烛前决绝弃去玉匣，白屋案头那一盏青灯正静静为你留着人间余温。",
+            )
+        ],
+        116: [
+            StoryButterflyEcho(
+                flag_id="hl_flag_saved_yingchun",
+                title="因果汇聚 · 残园犹存薪火",
+                note="大观园冬雪虽深，但因你当年救下迎春、早清外债，旧宅书卷与半数薄田犹在，终局已悄然松动。",
+            ),
+            StoryButterflyEcho(
+                flag_id="hl_flag_mushi_vow",
+                title="因果汇聚 · 姑苏归舟未忘",
+                note="探春托人捎来的江南旧宅契纸仍贴身收着，木石前盟的一缕生机正指向第一百二十回的改命终局。",
+            ),
+            StoryButterflyEcho(
+                flag_id="hl_flag_kept_handkerchief",
+                title="因果汇聚 · 潇湘灯影长明",
+                note="那方被你亲手拦下的二尺旧诗绢帕，正在悄悄改写顽石最后的归宿。",
+            ),
+            StoryButterflyEcho(
+                flag_id="hl_flag_return_hearth",
+                title="因果汇聚 · 红尘灯火可亲",
+                note="寒夜里想起白屋守岁的宝钗，顽石心中已不再只剩大荒冷雪。",
+            ),
+        ],
+    }
+
+    # 4 playable Butterfly-Effect Convergence Interludes attached to iconic chapters.
+    # Instead of prematurely ending the 40-chapter novel, each interlude records a Fate Flag
+    # and converges smoothly back into the next chapter, reshaping the Chapter 120 grand finale.
+    crossroad_flag_map: dict[int, str] = {
+        84: "hl_flag_saved_yingchun",
+        89: "hl_flag_mushi_vow",
+        102: "hl_flag_kept_handkerchief",
+        105: "hl_flag_return_hearth",
+    }
+
     alt_branches: dict[int, tuple[StoryChoiceOption, StoryBranchNode]] = {
         84: (
             StoryChoiceOption(
                 id="hl_alt_choice_save_yingchun",
-                title="✦ 改写宿命 · 携旧账密访北静王，救迎春和离归园",
-                tone_tag="隐结局支线 · 断腕救妹",
+                title="✦ 改写因果 · 携旧账密访北静王，救迎春和离归园",
+                tone_tag="蝴蝶效应插幕 · 迎春脱劫",
                 emotional_direction="不坐视二姐姐沉沦狼穴，连夜偕探春、宝钗核对癸丑年虚契，请北静王斡旋清账断尾。",
-                character_focus=["贾宝玉", "薛宝钗"],
-                hook_excerpt="若在第八十四回便趁势斩断外债毒瘤、压孙绍祖画押和离，大观园是否还能留下一脉生机？",
-                consequences=["偏离原著悲剧正史", "解锁佳结局《探春擎天，残园存火》"],
+                character_focus=["贾宝玉", "贾探春", "贾迎春"],
+                hook_excerpt="若在第八十四回便趁势斩断外债毒瘤、暗请北静王斡旋救回迎春，这道因果将一路改写至第一百二十回大结局……",
+                consequences=[
+                    "写入命运因果【迎春脱劫 · 荣府断尾】（影响第 120 回最终结局）",
+                    "读完因果插幕后顺滑回归第八十五回继续全本",
+                ],
                 preview_image_url="/static/theater/scene-honglou-ziling.jpg",
-                child_node_ids=["node_hl_alt_save_yingchun"],
+                grants_flags=["hl_flag_saved_yingchun"],
+                child_node_ids=["node_hl_interlude_84"],
             ),
             StoryBranchNode(
-                node_id="node_hl_alt_save_yingchun",
+                node_id="node_hl_interlude_84",
                 parent_id="node_hl_ch84",
                 choice_id="hl_alt_choice_save_yingchun",
-                choice_title="✦ 改写宿命 · 携旧账密访北静王，救迎春和离归园",
-                chapter_number=85,
-                title="改写终章 · 探春擎天，残园存火",
-                chapter_subtitle="支线佳结局 · 北静王斡旋断假契 · 迎春和离归紫菱",
-                branch_label="✦ 改写佳结局 · 残园存火",
+                choice_title="✦ 改写因果 · 携旧账密访北静王，救迎春和离归园",
+                chapter_number=84,
+                title="因果插幕 · 探春擎天清旧债，迎春暗契脱狼穴",
+                chapter_subtitle="命运改写插幕（第 84 → 85 回）· 写入因果【迎春脱劫】",
+                branch_label="✦ 因果插幕 · 迎春脱劫",
                 status="completed",
                 text=(
-                    "改写回 探春擎天清旧债 迎春和离归紫菱\n\n"
+                    "因果插幕 探春擎天清旧债 迎春暗契脱狼穴\n\n"
                     "读罢迎春血书那夜，宝玉没有再躲回怡红院落泪，而是连夜携着那封染泪残笺敲开了秋爽斋的门。探春与宝钗灯下细检库房癸丑年旧档，果然查出孙绍祖当年那张五千两借据原系大同军马草料虚账，且外头放债暗线已有御史台风声。\n\n"
-                    "次日五更，宝玉怀揣真契抄本与平儿暗送的亏空明细，孤身叩开北静王府角门。水溶展卷长叹：「荣宁诸君之中，竟是三姑娘与宝玉先见此劫！」\n\n"
-                    "不出十日，贾政在北静王与探春力谏下主动上折自陈失察之罪，变卖半数浮华庄田补足官项；北静王府长史更亲持涂改假契直抵孙府，逼得孙绍祖汗流浃背画押和离。那日午后，一顶素色青轿稳稳停在紫菱洲石桥前，迎春扶着绣橘走下轿来，众姊妹围在缀锦楼前哭作一团。\n\n"
-                    "这一番壮士断腕虽叫荣国府削去半爵、褪尽往日烈火烹油的排场，却在岁末风雪来袭前保住了宁荣街朱门未贴封条。粗茶淡饭的大观园里，青竹依旧在雪中挺立，替众芳留住了一炉不灭的微火。"
+                    "次日五更，宝玉怀揣真契抄本与平儿暗送的亏空明细，孤身叩开北静王府角门。水溶展卷长叹：「荣宁诸君之中，竟是三姑娘与宝玉先见此劫！既如此，本王替你们递一道暗折，先把孙家那张假契按住。」\n\n"
+                    "三日后，北静王府长史亲持涂改假契抄本入孙府问话，孙绍祖汗流浃背，不敢再肆意磋磨迎春；探春亦趁势劝动贾政暗中清理几处最险的放债暗账，将荣府原本注定全军覆没的暗火悄然压下三分。\n\n"
+                    "荣宁二府的百年积弊虽非一夜可除，后文风波仍将接踵而至，可紫菱洲头那一缕本该香消玉殒的微命已被你亲手挽住——这道因果种子，将在第一百二十回终局时结出截然不同的果实。"
                 ),
-                summary="在第八十四回力挽狂澜：携真契请北静王斡旋清账断尾，救回迎春和离归园，荣府免遭抄没。",
+                summary="在第八十四回携虚契密访北静王、助探春提前清账并保住迎春生机；写入因果【迎春脱劫】后回归第八十五回。",
                 media=_media("/static/theater/scene-honglou-ziling.jpg"),
                 ambience_preset="dawn_tension",
-                consequence_notices=["✦ 已解锁改写佳结局：探春擎天，残园存火"],
+                consequence_notices=[
+                    "✦ 已写入命运因果：迎春脱劫 · 荣府断尾",
+                    "后续关键回次与第 120 回最终结局将受此因果影响",
+                ],
+                grants_flags=["hl_flag_saved_yingchun"],
+                converges_to_node_id="node_hl_ch85",
                 relationships=[
-                    StoryRelationshipState(character_name="林黛玉", trust=5, tension=1, mood="园中安稳，病势渐缓"),
-                    StoryRelationshipState(character_name="薛宝钗", trust=5, tension=1, mood="同心治家，敬佩明断"),
-                    StoryRelationshipState(character_name="贾探春", trust=5, tension=0, mood="力挽狂澜，不负巾帼"),
-                    StoryRelationshipState(character_name="王熙凤", trust=3, tension=2, mood="卸下重担，静养知省"),
+                    StoryRelationshipState(character_name="林黛玉", trust=5, tension=2, mood="闻二姐姐脱险，稍安惊心"),
+                    StoryRelationshipState(character_name="薛宝钗", trust=5, tension=1, mood="同心核账，钦佩明断"),
+                    StoryRelationshipState(character_name="贾探春", trust=5, tension=1, mood="壮士断腕，暗留生机"),
+                    StoryRelationshipState(character_name="贾迎春", trust=5, tension=2, mood="绝处逢生，泪谢兄妹"),
                 ],
                 clues=[milestone_clues[81], milestone_clues[84]],
-                ending=StoryEndingInfo(
-                    ending_code="hl_ending_alt_reform",
-                    title="探春擎天，残园存火",
-                    tier="good",
-                    epilogue="你在第八十四回迎春血书之际果断破局，助探春斩断外债毒瘤、救回二姐姐。点击「世界线星图」可随时回到第八十四回，继续品读后四十回原著全本。",
-                ),
+                beats=[
+                    StoryVisualBeat(
+                        beat_id="hl_int84_b1",
+                        label="秋爽斋夜核旧账 · 叩开北静王府",
+                        start_paragraph=0,
+                        camera_note="灯下核对癸丑年虚契，紫菱洲暗迎生机",
+                        focus_characters=["贾探春", "贾宝玉"],
+                        media=_media("/static/theater/scene-honglou-ziling.jpg"),
+                    )
+                ],
+                choices=[
+                    StoryChoiceOption(
+                        id="hl_rejoin_after_84",
+                        title="顺承此因果 · 继续第八十五回 →",
+                        tone_tag="回归主线 · 携带因果【迎春脱劫】",
+                        emotional_direction="带着已埋下的救妹清账因果，继续推进后四十回正文。",
+                        character_focus=["贾宝玉", "贾探春"],
+                        hook_excerpt="命运的齿轮已悄然偏转，继续进入第八十五回，静待蝴蝶效应在后文与终局显现。",
+                        consequences=["保留因果【迎春脱劫】", "进入第八十五回完整正文"],
+                        preview_image_url="/static/theater/scene-honglou-midautumn.jpg",
+                        child_node_ids=["node_hl_ch85"],
+                    )
+                ],
             ),
         ),
         89: (
             StoryChoiceOption(
                 id="hl_alt_choice_south_escape",
-                title="✦ 改写宿命 · 携旧帕破金盟，趁雪夜护黛玉泛舟南归",
-                tone_tag="隐结局支线 · 木石圆满",
-                emotional_direction="闻听慈闱暗许婚盟，不待黛玉泪尽病重，携旧题诗绢帕借探春商船护她离开京城。",
+                title="✦ 改写因果 · 赴潇湘自明木石心志，托探春暗备南归舟",
+                tone_tag="蝴蝶效应插幕 · 木石明盟",
+                emotional_direction="闻听慈闱暗许婚盟，不等误会酿成绝症，亲携旧题诗绢帕赴潇湘明誓，并托探春暗留江南退路。",
                 character_focus=["贾宝玉", "林黛玉"],
-                hook_excerpt="若在第八十九回风声初漏时便毅然弃去浮名，陪林妹妹泛舟南下姑苏烟雨……",
-                consequences=["改写木石前盟悲剧", "解锁佳结局《潇湘泛舟，南归烟雨》"],
+                hook_excerpt="若在第八十九回风声初漏时便把心里话明明白白告诉林妹妹，并为她留好南归姑苏的后路……",
+                consequences=[
+                    "写入命运因果【木石明盟 · 暗备归舟】（影响第 120 回最终结局）",
+                    "读完因果插幕后顺滑回归第九十回继续全本",
+                ],
                 preview_image_url="/static/theater/scene-honglou-xiaoxiang.jpg",
-                child_node_ids=["node_hl_alt_south_escape"],
+                grants_flags=["hl_flag_mushi_vow"],
+                child_node_ids=["node_hl_interlude_89"],
             ),
             StoryBranchNode(
-                node_id="node_hl_alt_south_escape",
+                node_id="node_hl_interlude_89",
                 parent_id="node_hl_ch89",
                 choice_id="hl_alt_choice_south_escape",
-                choice_title="✦ 改写宿命 · 携旧帕破金盟，趁雪夜护黛玉泛舟南归",
-                chapter_number=90,
-                title="改写终章 · 潇湘泛舟，南归烟雨",
-                chapter_subtitle="支线佳结局 · 识破婚盟弃虚名 · 姑苏竹院伴诗书",
-                branch_label="✦ 改写佳结局 · 潇湘南归",
+                choice_title="✦ 改写因果 · 赴潇湘自明木石心志，托探春暗备南归舟",
+                chapter_number=89,
+                title="因果插幕 · 潇湘夜誓明木石，通州暗契备归舟",
+                chapter_subtitle="命运改写插幕（第 89 → 90 回）· 写入因果【木石明盟】",
+                branch_label="✦ 因果插幕 · 木石明盟",
                 status="completed",
                 text=(
-                    "改写回 破金盟雪夜离朱门 泛扁舟烟雨归姑苏\n\n"
-                    "听见暖阁暗议婚盟那夜，宝玉没有再等命运发落。他径赴潇湘馆，折下窗瓶青竹一分为二，又捧出那方二尺旧题诗绢帕，郑重对黛玉与紫鹃道：「这府里真到了急眼时，谁也护不住咱们。姑苏林家旧宅尚有薄田，三妹妹已替咱们暗备了南下商船——妹妹若信我，今夜便随我走！」\n\n"
-                    "三更细雪中，后角门悄然开启。探春亲自送至通州运河码头，将细软与江南旧宅契纸塞入紫鹃手中，含泪笑道：「二哥哥这一去虽再不是富贵公子，可比困在将倾的大牢里强百倍。林姐姐回江南水土调养，定能康健。」\n\n"
-                    "乌篷船竹篙一点，缓缓没入茫茫水雾。翌年暮春，姑苏临水小院里新翠湘竹摇曳在细雨中，案头摊着补完的诗稿与泛黄旧帕。黛玉病容渐褪，含笑听宝玉轻念新词——原来世间最难得的，是在风雪未落前，敢为所爱弃去虚名的那一念清醒。"
+                    "因果插幕 潇湘夜誓明木石 通州暗契备归舟\n\n"
+                    "听见暖阁暗议婚盟那夜，宝玉没有再傻傻瞒着。他冒雨径赴潇湘馆，折下窗瓶青竹一分为二，又捧出那方二尺旧题诗绢帕，当着紫鹃的面郑重对黛玉道：「府里近来风声虽乱，可我心里除了妹妹再无旁人。妹妹千万别胡思乱想伤了身子！」\n\n"
+                    "黛玉先是一怔，旋即泪珠滚落，却不是往日的绝望冷泪，低声嗔道：「你只管说得好听，真到长辈发话那日，你又拿什么去争？」\n\n"
+                    "宝玉从袖中取出一纸印着姑苏旧宅地界的文契——原是他早托探春借南下商号暗中核清的林家旧产与一艘随时可启航的运河商船凭证。「若真到了容不下咱们的那一天，我便弃了这身富贵浮名，陪妹妹南归姑苏养病。这一遭，绝不叫你孤零零一个人咽泪！」\n\n"
+                    "窗外雨打湘竹依旧凄清，可潇湘馆里的孤灯却破天荒亮得安稳。这份明誓与暗备的江南归舟，已为第一百二十回的最终归宿埋下了改命的伏笔。"
                 ),
-                summary="在第八十九回闻讯果断携黛玉乘船南归姑苏，逃离金玉暗局与抄家风波，终成木石前盟。",
+                summary="第八十九回宝玉冒雨赴潇湘馆自明木石心志并暗备姑苏退路；写入因果【木石明盟】后回归第九十回。",
                 media=_media("/static/theater/scene-honglou-xiaoxiang.jpg"),
                 ambience_preset="rain_night",
-                consequence_notices=["✦ 已解锁改写佳结局：潇湘泛舟，南归烟雨"],
+                consequence_notices=[
+                    "✦ 已写入命运因果：木石明盟 · 暗备归舟",
+                    "后续关键回次与第 120 回最终结局将受此因果影响",
+                ],
+                grants_flags=["hl_flag_mushi_vow"],
+                converges_to_node_id="node_hl_ch90",
                 relationships=[
-                    StoryRelationshipState(character_name="林黛玉", trust=5, tension=0, mood="江南烟雨，病愈心安"),
-                    StoryRelationshipState(character_name="薛宝钗", trust=3, tension=1, mood="闻讯默叹，各自安好"),
-                    StoryRelationshipState(character_name="贾探春", trust=5, tension=1, mood="尺素常通，欣慰知己"),
-                    StoryRelationshipState(character_name="王熙凤", trust=1, tension=3, mood="机关落空，徒留长叹"),
+                    StoryRelationshipState(character_name="林黛玉", trust=5, tension=1, mood="得闻明誓，病中生望"),
+                    StoryRelationshipState(character_name="薛宝钗", trust=4, tension=2, mood="微察其志，默然体谅"),
+                    StoryRelationshipState(character_name="贾探春", trust=5, tension=1, mood="暗备南舟，义气相助"),
+                    StoryRelationshipState(character_name="王熙凤", trust=2, tension=4, mood="机关难料，暗自惊心"),
                 ],
                 clues=[milestone_clues[81], milestone_clues[84], milestone_clues[89]],
-                ending=StoryEndingInfo(
-                    ending_code="hl_ending_alt_south",
-                    title="潇湘泛舟，南归烟雨",
-                    tier="good",
-                    epilogue="你在第八十九回改写了木石前盟的悲剧，让黛玉得以重归江南烟雨。随时可在「世界线星图」回到第八十九回，继续阅读完整后四十回正史。",
-                ),
+                beats=[
+                    StoryVisualBeat(
+                        beat_id="hl_int89_b1",
+                        label="潇湘雨夜明誓 · 暗藏姑苏归舟契",
+                        start_paragraph=0,
+                        camera_note="潇湘馆孤灯雨夜，二人执帕明心",
+                        focus_characters=["林黛玉", "贾宝玉"],
+                        media=_media("/static/theater/scene-honglou-xiaoxiang.jpg"),
+                    )
+                ],
+                choices=[
+                    StoryChoiceOption(
+                        id="hl_rejoin_after_89",
+                        title="顺承此因果 · 继续第九十回 →",
+                        tone_tag="回归主线 · 携带因果【木石明盟】",
+                        emotional_direction="怀揣潇湘夜誓与江南归舟暗契，继续推进后四十回正文。",
+                        character_focus=["贾宝玉", "林黛玉"],
+                        hook_excerpt="潇湘馆药火未冷，继续进入第九十回，看这份木石明盟如何在后文暗中改写终局。",
+                        consequences=["保留因果【木石明盟】", "进入第九十回完整正文"],
+                        preview_image_url="/static/theater/scene-honglou-yaolu.jpg",
+                        child_node_ids=["node_hl_ch90"],
+                    )
+                ],
             ),
         ),
         102: (
             StoryChoiceOption(
                 id="hl_alt_choice_keep_daiyu",
-                title="✦ 改写宿命 · 破礼法冲入潇湘馆，拦下旧帕共守残灯",
-                tone_tag="隐结局支线 · 逆天护芳",
-                emotional_direction="在第一百零二回黛玉还帕泪尽前夕破开层层阻拦，亲赴潇湘馆守在她榻前拒不离步。",
+                title="✦ 改写因果 · 破礼法冲入潇湘馆，拦下旧帕请医续命",
+                tone_tag="蝴蝶效应插幕 · 绛珠留春",
+                emotional_direction="在第一百零二回黛玉还帕泪尽前夕破开层层阻拦，亲赴潇湘馆拦下旧帕并延请良医连夜施方。",
                 character_focus=["贾宝玉", "林黛玉"],
                 hook_excerpt="若那夜宝玉不再被礼法与病魇困住，硬生生撞开潇湘馆的门，接住她递来的那方旧帕……",
-                consequences=["改写绛珠泪尽诀别", "解锁佳结局《潇湘不灭，竹影长守》"],
-                preview_image_url="/static/theater/scene-honglou-xiaoxiang.jpg",
-                child_node_ids=["node_hl_alt_keep_daiyu"],
+                consequences=[
+                    "写入命运因果【绛珠留春 · 潇湘续灯】（影响第 120 回最终结局）",
+                    "读完因果插幕后顺滑回归第一百零三回继续全本",
+                ],
+                preview_image_url="/static/theater/scene-honglou-yaolu.jpg",
+                grants_flags=["hl_flag_kept_handkerchief"],
+                child_node_ids=["node_hl_interlude_102"],
             ),
             StoryBranchNode(
-                node_id="node_hl_alt_keep_daiyu",
+                node_id="node_hl_interlude_102",
                 parent_id="node_hl_ch102",
                 choice_id="hl_alt_choice_keep_daiyu",
-                choice_title="✦ 改写宿命 · 破礼法冲入潇湘馆，拦下旧帕共守残灯",
-                chapter_number=103,
-                title="改写终章 · 潇湘不灭，竹影长守",
-                chapter_subtitle="支线佳结局 · 踏破礼法拦还帕 · 孤灯相依度寒冬",
-                branch_label="✦ 改写佳结局 · 竹影长守",
+                choice_title="✦ 改写因果 · 破礼法冲入潇湘馆，拦下旧帕请医续命",
+                chapter_number=102,
+                title="因果插幕 · 破礼法闯潇湘馆，拦旧帕续绛珠春",
+                chapter_subtitle="命运改写插幕（第 102 → 103 回）· 写入因果【绛珠留春】",
+                branch_label="✦ 因果插幕 · 绛珠留春",
                 status="completed",
                 text=(
-                    "改写回 破礼法宝玉守潇湘 留残灯绛珠续微命\n\n"
-                    "听说紫鹃送还那方旧题诗绢帕，宝玉竟如大梦初醒，甩开拦在廊下的婆子丫鬟，顶着彻骨寒风直闯潇湘馆。推开雕花木门时，黛玉正靠在孤灯下喘息，面前的青竹诗匣才刚刚合上。\n\n"
+                    "因果插幕 破礼法闯潇湘馆 拦旧帕续绛珠春\n\n"
+                    "听说紫鹃送还那方旧题诗绢帕，宝玉如大梦初醒，甩开拦在廊下的婆子丫鬟，顶着彻骨寒风直闯潇湘馆。推开雕花木门时，黛玉正靠在孤灯下喘息，面前的青竹诗匣才刚刚合上。\n\n"
                     "「妹妹，这帕子我不要你还！」宝玉扑到榻前，将她冰凉的手紧紧捂在掌心，眼泪滚落在月白衾被上，「什么金玉良缘、什么富贵门第，如今荣府都已抄得干干净净，还有什么礼法能拦着我守在你身边？你若不肯活，我便带着这块顽石一起化作灰尘！」\n\n"
-                    "黛玉怔怔望着他，原本已熄了一半的眼神竟缓缓重新聚起微光。紫鹃连忙端来温热的参汤，哭着劝道：「姑娘快喝一口罢，二爷这回是真的明白过来了！」\n\n"
-                    "那夜潇湘馆的灯火彻夜未灭。次日宝玉当着贾政与王夫人磕头明志，宝钗亦宽怀成全，退还金锁婚议。虽从此布衣粗食、迁居城南小院，可每逢秋雨打竹，灯下读书吟诗的，终究还是那两个人。"
+                    "黛玉怔怔望着他，原本已熄了一半的眼神竟缓缓重新聚起微光。紫鹃连忙端来温热的参汤，连声唤人去请城中善治肺疾的老太医；宝钗闻讯赶来，竟也二话不说取出薛家珍藏多年的老山参相助。\n\n"
+                    "那夜潇湘馆的灯火彻夜未灭，诗匣终究没有付之一炬。虽荣府倾颓的大势仍旧如山压顶，可绛珠仙草的一线微命已被稳住，正静待第一百二十回最终的命运结算。"
                 ),
-                summary="在第一百零二回还帕诀别之际冲破阻拦守住黛玉，获宝钗宽怀成全，两人布衣相守城南小院。",
-                media=_media("/static/theater/scene-honglou-xiaoxiang.jpg"),
+                summary="第一百零二回宝玉冲破阻拦守住黛玉、拦下旧帕并延医稳住病势；写入因果【绛珠留春】后回归第一百零三回。",
+                media=_media("/static/theater/scene-honglou-yaolu.jpg"),
                 ambience_preset="rain_night",
-                consequence_notices=["✦ 已解锁改写佳结局：潇湘不灭，竹影长守"],
+                consequence_notices=[
+                    "✦ 已写入命运因果：绛珠留春 · 潇湘续灯",
+                    "后续关键回次与第 120 回最终结局将受此因果影响",
+                ],
+                grants_flags=["hl_flag_kept_handkerchief"],
+                converges_to_node_id="node_hl_ch103",
                 relationships=[
-                    StoryRelationshipState(character_name="林黛玉", trust=5, tension=0, mood="破镜重圆，残灯续命"),
-                    StoryRelationshipState(character_name="薛宝钗", trust=4, tension=1, mood="大度成全，各得其所"),
-                    StoryRelationshipState(character_name="贾探春", trust=5, tension=1, mood="远海闻喜，遥寄锦书"),
-                    StoryRelationshipState(character_name="王熙凤", trust=1, tension=2, mood="世事看淡，无复争竞"),
+                    StoryRelationshipState(character_name="林黛玉", trust=5, tension=1, mood="诗匣未烬，残灯续命"),
+                    StoryRelationshipState(character_name="薛宝钗", trust=5, tension=1, mood="赠参相助，大度成全"),
+                    StoryRelationshipState(character_name="贾探春", trust=5, tension=1, mood="远海闻讯，倍感宽慰"),
+                    StoryRelationshipState(character_name="王熙凤", trust=2, tension=2, mood="世事看淡，无复争竞"),
                 ],
                 clues=[milestone_clues[81], milestone_clues[89], milestone_clues[102]],
-                ending=StoryEndingInfo(
-                    ending_code="hl_ending_alt_keep_daiyu",
-                    title="潇湘不灭，竹影长守",
-                    tier="good",
-                    epilogue="你在第一百零二回最痛的还帕瞬间改写了结局，留住了潇湘馆不灭的灯火。点击「世界线星图」可随时回到正史，直读至第一百二十回大结局。",
-                ),
+                beats=[
+                    StoryVisualBeat(
+                        beat_id="hl_int102_b1",
+                        label="寒夜闯潇湘 · 拦下旧帕续残灯",
+                        start_paragraph=0,
+                        camera_note="药炉复燃、旧帕归掌，潇湘馆守住一线生机",
+                        focus_characters=["林黛玉", "贾宝玉"],
+                        media=_media("/static/theater/scene-honglou-yaolu.jpg"),
+                    )
+                ],
+                choices=[
+                    StoryChoiceOption(
+                        id="hl_rejoin_after_102",
+                        title="顺承此因果 · 继续第一百零三回 →",
+                        tone_tag="回归主线 · 携带因果【绛珠留春】",
+                        emotional_direction="守住潇湘馆一线生机，继续推进后四十回正文直至终局。",
+                        character_focus=["贾宝玉", "林黛玉"],
+                        hook_excerpt="诗匣未烬、灯火犹明，继续进入第一百零三回，见证这份因果如何改写终局。",
+                        consequences=["保留因果【绛珠留春】", "进入第一百零三回完整正文"],
+                        preview_image_url="/static/theater/scene-honglou-mourning.jpg",
+                        child_node_ids=["node_hl_ch103"],
+                    )
+                ],
             ),
         ),
         105: (
             StoryChoiceOption(
                 id="hl_alt_choice_stay_baochai",
-                title="✦ 改写宿命 · 熄焚烛念及宝钗全义，留守白屋相濡以沫",
-                tone_tag="常结局支线 · 齐眉守家",
-                emotional_direction="不焚喜烛绝尘而去，感念宝钗白屋承冷、扶危支户之义，留守人间与她共撑残局。",
+                title="✦ 改写因果 · 熄焚烛念及宝钗全义，许下红尘守灯之约",
+                tone_tag="蝴蝶效应插幕 · 寒渡归灯",
+                emotional_direction="不焚喜烛绝尘而去，感念宝钗白屋承冷、扶危支户之义，收起出尘执念许下人间相守之约。",
                 character_focus=["贾宝玉", "薛宝钗"],
-                hook_excerpt="若顽石终究放不下眼前这位素衣守灯的贤妻，收起出尘之念与她共度寒冬……",
-                consequences=["改写宝玉出家离别", "解锁常结局《白屋齐眉，寒灯守岁》"],
-                preview_image_url="/static/theater/scene-honglou-yihong.jpg",
-                child_node_ids=["node_hl_alt_stay_baochai"],
+                hook_excerpt="若顽石终究放不下眼前这位素衣守灯的贤妻，收起绝尘归隐之念……",
+                consequences=[
+                    "写入命运因果【寒渡归灯 · 白屋守岁】（影响第 120 回最终结局）",
+                    "读完因果插幕后顺滑回归第一百零六回继续全本",
+                ],
+                preview_image_url="/static/theater/scene-honglou-wedding.jpg",
+                grants_flags=["hl_flag_return_hearth"],
+                child_node_ids=["node_hl_interlude_105"],
             ),
             StoryBranchNode(
-                node_id="node_hl_alt_stay_baochai",
+                node_id="node_hl_interlude_105",
                 parent_id="node_hl_ch105",
                 choice_id="hl_alt_choice_stay_baochai",
-                choice_title="✦ 改写宿命 · 熄焚烛念及宝钗全义，留守白屋相濡以沫",
-                chapter_number=106,
-                title="改写终章 · 白屋齐眉，寒灯守岁",
-                chapter_subtitle="支线常结局 · 念贤妻寒夜支户 · 顽石留尘伴烟火",
-                branch_label="❖ 改写常结局 · 白屋齐眉",
+                choice_title="✦ 改写因果 · 熄焚烛念及宝钗全义，许下红尘守灯之约",
+                chapter_number=105,
+                title="因果插幕 · 熄残烛念贤妻义，许寒灯守白屋岁",
+                chapter_subtitle="命运改写插幕（第 105 → 106 回）· 写入因果【寒渡归灯】",
+                branch_label="✦ 因果插幕 · 寒渡归灯",
                 status="completed",
                 text=(
-                    "改写回 熄残烛顽石惜贤妻 守白屋宝钗共寒灯\n\n"
+                    "因果插幕 熄残烛念贤妻义 许寒灯守白屋岁\n\n"
                     "喜烛将燃尽时，宝玉望着案前正在灯下替自己补缀旧袄的宝钗——往日衡芜苑里那个从容雍容的大家闺秀，如今为了撑持这座抄后空屋，十指已生了细细的冻疮，却从未在他面前吐过半个怨字。\n\n"
-                    "宝玉忽然放下手中意欲弃去的玉匣，轻轻替她披上一件半旧棉氅，低声道：「林妹妹的恩情，我一辈子刻在骨头里，逢年过节自有香火诗笺相祭；可你既陪我熬过这白屋寒冬，我若拍拍袖子躲进大荒，倒真成了薄情负义的顽石。」\n\n"
+                    "宝玉忽然放下手中意欲弃去的玉匣，轻轻替她披上一件半旧棉氅，低声道：「林妹妹的恩情，我一辈子刻在骨头里；可你既陪我熬过这白屋寒冬，我若拍拍袖子躲进大荒，倒真成了薄情负义的顽石。」\n\n"
                     "宝钗手里的针线微微一停，泪珠终于无声滴在素缎上，半晌才轻声笑道：「难得你肯说一句人间的实在话。茶快凉了，趁热喝罢。」\n\n"
-                    "此后宝玉收起痴顽，随贾政与贾兰整理旧书、教馆糊口。虽终究意难平、每逢深秋雨夜仍会独对湘竹出神，可这人间寒夜里，总还有一盏为他留着的暖灯。"
+                    "那一夜宝玉将通灵玉重新系回颈间。前路虽仍有风雪流离，可人间寒夜里已点起一盏不肯熄灭的归灯——待到第一百二十回毘陵驿雪夜，顽石将做出与原著截然不同的选择。"
                 ),
-                summary="感念宝钗白屋承冷之义，宝玉放弃出尘归隐，留守人间与宝钗相濡以沫、教书支户。",
-                media=_media("/static/theater/scene-honglou-yihong.jpg"),
+                summary="第一百零五回宝玉感念宝钗白屋承冷之义，放下出尘执念；写入因果【寒渡归灯】后回归第一百零六回。",
+                media=_media("/static/theater/scene-honglou-wedding.jpg"),
                 ambience_preset="teahouse_ember",
-                consequence_notices=["❖ 已解锁改写常结局：白屋齐眉，寒灯守岁"],
+                consequence_notices=[
+                    "✦ 已写入命运因果：寒渡归灯 · 白屋守岁",
+                    "后续关键回次与第 120 回最终结局将受此因果影响",
+                ],
+                grants_flags=["hl_flag_return_hearth"],
+                converges_to_node_id="node_hl_ch106",
                 relationships=[
-                    StoryRelationshipState(character_name="林黛玉", trust=5, tension=1, mood="香魂长祭，永铭心底"),
+                    StoryRelationshipState(character_name="林黛玉", trust=5, tension=1, mood="深情长铭，心灯不灭"),
                     StoryRelationshipState(character_name="薛宝钗", trust=5, tension=0, mood="相濡以沫，寒灯相守"),
-                    StoryRelationshipState(character_name="贾探春", trust=4, tension=1, mood="闻兄持家，倍感欣慰"),
+                    StoryRelationshipState(character_name="贾探春", trust=4, tension=1, mood="闻兄担当，倍感欣慰"),
                     StoryRelationshipState(character_name="王熙凤", trust=2, tension=1, mood="往事如烟，各安天命"),
                 ],
                 clues=[milestone_clues[81], milestone_clues[102]],
-                ending=StoryEndingInfo(
-                    ending_code="hl_ending_alt_baochai",
-                    title="白屋齐眉，寒灯守岁",
-                    tier="normal",
-                    epilogue="你选择了人间的烟火与担当，留下来陪伴白屋守灯的宝钗。随时可在「世界线星图」回到第一百零五回，继续直读至第一百二十回雪夜返青埂真结局。",
-                ),
+                beats=[
+                    StoryVisualBeat(
+                        beat_id="hl_int105_b1",
+                        label="白屋残烛 · 顽石许下守灯之约",
+                        start_paragraph=0,
+                        camera_note="寒夜素室红烛微明，宝玉替宝钗披氅明志",
+                        focus_characters=["薛宝钗", "贾宝玉"],
+                        media=_media("/static/theater/scene-honglou-wedding.jpg"),
+                    )
+                ],
+                choices=[
+                    StoryChoiceOption(
+                        id="hl_rejoin_after_105",
+                        title="顺承此因果 · 继续第一百零六回 →",
+                        tone_tag="回归主线 · 携带因果【寒渡归灯】",
+                        emotional_direction="带着守护人间烟火的承诺，继续推进至第一百二十回大结局。",
+                        character_focus=["贾宝玉", "薛宝钗"],
+                        hook_excerpt="寒灯已点亮，继续进入第一百零六回，直至第一百二十回见证你的最终结局。",
+                        consequences=["保留因果【寒渡归灯】", "进入第一百零六回完整正文"],
+                        preview_image_url="/static/theater/scene-honglou-nunnery.jpg",
+                        child_node_ids=["node_hl_ch106"],
+                    )
+                ],
             ),
         ),
     }
@@ -604,6 +815,7 @@ def build_honglou_complete_tree(
                     hook_excerpt=_summarize_chapter(next_body, next_couplet),
                     consequences=[f"进入第 {next_num} 回完整正文（免 Key 即读）"],
                     preview_image_url=next_scene,
+                    clears_flags=[crossroad_flag_map[ch_num]] if ch_num in crossroad_flag_map else [],
                     child_node_ids=[next_id],
                 )
             )
@@ -642,19 +854,69 @@ def build_honglou_complete_tree(
             )
 
         ending: StoryEndingInfo | None = None
+        ending_variants: list[StoryEndingVariant] = []
         branch_label = f"后四十回全本 · 第 {ch_num} 回"
         if idx == len(chapters) - 1:
-            branch_label = "★ 真结局 · 返青埂顽石完劫"
-            notices.append("★ 已读毕全本第 120 回真结局：返青埂顽石完劫，抄情史空空收缘")
+            branch_label = "★ 终局结算 · 返青埂顽石完劫（5 重动态结局）"
+            notices.append("★ 已抵达第 120 回大结局：系统将根据你一路改写的命运因果动态结算最终终局")
             ending = StoryEndingInfo(
                 ending_code="hl_ending_true_120",
                 title="返青埂顽石完劫 · 白茫茫大地真干净",
                 tier="true",
+                unlock_summary="顺应原著正史脉络（未改写中途因果）",
                 epilogue=(
                     "从第八十一回芙蓉花前改诔，历经迎春血书、元妃归梦、抄家封库、还帕泪尽与白屋成婚，"
-                    "终至第一百二十回顽石完劫返归青埂。全本四十回、二十八万余字至此圆满落幕。"
+                    "终至第一百二十回顽石完劫返归青埂。全本四十回落尽繁华，留得一片白茫茫大地真干净。"
                 ),
             )
+            ending_variants = [
+                StoryEndingVariant(
+                    ending_code="hl_ending_grand_harmony",
+                    title="隐藏完满真结局 · 青埂未冷，群芳同春",
+                    tier="true",
+                    min_flags=3,
+                    unlock_summary="在后四十回中累计改写至少 3 处关键命运因果",
+                    epilogue=(
+                        "你在后四十回的关键命运节点屡次逆转因果：迎春早脱狼穴、荣府断尾存火、潇湘灯影未熄、白屋寒灯长明。"
+                        "待到第一百二十回大雪落尽时，青埂峰下的顽石终究没有离开人间——宁荣旧宅褪尽浮华后以耕读传家，"
+                        "暮冬梅影里，黛玉、宝钗、探春与迎春共围一炉炭火，把原本满纸荒唐的悲剧改写成了一树长春。"
+                    ),
+                ),
+                StoryEndingVariant(
+                    ending_code="hl_ending_alt_south",
+                    title="木石圆满结局 · 潇湘泛舟，南归烟雨",
+                    tier="good",
+                    any_flags=["hl_flag_mushi_vow", "hl_flag_kept_handkerchief"],
+                    unlock_summary="触发第 89 回【木石明盟】或第 102 回【绛珠留春】因果",
+                    epilogue=(
+                        "因你在第八十九回潇湘夜誓或第一百零二回拦下旧帕，护住了木石前盟最后一线生机。"
+                        "第一百二十回雪霁天明之际，宝玉不再随一僧一道杳然入荒，而是借探春早备的南下商船携痊愈的黛玉离京，"
+                        "扁舟一叶没入姑苏烟雨，从此临水湘竹下，灯前读书吟诗的终究还是那两个人。"
+                    ),
+                ),
+                StoryEndingVariant(
+                    ending_code="hl_ending_alt_reform",
+                    title="救世改命结局 · 探春擎天，残园存火",
+                    tier="good",
+                    required_flags=["hl_flag_saved_yingchun"],
+                    unlock_summary="触发第 84 回【迎春脱劫 · 荣府断尾】因果",
+                    epilogue=(
+                        "因你在第八十四回携假契密访北静王、助探春壮士断腕清账救迎春，荣国府虽削去半爵、褪尽烈火烹油的排场，"
+                        "却终究免于抄没星散。第一百二十回大雪纷飞时，紫菱洲与大观园书卷犹在，顽石回望满园微火，知尘缘未尽。"
+                    ),
+                ),
+                StoryEndingVariant(
+                    ending_code="hl_ending_alt_hearth",
+                    title="红尘守灯结局 · 白屋齐眉，寒灯守岁",
+                    tier="normal",
+                    required_flags=["hl_flag_return_hearth"],
+                    unlock_summary="触发第 105 回【寒渡归灯 · 白屋守岁】因果",
+                    epilogue=(
+                        "第一百二十回毘陵驿大雪漫天，宝玉望见江岸一僧一道的身影，却忽然想起白屋灯下那双生满冻疮的手。"
+                        "顽石终究转身踏雪归途，把通灵玉收入旧匣，与宝钗教书支户、相濡以沫，在清寒尘世里守住了一盏不灭暖灯。"
+                    ),
+                ),
+            ]
 
         mapped = _CHAPTER_VISUAL_MAP.get(ch_num)
         focus_chars = mapped[2] if mapped else ["贾宝玉", "林黛玉" if "xiaoxiang" in scene_url else "薛宝钗"]
@@ -698,11 +960,13 @@ def build_honglou_complete_tree(
             media=_media(scene_url),
             ambience_preset=ambience,  # type: ignore[arg-type]
             consequence_notices=notices,
+            butterfly_echoes=list(chapter_echoes.get(ch_num, [])),
             relationships=_relationships_for_chapter(ch_num),
             clues=list(accumulated_clues),
             beats=beats,
             choices=choices,
             ending=ending,
+            ending_variants=ending_variants,
             source_run_id=source_run_id,
         )
 
@@ -713,5 +977,6 @@ def build_honglou_complete_tree(
         root_node_id="root",
         active_node_id="root",
         visual_bible=visual_bible,
+        fate_flags=fate_flags,
         nodes=nodes,
     )

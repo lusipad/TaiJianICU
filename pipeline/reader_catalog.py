@@ -471,7 +471,9 @@ class ReaderCatalogService:
                 try:
                     loaded = StoryTree.model_validate_json(path.read_text(encoding="utf-8"))
                     has_expected_anchors = (
-                        len(loaded.visual_bible.character_anchors) >= 6 if safe_id == HONGLOU_WORK_ID else True
+                        (len(loaded.visual_bible.character_anchors) >= 6 and len(loaded.fate_flags) >= 4)
+                        if safe_id == HONGLOU_WORK_ID
+                        else True
                     )
                     if loaded.root_node_id in loaded.nodes and required_node in loaded.nodes and has_expected_anchors:
                         return loaded

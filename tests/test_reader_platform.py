@@ -123,6 +123,21 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert len(hl_tree["nodes"]) == 44
     assert "node_hl_ch120" in hl_tree["nodes"]
     assert hl_tree["nodes"]["node_hl_ch120"]["ending"]["tier"] == "true"
+    assert len(hl_tree["nodes"]["node_hl_ch120"]["ending_variants"]) == 4
+    assert len(hl_tree["fate_flags"]) == 4
+    for interlude_id, expected_target, expected_flag in (
+        ("node_hl_interlude_84", "node_hl_ch85", "hl_flag_saved_yingchun"),
+        ("node_hl_interlude_89", "node_hl_ch90", "hl_flag_mushi_vow"),
+        ("node_hl_interlude_102", "node_hl_ch103", "hl_flag_kept_handkerchief"),
+        ("node_hl_interlude_105", "node_hl_ch106", "hl_flag_return_hearth"),
+    ):
+        interlude = hl_tree["nodes"][interlude_id]
+        assert interlude["ending"] is None
+        assert interlude["converges_to_node_id"] == expected_target
+        assert expected_flag in interlude["grants_flags"]
+        assert interlude["choices"][0]["child_node_ids"] == [expected_target]
+    assert len(hl_tree["nodes"]["node_hl_ch97"]["butterfly_echoes"]) >= 1
+    assert len(hl_tree["nodes"]["node_hl_ch116"]["butterfly_echoes"]) == 4
     assert len(hl_tree["visual_bible"]["character_anchors"]) == 6
     for asset_name in (
         "scene-honglou-xiaoxiang.jpg",

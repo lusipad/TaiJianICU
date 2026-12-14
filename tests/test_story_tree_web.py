@@ -400,8 +400,14 @@ def test_builtin_honglou_dream_studio_bookshelf_preview_and_manuscript_export(tm
     assert "悼芙蓉痴情再病" in exp["text_content"]
     assert "返青埂顽石完劫" in exp["text_content"]
 
-    # Also test alternate-history branch ending off Chapter 89
-    client.post(f"/api/runs/{run_id}/story-tree/activate", json={"node_id": "node_hl_alt_south_escape"})
+    # Also test Butterfly-Effect convergence interlude off Chapter 89 (grants fate flag & rejoins Ch 90)
+    assert len(tree["fate_flags"]) == 4
+    assert len(tree["nodes"]["node_hl_ch120"]["ending_variants"]) == 4
+    interlude = tree["nodes"]["node_hl_interlude_89"]
+    assert interlude["ending"] is None
+    assert interlude["converges_to_node_id"] == "node_hl_ch90"
+    assert "hl_flag_mushi_vow" in interlude["grants_flags"]
+    client.post(f"/api/runs/{run_id}/story-tree/activate", json={"node_id": "node_hl_interlude_89"})
     exp_alt = client.get(f"/api/runs/{run_id}/story-tree/export?format=txt").json()
     assert exp_alt["chapter_count"] == 10
-    assert "泛扁舟烟雨归姑苏" in exp_alt["text_content"]
+    assert "潇湘夜誓明木石" in exp_alt["text_content"]

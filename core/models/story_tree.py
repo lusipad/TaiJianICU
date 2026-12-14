@@ -87,6 +87,31 @@ class StoryEndingInfo(_StrictTreeModel):
     unlock_summary: str = ""
 
 
+class StoryEndingVariant(_StrictTreeModel):
+    ending_code: str
+    title: str
+    tier: Literal["true", "good", "normal", "bad"] = "good"
+    epilogue: str = ""
+    unlock_summary: str = ""
+    required_flags: list[str] = Field(default_factory=list)
+    any_flags: list[str] = Field(default_factory=list)
+    min_flags: int = 0
+
+
+class StoryFateFlagDef(_StrictTreeModel):
+    flag_id: str
+    label: str
+    summary: str = ""
+    source_node_id: str = ""
+    source_chapter: int = 0
+
+
+class StoryButterflyEcho(_StrictTreeModel):
+    flag_id: str
+    title: str
+    note: str
+
+
 class StoryChoiceOption(_StrictTreeModel):
     id: str
     title: str
@@ -103,6 +128,8 @@ class StoryChoiceOption(_StrictTreeModel):
     preview_image_url: str | None = None
     required_clue_ids: list[str] = Field(default_factory=list)
     stat_effects: list[str] = Field(default_factory=list)
+    grants_flags: list[str] = Field(default_factory=list)
+    clears_flags: list[str] = Field(default_factory=list)
     is_secret: bool = False
     is_custom_action: bool = False
     child_node_ids: list[str] = Field(default_factory=list)
@@ -136,7 +163,11 @@ class StoryBranchNode(_StrictTreeModel):
     relationships: list[StoryRelationshipState] = Field(default_factory=list)
     clues: list[StoryClueItem] = Field(default_factory=list)
     consequence_notices: list[str] = Field(default_factory=list)
+    grants_flags: list[str] = Field(default_factory=list)
+    butterfly_echoes: list[StoryButterflyEcho] = Field(default_factory=list)
+    converges_to_node_id: str | None = None
     ending: StoryEndingInfo | None = None
+    ending_variants: list[StoryEndingVariant] = Field(default_factory=list)
     choices: list[StoryChoiceOption] = Field(default_factory=list)
     beats: list[StoryVisualBeat] = Field(default_factory=list)
     media: StoryNodeMedia = Field(default_factory=StoryNodeMedia)
@@ -169,6 +200,7 @@ class StoryTree(_StrictTreeModel):
     root_node_id: str
     active_node_id: str
     visual_bible: VisualBible = Field(default_factory=VisualBible)
+    fate_flags: list[StoryFateFlagDef] = Field(default_factory=list)
     nodes: dict[str, StoryBranchNode] = Field(default_factory=dict)
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -249,7 +281,12 @@ class StoryTree(_StrictTreeModel):
         explored_choices = sum(
             1 for item in nodes for choice in item.choices if choice.child_node_ids
         )
-        endings = [item.ending for item in nodes if item.ending is not None]
+        ending_codes: set[str] = set()
+        for item in nodes:
+            if item.ending is not None:
+                ending_codes.add(item.ending.ending_code or item.node_id)
+            for variant in item.ending_variants:
+                ending_codes.add(variant.ending_code)
         active = self.nodes.get(self.active_node_id)
         clue_count = len(active.clues) if active else 0
         total_clues = len(
@@ -262,7 +299,7 @@ class StoryTree(_StrictTreeModel):
             "explored_choices": explored_choices,
             "total_choices": total_choices,
             "exploration_percent": min(100, round(explored_choices / denominator * 100)) if total_choices else 100,
-            "unlocked_endings": len(endings),
+            "unlocked_endings": len(ending_codes),
             "active_clues": clue_count,
             "total_clues": total_clues,
         }

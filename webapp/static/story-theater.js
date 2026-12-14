@@ -43,6 +43,7 @@
     flowPositions: new Map(),
     flowLastCenteredId: "",
     flowDragSuppressClick: false,
+    fateFlagsByRun: {},
     dossierOpen: false,
     backlogOpen: false,
     endingOpen: false,
@@ -370,13 +371,68 @@
     return { speaker, mentioned };
   }
 
+  function getRunFateFlags(runId = theaterState.runId) {
+    const key = runId || "default";
+    if (!theaterState.fateFlagsByRun[key]) {
+      let saved = [];
+      try {
+        const raw = window.localStorage.getItem(`taijianicu.studio.fateFlags.${key}`);
+        saved = raw ? JSON.parse(raw) : [];
+      } catch {
+        saved = [];
+      }
+      theaterState.fateFlagsByRun[key] = new Set(Array.isArray(saved) ? saved : []);
+    }
+    return theaterState.fateFlagsByRun[key];
+  }
+
+  function persistRunFateFlags(runId = theaterState.runId) {
+    const key = runId || "default";
+    try {
+      window.localStorage.setItem(
+        `taijianicu.studio.fateFlags.${key}`,
+        JSON.stringify(Array.from(getRunFateFlags(key)))
+      );
+    } catch {}
+  }
+
+  function applyTheaterFateFlags(grants = [], clears = []) {
+    const set = getRunFateFlags();
+    for (const id of clears || []) {
+      if (id) set.delete(id);
+    }
+    for (const id of grants || []) {
+      if (id) set.add(id);
+    }
+    if ((grants && grants.length) || (clears && clears.length)) {
+      persistRunFateFlags();
+    }
+  }
+
+  function resolveTheaterEnding(node, flagSet = getRunFateFlags()) {
+    if (!node || !node.ending) return null;
+    const variants = node.ending_variants || [];
+    const activeCount = flagSet ? flagSet.size : 0;
+    for (const v of variants) {
+      if (!v) continue;
+      const reqOk = !(v.required_flags || []).length || v.required_flags.every((f) => flagSet.has(f));
+      const anyOk = !(v.any_flags || []).length || v.any_flags.some((f) => flagSet.has(f));
+      const minOk = !Number(v.min_flags || 0) || activeCount >= Number(v.min_flags || 0);
+      if (reqOk && anyOk && minOk) return v;
+    }
+    return node.ending;
+  }
+
   function computeExplorationStats(tree) {
     const nodes = Object.values(tree?.nodes || {});
     let totalChoices = 0;
     let exploredChoices = 0;
-    let endings = 0;
+    const endingCodes = new Set();
     for (const n of nodes) {
-      if (n.ending) endings += 1;
+      if (n.ending) endingCodes.add(n.ending.ending_code || n.node_id);
+      for (const v of n.ending_variants || []) {
+        if (v?.ending_code) endingCodes.add(v.ending_code);
+      }
       for (const c of n.choices || []) {
         totalChoices += 1;
         if ((c.child_node_ids || []).length) exploredChoices += 1;
@@ -389,7 +445,7 @@
       exploredChoices,
       totalChoices,
       percent,
-      endings,
+      endings: endingCodes.size,
       activeClues: (active?.clues || []).length,
     };
   }
@@ -1008,13 +1064,24 @@
       };
     }
 
+    const fateSet = getRunFateFlags();
+    const activeEchoes = (activeNode.butterfly_echoes || []).filter((e) => e?.flag_id && fateSet.has(e.flag_id));
+    const echoBannerHtml = activeEchoes.length
+      ? `<div class="cinema-butterfly-echoes">${activeEchoes
+          .map(
+            (e) =>
+              `<div class="cinema-butterfly-echo"><strong>✦ ${esc(e.title)}</strong><span>${esc(e.note)}</span></div>`
+          )
+          .join("")}</div>`
+      : "";
+
     const endAction = analyzeTheaterEnd(tree, activeNode);
     if (theaterState.readMode === "page") {
       stopTyping();
       const percent = pages.length > 1 ? ((pageIdx + 1) / pages.length) * 100 : 100;
       if (fillEl) fillEl.style.width = `${percent}%`;
       const atLastPage = pageIdx >= pages.length - 1;
-      bodyEl.innerHTML = `<div class="cinema-page-block is-reveal">${currentPage.paragraphs
+      bodyEl.innerHTML = `${pageIdx === 0 ? echoBannerHtml : ""}<div class="cinema-page-block is-reveal">${currentPage.paragraphs
         .map((p) => formatParagraphHtml(p))
         .join("")}</div>`;
       bodyEl.scrollTop = 0;
@@ -1066,7 +1133,7 @@
     } else {
       stopTyping();
       if (fillEl) fillEl.style.width = "100%";
-      bodyEl.innerHTML = paragraphs.map((p) => formatParagraphHtml(p)).join("");
+      bodyEl.innerHTML = `${echoBannerHtml}${paragraphs.map((p) => formatParagraphHtml(p)).join("")}`;
       if (progressEl) {
         progressEl.textContent = `整章通读 · 共 ${totalChars} 字（${paragraphs.length} 段）· ${endAction.captionSuffix}`;
       }
@@ -1240,8 +1307,38 @@
 
     const cluesEl = el("theater-clues-list");
     const clues = activeNode.clues || [];
+    const fateDefs = tree.fate_flags || [];
+    const fateSet = getRunFateFlags();
     if (cluesEl) {
-      cluesEl.innerHTML = clues.length
+      const fateHtml = fateDefs.length
+        ? `<div class="cinema-fate-section">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+              <strong style="color:#f5d3a7;">✦ 命运因果线（蝴蝶效应）</strong>
+              <span class="cinema-badge is-pass">已改写 ${fateDefs.filter((f) => fateSet.has(f.flag_id)).length} / ${fateDefs.length}</span>
+            </div>
+            <p class="hint" style="margin:0 0 8px;">中途改写的因果将持续影响后文回响，并在最终回动态结算多重终局。</p>
+            <div style="display:grid;gap:8px;">${fateDefs
+              .map((f) => {
+                const active = fateSet.has(f.flag_id);
+                return `<div class="cinema-fate-card${active ? " is-active" : ""}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                    <strong>${active ? "✓ " : "○ "}${esc(f.label)}</strong>
+                    <span class="cinema-badge ${active ? "is-pass" : ""}">${active ? "已改写" : "原著正史"}</span>
+                  </div>
+                  <p>${esc(f.summary || "")}</p>
+                  ${
+                    f.source_node_id
+                      ? `<button type="button" class="cinema-btn" style="padding:4px 10px;font-size:12px;justify-self:start;" data-theater-activate="${esc(
+                          f.source_node_id
+                        )}">↺ 前往第 ${f.source_chapter} 回${active ? "重选" : "改写"}</button>`
+                      : ""
+                  }
+                </div>`;
+              })
+              .join("")}</div>
+          </div>`
+        : "";
+      const cluesHtml = clues.length
         ? clues
             .map(
               (c) => `
@@ -1258,7 +1355,11 @@
             `
             )
             .join("")
-        : '<p class="hint">尚未收录线索物证，继续推进章节或探索分支以解锁。</p>';
+        : "";
+      cluesEl.innerHTML =
+        fateHtml || cluesHtml
+          ? `${fateHtml}${cluesHtml}`
+          : '<p class="hint">尚未收录线索物证，继续推进章节或探索分支以解锁。</p>';
     }
   }
 
@@ -1293,7 +1394,8 @@
     overlay.classList.toggle("hidden", !theaterState.endingOpen || !activeNode.ending);
     if (!theaterState.endingOpen || !activeNode.ending) return;
 
-    const ending = activeNode.ending;
+    const fateSet = getRunFateFlags();
+    const ending = resolveTheaterEnding(activeNode, fateSet) || activeNode.ending;
     const stats = computeExplorationStats(tree);
     card.className = `cinema-ending-card tier-${ending.tier || "normal"}`;
     const bondsHtml = (activeNode.relationships || [])
@@ -1302,13 +1404,28 @@
           `<span class="cinema-badge">${esc(r.character_name)}：${esc(r.mood)}（信任 ${r.trust >= 0 ? "+" : ""}${r.trust}）</span>`
       )
       .join("");
+    const fateDefs = tree.fate_flags || [];
+    const fateLedgerHtml = fateDefs.length
+      ? `<div class="cinema-ending-fate-ledger">
+          <div style="font-size:12px;color:#f3cfa3;font-weight:600;">✦ 本周目蝴蝶效应因果结算（点击可直跳对应回次改写其他终局）</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">${fateDefs
+            .map((f) => {
+              const active = fateSet.has(f.flag_id);
+              return `<button type="button" class="cinema-ending-fate-chip${active ? " is-active" : ""}" data-theater-activate="${esc(
+                f.source_node_id
+              )}">${active ? "✓" : "○"} 第 ${f.source_chapter} 回 · ${esc(f.label)}</button>`;
+            })
+            .join("")}</div>
+        </div>`
+      : "";
 
     card.innerHTML = `
       <p class="cinema-overlay-kicker">${esc(ending.ending_code)}</p>
       <div class="cinema-title-card-rule"></div>
       <h2>${esc(ending.title)}</h2>
       <p class="cinema-ending-epilogue">${esc(ending.epilogue)}</p>
-      <p class="hint" style="margin:0;">${esc(ending.unlock_summary)}</p>
+      ${ending.unlock_summary ? `<p class="hint" style="margin:0;">达成条件：${esc(ending.unlock_summary)}</p>` : ""}
+      ${fateLedgerHtml}
       <div class="cinema-ending-metrics">${bondsHtml}</div>
       <div class="cinema-ending-metrics">
         <span class="cinema-badge is-pass">世界线探索率 ${stats.percent}%</span>
@@ -1764,6 +1881,14 @@
       const isCanon = onPathIds.has(node.node_id) && onPathIds.has(node.parent_id);
       edgesSvg.push(`<path d="${dPath}" class="cinema-edge${isCanon ? " is-canon" : ""}" />`);
       if (isCanon) edgesSvg.push(`<path d="${dPath}" class="cinema-edge-flow" />`);
+      if (node.converges_to_node_id && positions.has(node.converges_to_node_id)) {
+        const pt = positions.get(node.converges_to_node_id);
+        const sx = p2.x + nodeW;
+        const sy = p2.y + nodeH / 2;
+        const tx = pt.x + nodeW / 2;
+        const ty = pt.y + nodeH;
+        edgesSvg.push(`<path d="M ${sx} ${sy} C ${sx + 36} ${sy}, ${tx + 30} ${ty + 30}, ${tx} ${ty}" class="cinema-edge is-converge" />`);
+      }
     }
 
     for (const g of ghosts) {
@@ -2636,6 +2761,16 @@
       theaterState.lastBackdropKey = "";
       theaterState.storyboardPack = null;
       const activeNode = tree.nodes[nodeId];
+      if (activeNode) {
+        applyTheaterFateFlags(activeNode.grants_flags || [], []);
+        const prevNode = theaterState.lastPresentedNodeId ? tree.nodes[theaterState.lastPresentedNodeId] : null;
+        if (prevNode) {
+          const matchingChoice = (prevNode.choices || []).find((c) => (c.child_node_ids || []).includes(nodeId));
+          if (matchingChoice) {
+            applyTheaterFateFlags(matchingChoice.grants_flags || [], matchingChoice.clears_flags || []);
+          }
+        }
+      }
       theaterState.lastPresentedNodeId = nodeId;
       renderTheater({ animateType: true });
       if (activeNode) {

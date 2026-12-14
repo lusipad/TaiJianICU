@@ -103,6 +103,7 @@
       unlockedEndingIds: Array.isArray(raw.unlockedEndingIds) ? raw.unlockedEndingIds : [],
       unlockedEndingCodes: Array.isArray(raw.unlockedEndingCodes) ? raw.unlockedEndingCodes : [],
       collectedClueIds: Array.isArray(raw.collectedClueIds) ? raw.collectedClueIds : [],
+      fateFlags: Array.isArray(raw.fateFlags) ? raw.fateFlags : [],
       trustOffsets: raw.trustOffsets && typeof raw.trustOffsets === "object" ? raw.trustOffsets : {},
       lastNodeTitle: typeof raw.lastNodeTitle === "string" ? raw.lastNodeTitle : "",
       lastCoverUrl: typeof raw.lastCoverUrl === "string" ? raw.lastCoverUrl : "",
@@ -726,6 +727,7 @@
       unlockedEndingIds: new Set(),
       unlockedEndingCodes: new Set(),
       collectedClueIds: new Set(),
+      fateFlags: new Set(),
       trustOffsets: {},
       speedIdx: prefs.speedIdx,
       motionEnabled: prefs.motionEnabled,
@@ -852,21 +854,73 @@
       );
     }
 
+    function getFateFlagDefs() {
+      return state.tree?.fate_flags || [];
+    }
+
+    function getFateFlagLabel(flagId) {
+      const def = getFateFlagDefs().find((f) => f.flag_id === flagId);
+      return def?.label || flagId;
+    }
+
+    function applyFlagMutations(grants = [], clears = []) {
+      const changed = [];
+      for (const id of clears || []) {
+        if (id && state.fateFlags.has(id)) {
+          state.fateFlags.delete(id);
+        }
+      }
+      for (const id of grants || []) {
+        if (id && !state.fateFlags.has(id)) {
+          state.fateFlags.add(id);
+          changed.push(id);
+        }
+      }
+      return changed;
+    }
+
+    function resolveEffectiveEnding(node, flagSet = state.fateFlags) {
+      if (!node || !node.ending) return null;
+      const variants = node.ending_variants || [];
+      const activeCount = flagSet ? flagSet.size : 0;
+      for (const v of variants) {
+        if (!v) continue;
+        const reqOk = !(v.required_flags || []).length || v.required_flags.every((f) => flagSet.has(f));
+        const anyOk = !(v.any_flags || []).length || v.any_flags.some((f) => flagSet.has(f));
+        const minOk = !Number(v.min_flags || 0) || activeCount >= Number(v.min_flags || 0);
+        if (reqOk && anyOk && minOk) {
+          return v;
+        }
+      }
+      return node.ending;
+    }
+
     function computeStats() {
       const nodes = Object.values(getNodesMap());
       const totalNodes = Math.max(1, nodes.length);
-      const totalEndings = nodes.filter((n) => Boolean(n.ending)).length;
+      const endingCodes = new Set();
+      for (const n of nodes) {
+        if (n.ending) endingCodes.add(n.ending.ending_code || n.node_id);
+        for (const v of n.ending_variants || []) {
+          if (v?.ending_code) endingCodes.add(v.ending_code);
+        }
+      }
+      const totalEndings = endingCodes.size;
       const allClues = collectAllCluesMap();
       const visitedCount = Array.from(state.visitedNodeIds).filter((id) => Boolean(getNodesMap()[id])).length;
       const percent = Math.min(100, Math.round((visitedCount / totalNodes) * 100));
+      const fateFlagDefs = getFateFlagDefs();
+      const activeFateFlags = fateFlagDefs.filter((f) => state.fateFlags.has(f.flag_id)).length;
       return {
         totalNodes,
         visitedCount,
         percent,
         totalEndings,
-        unlockedEndings: state.unlockedEndingIds.size,
+        unlockedEndings: Math.max(state.unlockedEndingCodes.size, state.unlockedEndingIds.size),
         totalClues: allClues.size,
         collectedClues: state.collectedClueIds.size,
+        totalFateFlags: fateFlagDefs.length,
+        activeFateFlags,
       };
     }
 
@@ -879,6 +933,7 @@
         unlockedEndingIds: Array.from(state.unlockedEndingIds),
         unlockedEndingCodes: Array.from(state.unlockedEndingCodes),
         collectedClueIds: Array.from(state.collectedClueIds),
+        fateFlags: Array.from(state.fateFlags),
         trustOffsets: state.trustOffsets,
         lastNodeTitle: node?.title || "",
         lastCoverUrl: node?.media?.image_url || state.work?.cover_url || FALLBACK_COVER,
@@ -1193,6 +1248,11 @@
         badgesEl.innerHTML = `
           <span class="r-badge">探索 ${stats.percent}%</span>
           <span class="r-badge">线索 ${stats.collectedClues}/${stats.totalClues}</span>
+          ${
+            stats.totalFateFlags
+              ? `<span class="r-badge is-gold is-fate" title="已改写的命运因果数量，将影响大结局结算">✦ 因果 ${stats.activeFateFlags}/${stats.totalFateFlags}</span>`
+              : ""
+          }
           ${stats.totalEndings ? `<span class="r-badge is-pass">结局 ${stats.unlockedEndings}/${stats.totalEndings}</span>` : ""}
         `;
       }
@@ -1328,13 +1388,23 @@
         openChoicesBtn.classList.toggle("hidden", !showInlineBranchBtn);
       }
 
+      const activeEchoes = (node.butterfly_echoes || []).filter((e) => e?.flag_id && state.fateFlags.has(e.flag_id));
+      const echoBannerHtml = activeEchoes.length
+        ? `<div class="stage-butterfly-echoes">${activeEchoes
+            .map(
+              (e) =>
+                `<div class="stage-butterfly-echo"><strong>✦ ${esc(e.title)}</strong><span>${esc(e.note)}</span></div>`
+            )
+            .join("")}</div>`
+        : "";
+
       if (state.readMode === "page") {
         stopTyping();
         const pct = pages.length > 1 ? ((pageIdx + 1) / pages.length) * 100 : 100;
         if (progressFill) progressFill.style.width = `${pct}%`;
         const atLastPage = pageIdx >= pages.length - 1;
         if (bodyEl) {
-          bodyEl.innerHTML = `<div class="stage-page-block is-reveal">${currentPage.paragraphs
+          bodyEl.innerHTML = `${pageIdx === 0 ? echoBannerHtml : ""}<div class="stage-page-block is-reveal">${currentPage.paragraphs
             .map((p) => formatParagraphHtml(p))
             .join("")}</div>`;
           bodyEl.scrollTop = 0;
@@ -1391,7 +1461,7 @@
         stopTyping();
         if (progressFill) progressFill.style.width = "100%";
         if (bodyEl) {
-          bodyEl.innerHTML = paragraphs.map((p) => formatParagraphHtml(p)).join("");
+          bodyEl.innerHTML = `${echoBannerHtml}${paragraphs.map((p) => formatParagraphHtml(p)).join("")}`;
         }
         if (captionEl) {
           captionEl.textContent = `整章通读 · 共 ${totalChars} 字（${paragraphs.length} 段）· ${endAction.captionSuffix}`;
@@ -1844,7 +1914,7 @@
         const isActive = n.node_id === node.node_id;
         const isVisited = state.visitedNodeIds.has(n.node_id);
         const isEndingUnlocked = Boolean(n.ending && state.unlockedEndingIds.has(n.node_id));
-        const isFog = !isVisited && !(isLongCatalog && !n.ending);
+        const isFog = !isVisited && !(isLongCatalog && (!n.ending || (n.ending_variants || []).length > 0));
         const unit = isLongCatalog ? "回" : "章";
 
         if (isFog) {
@@ -1869,8 +1939,10 @@
         const thumb = n.media?.image_url || state.work?.cover_url || FALLBACK_COVER;
         const endBadge = n.ending
           ? `<span class="r-badge ${n.ending.tier === "bad" ? "is-fail" : "is-pass"}">★ ${esc(
-              n.ending.ending_code || "结局"
+              (n.ending_variants || []).length ? `${1 + n.ending_variants.length} 重动态终局` : n.ending.ending_code || "结局"
             )}</span>`
+          : n.converges_to_node_id
+          ? `<span class="r-badge is-gold">✦ 因果插幕</span>`
           : `<span class="r-badge ${isVisited ? "is-gold" : "is-sky"}">${
               n.parent_id ? `第 ${n.chapter_number} ${unit}` : "开篇起点"
             }${!isVisited && isLongCatalog ? " · 直达" : ""}</span>`;
@@ -2063,6 +2135,15 @@
         const cls = isCanon ? " is-canon" : isVisitedEdge ? " is-visited" : " is-fog";
         edgesSvg.push(`<path d="${dPath}" class="starmap-edge${cls}" />`);
         if (isCanon) edgesSvg.push(`<path d="${dPath}" class="starmap-edge-flow" />`);
+        if (n.converges_to_node_id && positions.has(n.converges_to_node_id)) {
+          const pt = positions.get(n.converges_to_node_id);
+          const sx = p2.x + nodeW;
+          const sy = p2.y + nodeH / 2;
+          const tx = pt.x + nodeW / 2;
+          const ty = pt.y + nodeH;
+          const cPath = `M ${sx} ${sy} C ${sx + 36} ${sy}, ${tx + 30} ${ty + 30}, ${tx} ${ty}`;
+          edgesSvg.push(`<path d="${cPath}" class="starmap-edge is-converge" />`);
+        }
       }
 
       for (const g of ghosts) {
@@ -2087,7 +2168,7 @@
           const isEndingUnlocked = Boolean(n.ending && state.unlockedEndingIds.has(n.node_id));
           const dimmed = filterActive && !matchesFilter(n) ? " is-dimmed" : "";
 
-          if (!isVisited && !(isLongCatalog && !n.ending)) {
+          if (!isVisited && !(isLongCatalog && (!n.ending || (n.ending_variants || []).length > 0))) {
             const parentVisited = Boolean(n.parent_id && state.visitedNodeIds.has(n.parent_id));
             return `
               <button type="button" class="starmap-node is-fog${dimmed}" style="left:${pos.x}px; top:${pos.y}px;" data-starmap-node-id="${esc(
@@ -2108,8 +2189,10 @@
           const thumb = n.media?.image_url || state.work?.cover_url || FALLBACK_COVER;
           const endBadge = n.ending
             ? `<span class="r-badge ${n.ending.tier === "bad" ? "is-fail" : "is-pass"}">★ ${esc(
-                n.ending.ending_code || "结局"
+                (n.ending_variants || []).length ? `${1 + n.ending_variants.length} 重动态终局` : n.ending.ending_code || "结局"
               )}</span>`
+            : n.converges_to_node_id
+            ? `<span class="r-badge is-gold">✦ 因果插幕</span>`
             : `<span class="r-badge ${isVisited ? "is-gold" : "is-sky"}">${
                 n.parent_id ? `第 ${n.chapter_number} ${unit}` : "开篇起点"
               }${!isVisited && isLongCatalog ? " · 直达" : ""}</span>`;
@@ -2266,9 +2349,39 @@
           )
           .join("");
 
+        const fateFlagDefs = getFateFlagDefs();
+        const fateFlagsHtml = fateFlagDefs.length
+          ? `<div class="fate-flags-section">
+              <div class="fate-flags-head">
+                <strong>✦ 命运因果线（蝴蝶效应）</strong>
+                <span class="r-badge is-gold">已改写 ${fateFlagDefs.filter((f) => state.fateFlags.has(f.flag_id)).length} / ${fateFlagDefs.length}</span>
+              </div>
+              <p class="fate-flags-tip">在中途关键回次改写命运因果后，将继续推进全本阅读，并在最终大结局动态结算不同终局。</p>
+              <div class="fate-flags-grid">${fateFlagDefs
+                .map((f) => {
+                  const active = state.fateFlags.has(f.flag_id);
+                  return `<div class="fate-flag-card${active ? " is-active" : ""}">
+                    <div class="fate-flag-row">
+                      <strong>${active ? "✓ " : "○ "}${esc(f.label)}</strong>
+                      <span class="r-badge ${active ? "is-pass" : ""}">${active ? "已改写" : "原著正史"}</span>
+                    </div>
+                    <p>${esc(f.summary || "")}</p>
+                    ${
+                      f.source_node_id
+                        ? `<button type="button" class="r-btn is-sm" data-jump-node="${esc(
+                            f.source_node_id
+                          )}">↺ 前往第 ${f.source_chapter} 回${active ? "重选" : "改写"}</button>`
+                        : ""
+                    }
+                  </div>`;
+                })
+                .join("")}</div>
+            </div>`
+          : "";
+
         cluesList.innerHTML =
-          collectedHtml || silhouetteHtml
-            ? `${collectedHtml}${silhouetteHtml}`
+          fateFlagsHtml || collectedHtml || silhouetteHtml
+            ? `${fateFlagsHtml}${collectedHtml}${silhouetteHtml}`
             : '<p class="stage-overlay-sub">本剧目暂无线索物证条目。</p>';
       }
     }
@@ -2427,7 +2540,11 @@
       overlay.classList.toggle("hidden", !open);
       if (!open) return;
 
-      const ending = node.ending;
+      const ending = resolveEffectiveEnding(node, state.fateFlags) || node.ending;
+      if (ending) {
+        state.unlockedEndingIds.add(node.node_id);
+        state.unlockedEndingCodes.add(ending.ending_code || ending.title);
+      }
       const tier = ending.tier || "normal";
       const tierLabel = ENDING_TIER_LABELS[tier] || ending.ending_code || "ENDING";
       const stats = computeStats();
@@ -2441,12 +2558,30 @@
         })
         .join("");
 
+      const fateDefs = getFateFlagDefs();
+      const fateSummaryHtml = fateDefs.length
+        ? `<div class="ending-fate-ledger">
+            <div class="ending-fate-head">✦ 本周目蝴蝶效应因果结算（点击可直跳对应回次改写其他终局）</div>
+            <div class="ending-fate-chips">${fateDefs
+              .map((f) => {
+                const active = state.fateFlags.has(f.flag_id);
+                return `<button type="button" class="ending-fate-chip${active ? " is-active" : ""}" data-jump-node="${esc(
+                  f.source_node_id
+                )}" title="点击跳回第 ${f.source_chapter} 回重新抉择">${active ? "✓" : "○"} 第 ${
+                  f.source_chapter
+                } 回 · ${esc(f.label)}</button>`;
+              })
+              .join("")}</div>
+          </div>`
+        : "";
+
       card.innerHTML = `
         <span class="ending-tier-pill">${esc(ending.ending_code || tierLabel)}</span>
         <div class="stage-title-card-rule" aria-hidden="true"></div>
         <h2>${esc(ending.title)}</h2>
         <p class="ending-epilogue">${esc(ending.epilogue || node.summary || "")}</p>
-        ${ending.unlock_summary ? `<p class="stage-overlay-sub" style="margin:0;">${esc(ending.unlock_summary)}</p>` : ""}
+        ${ending.unlock_summary ? `<p class="stage-overlay-sub" style="margin:0;">达成条件：${esc(ending.unlock_summary)}</p>` : ""}
+        ${fateSummaryHtml}
         ${bondsHtml ? `<div class="ending-metrics">${bondsHtml}</div>` : ""}
         <div class="ending-metrics">
           <span class="r-badge is-gold">已解锁结局 ${stats.unlockedEndings} / ${stats.totalEndings || stats.unlockedEndings}</span>
@@ -2578,12 +2713,21 @@
       if (!node) return;
       const action = analyzeChapterEnd(node);
       if (action.kind === "ending") {
+        const eff = resolveEffectiveEnding(node, state.fateFlags) || node.ending;
+        if (eff) {
+          state.unlockedEndingIds.add(node.node_id);
+          state.unlockedEndingCodes.add(eff.ending_code || eff.title);
+          persistAutoSave();
+        }
         state.activeModal = "ending";
-        window.theaterAudio?.playEnding(node.ending.tier);
+        window.theaterAudio?.playEnding(eff?.tier || node.ending?.tier);
         render();
         return;
       }
       if (action.kind === "direct_next" && action.targetNode) {
+        if (action.choice) {
+          applyFlagMutations(action.choice.grants_flags, action.choice.clears_flags);
+        }
         enterNode(action.targetNode.node_id, { beatIndex: 0, showCeremony: true, animateType: true });
         return;
       }
@@ -2613,11 +2757,14 @@
         }
       }
 
-      const wasEndingUnlocked = node.ending ? state.unlockedEndingIds.has(node.node_id) : false;
+      const newlyGrantedFlags = applyFlagMutations(node.grants_flags || [], []);
+      const resolvedEnding = resolveEffectiveEnding(node, state.fateFlags);
+      const endingCodeKey = resolvedEnding ? resolvedEnding.ending_code || resolvedEnding.title : "";
+      const wasEndingUnlocked = endingCodeKey ? state.unlockedEndingCodes.has(endingCodeKey) : false;
       state.visitedNodeIds.add(node.node_id);
-      if (node.ending) {
+      if (resolvedEnding) {
         state.unlockedEndingIds.add(node.node_id);
-        state.unlockedEndingCodes.add(node.ending.ending_code || node.ending.title);
+        state.unlockedEndingCodes.add(endingCodeKey);
       }
 
       state.currentNodeId = node.node_id;
@@ -2634,13 +2781,19 @@
         for (const item of node.consequence_notices || []) {
           notices.push(item);
         }
+        for (const flagId of newlyGrantedFlags) {
+          const msg = `✦ 蝴蝶效应已写入：${getFateFlagLabel(flagId)}`;
+          if (!notices.some((n) => n.includes(getFateFlagLabel(flagId)))) {
+            notices.push(msg);
+          }
+        }
         for (const clueMsg of newlyCollected) {
           if (!notices.some((n) => n.includes(clueMsg.replace("◈ 获得新线索：", "")))) {
             notices.push(clueMsg);
           }
         }
-        if (node.ending && !wasEndingUnlocked) {
-          notices.push(`★ 解锁结局：${node.ending.ending_code || node.ending.title}`);
+        if (resolvedEnding && !wasEndingUnlocked) {
+          notices.push(`★ 解锁终局：${resolvedEnding.title}`);
         }
         showConsequenceNotices(notices);
       }
@@ -2755,6 +2908,7 @@
 
       const targets = getChoiceTargetNodes(choice);
       if (targets.length) {
+        applyFlagMutations(choice.grants_flags, choice.clears_flags);
         enterNode(targets[0].node_id, { beatIndex: 0, showCeremony: true, animateType: true });
         return;
       }
@@ -2882,6 +3036,7 @@
         unlockedEndingIds: Array.from(state.unlockedEndingIds),
         unlockedEndingCodes: Array.from(state.unlockedEndingCodes),
         collectedClueIds: Array.from(state.collectedClueIds),
+        fateFlags: Array.from(state.fateFlags),
         trustOffsets: { ...state.trustOffsets },
       };
       saveManualSlots(state.workId, slots);
@@ -2900,6 +3055,7 @@
       state.unlockedEndingIds = new Set(slot.unlockedEndingIds || []);
       state.unlockedEndingCodes = new Set(slot.unlockedEndingCodes || []);
       state.collectedClueIds = new Set(slot.collectedClueIds || []);
+      state.fateFlags = new Set(slot.fateFlags || []);
       state.trustOffsets = { ...(slot.trustOffsets || {}) };
       enterNode(slot.nodeId, { beatIndex: Number(slot.beatIndex || 0), showCeremony: true, animateType: false });
       showToast(`已读取存档槽位 0${slotIdx + 1}：「${slot.nodeTitle}」`, "ok");
@@ -2926,6 +3082,7 @@
       state.unlockedEndingIds = new Set();
       state.unlockedEndingCodes = new Set();
       state.collectedClueIds = new Set();
+      state.fateFlags = new Set();
       state.trustOffsets = {};
       const rootId = state.tree?.root_node_id || Object.keys(getNodesMap())[0];
       enterNode(rootId, { beatIndex: 0, showCeremony: true, animateType: true });
@@ -2968,6 +3125,7 @@
           state.unlockedEndingIds = new Set(saved.unlockedEndingIds.filter((id) => Boolean(nodes[id])));
           state.unlockedEndingCodes = new Set(saved.unlockedEndingCodes);
           state.collectedClueIds = new Set(saved.collectedClueIds);
+          state.fateFlags = new Set(saved.fateFlags || []);
           state.trustOffsets = { ...(saved.trustOffsets || {}) };
         }
 
