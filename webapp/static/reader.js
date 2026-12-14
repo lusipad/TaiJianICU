@@ -133,7 +133,7 @@
     return {
       speedIdx: Number.isInteger(raw.speedIdx) && raw.speedIdx >= 0 && raw.speedIdx < SPEED_PRESETS.length ? raw.speedIdx : 1,
       motionEnabled: typeof raw.motionEnabled === "boolean" ? raw.motionEnabled : true,
-      readMode: raw.readMode === "full" ? "full" : "step",
+      readMode: raw.readMode === "full" || raw.readMode === "step" || raw.readMode === "page" ? raw.readMode : "page",
     };
   }
 
@@ -204,6 +204,74 @@
       .map((line) => line.trim().replace(/^#{1,6}\s+/, ""))
       .filter(Boolean);
   }
+
+  function buildReadingPages(
+    paragraphs,
+    { targetChars = 360, maxChars = 500, minTailChars = 150, maxParas = 10 } = {}
+  ) {
+    if (!Array.isArray(paragraphs) || !paragraphs.length) return [];
+    const totalChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
+    if (totalChars <= 560) {
+      return [{ startIdx: 0, endIdx: paragraphs.length - 1, paragraphs: paragraphs.slice(), chars: totalChars }];
+    }
+    const pages = [];
+    let start = 0;
+    while (start < paragraphs.length) {
+      let end = start;
+      let chars = paragraphs[start].length;
+      while (end + 1 < paragraphs.length) {
+        const nextLen = paragraphs[end + 1].length;
+        const nextCount = end - start + 2;
+        if (chars >= targetChars && (chars + nextLen > maxChars || nextCount > maxParas)) break;
+        if (chars + nextLen > maxChars + 80 && end > start) break;
+        end += 1;
+        chars += nextLen;
+      }
+      if (end + 1 < paragraphs.length) {
+        let remaining = 0;
+        for (let i = end + 1; i < paragraphs.length; i += 1) remaining += paragraphs[i].length;
+        if (remaining <= minTailChars && chars + remaining <= maxChars + 180) {
+          end = paragraphs.length - 1;
+          chars += remaining;
+        }
+      }
+      pages.push({
+        startIdx: start,
+        endIdx: end,
+        paragraphs: paragraphs.slice(start, end + 1),
+        chars,
+      });
+      start = end + 1;
+    }
+    return pages;
+  }
+
+  function findPageIndexForParagraph(pages, paraIdx) {
+    if (!pages.length) return 0;
+    const idx = pages.findIndex((p) => paraIdx >= p.startIdx && paraIdx <= p.endIdx);
+    return idx >= 0 ? idx : Math.max(0, pages.length - 1);
+  }
+
+  function formatParagraphHtml(paragraph, extraClass = "") {
+    const isChapterHeading = /^第[一二三四五六七八九十百千万0-9]+[章回幕节](\s|$)/.test(paragraph) && paragraph.length <= 36;
+    const cls = [isChapterHeading ? "is-chapter-heading" : "", extraClass].filter(Boolean).join(" ");
+    return `<p${cls ? ` class="${cls}"` : ""}>${esc(paragraph)}</p>`;
+  }
+
+  function detectPageSpeaker(pageParagraphs, anchors) {
+    for (const para of pageParagraphs || []) {
+      const hit = detectSpeaker(para, anchors);
+      if (hit.speaker) return hit;
+    }
+    return { speaker: "", anchor: null };
+  }
+
+  const READ_MODE_ORDER = ["page", "full", "step"];
+  const READ_MODE_LABELS = {
+    page: "📖 舒适翻页",
+    full: "📜 整章通读",
+    step: "🎬 逐句影游",
+  };
 
   function getWorkPlayUrl(work) {
     return work?.play_url || `/play/${encodeURIComponent(work?.work_id || "sample_novel")}`;
@@ -1123,12 +1191,16 @@
       const motionBtn = el("reader-btn-motion");
 
       card?.classList.toggle("is-full-mode", state.readMode === "full");
-      if (speedBtn) speedBtn.textContent = (SPEED_PRESETS[state.speedIdx] || SPEED_PRESETS[1]).label;
+      card?.classList.toggle("is-page-mode", state.readMode === "page");
+      if (speedBtn) {
+        speedBtn.textContent = (SPEED_PRESETS[state.speedIdx] || SPEED_PRESETS[1]).label;
+        speedBtn.classList.toggle("hidden", state.readMode !== "step");
+      }
       if (autoBtn) {
         autoBtn.textContent = state.autoPlay ? "暂停自动" : "自动播放";
         autoBtn.classList.toggle("is-active", state.autoPlay);
       }
-      if (modeBtn) modeBtn.textContent = state.readMode === "step" ? "展开全章" : "逐句影游";
+      if (modeBtn) modeBtn.textContent = READ_MODE_LABELS[state.readMode] || READ_MODE_LABELS.page;
       if (motionBtn) {
         motionBtn.textContent = state.motionEnabled ? "微动镜：开" : "微动镜：关";
         motionBtn.classList.toggle("is-active", state.motionEnabled);
@@ -1156,14 +1228,24 @@
         return { activeBeat: null, currentParagraph: "" };
       }
 
+      const totalChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
       const clamped = Math.max(0, Math.min(state.beatIndex, paragraphs.length - 1));
       state.beatIndex = clamped;
-      const currentParagraph = paragraphs[clamped];
-      const activeBeat = resolveActiveBeat(node, clamped);
-      const { speaker } = detectSpeaker(currentParagraph, state.tree?.visual_bible?.character_anchors || []);
+      const pages = buildReadingPages(paragraphs);
+      const pageIdx = findPageIndexForParagraph(pages, clamped);
+      const currentPage = pages[pageIdx] || { startIdx: 0, endIdx: paragraphs.length - 1, paragraphs, chars: totalChars };
+
+      const currentParagraph =
+        state.readMode === "page" ? currentPage.paragraphs.join("\n") : paragraphs[clamped];
+      const activeBeat = resolveActiveBeat(node, state.readMode === "page" ? currentPage.startIdx : clamped);
+      const anchors = state.tree?.visual_bible?.character_anchors || [];
+      const { speaker } =
+        state.readMode === "page"
+          ? detectPageSpeaker(currentPage.paragraphs, anchors)
+          : detectSpeaker(paragraphs[clamped], anchors);
 
       if (speakerEl) {
-        speakerEl.textContent = speaker || (node.parent_id ? `第 ${node.chapter_number} 章 · 旁白` : "原著序幕 · 旁白");
+        speakerEl.textContent = speaker || (node.parent_id ? `第 ${node.chapter_number} 章 · 叙事` : "原著序幕 · 叙事");
       }
       if (beatLabelEl) {
         beatLabelEl.textContent = activeBeat ? activeBeat.label : node.branch_label || "";
@@ -1181,25 +1263,54 @@
           .join("");
       }
 
-      const pct = paragraphs.length > 1 ? ((clamped + 1) / paragraphs.length) * 100 : 100;
-      if (progressFill) progressFill.style.width = `${pct}%`;
-
       const isEnding = Boolean(node.ending);
-      const atEnd = clamped >= paragraphs.length - 1;
 
-      if (state.readMode === "step") {
+      if (state.readMode === "page") {
+        stopTyping();
+        const pct = pages.length > 1 ? ((pageIdx + 1) / pages.length) * 100 : 100;
+        if (progressFill) progressFill.style.width = `${pct}%`;
+        const atLastPage = pageIdx >= pages.length - 1;
+        if (bodyEl) {
+          bodyEl.innerHTML = `<div class="stage-page-block is-reveal">${currentPage.paragraphs
+            .map((p) => formatParagraphHtml(p))
+            .join("")}</div>`;
+          bodyEl.scrollTop = 0;
+        }
+        if (state.ttsEnabled && animateType) {
+          window.theaterAudio?.speak(currentPage.paragraphs.join("。"));
+        }
+        if (captionEl) {
+          captionEl.textContent = atLastPage
+            ? isEnding
+              ? `第 ${pageIdx + 1} / ${pages.length} 页（全幕 ${totalChars} 字）· 终章已落幕，点击查看结局谢幕`
+              : `第 ${pageIdx + 1} / ${pages.length} 页（全幕 ${totalChars} 字）· 本幕读毕，点击进入命运抉择`
+            : `第 ${pageIdx + 1} / ${pages.length} 页 · 本页 ${currentPage.chars} 字（全幕 ${totalChars} 字）· 点击或按 Space 翻页`;
+        }
+        if (prevBtn) {
+          prevBtn.disabled = pageIdx <= 0;
+          prevBtn.textContent = "← 上一页";
+        }
+        if (nextBtn) {
+          nextBtn.disabled = false;
+          nextBtn.textContent = atLastPage ? (isEnding ? "查看终章谢幕 ✦" : "进入命运抉择 ✦") : "下一页 →";
+          nextBtn.classList.toggle("is-pulse", atLastPage);
+        }
+      } else if (state.readMode === "step") {
+        const pct = paragraphs.length > 1 ? ((clamped + 1) / paragraphs.length) * 100 : 100;
+        if (progressFill) progressFill.style.width = `${pct}%`;
+        const atEnd = clamped >= paragraphs.length - 1;
         const prevLine = clamped > 0 ? `<p class="is-prev-context">${esc(paragraphs[clamped - 1])}</p>` : "";
         if (bodyEl) {
-          bodyEl.innerHTML = `${prevLine}<p id="reader-live-line" class="is-reveal">${esc(currentParagraph)}</p>`;
+          bodyEl.innerHTML = `${prevLine}<p id="reader-live-line" class="is-reveal">${esc(paragraphs[clamped])}</p>`;
           bodyEl.scrollTop = bodyEl.scrollHeight;
         }
         if (animateType) {
-          startTypewriter(currentParagraph);
+          startTypewriter(paragraphs[clamped]);
         } else {
           stopTyping();
         }
         if (state.ttsEnabled && animateType) {
-          window.theaterAudio?.speak(currentParagraph);
+          window.theaterAudio?.speak(paragraphs[clamped]);
         }
         if (captionEl) {
           captionEl.textContent = atEnd
@@ -1208,7 +1319,10 @@
               : `本章终幕（${paragraphs.length}/${paragraphs.length}）· 点击进入命运抉择`
             : `第 ${clamped + 1} / ${paragraphs.length} 句 · 点击画面或按 Space / Enter 推进`;
         }
-        if (prevBtn) prevBtn.disabled = clamped <= 0;
+        if (prevBtn) {
+          prevBtn.disabled = clamped <= 0;
+          prevBtn.textContent = "← 上一句";
+        }
         if (nextBtn) {
           nextBtn.disabled = false;
           nextBtn.textContent = atEnd ? (isEnding ? "查看终章谢幕 ✦" : "进入命运抉择 ✦") : "下一句 →";
@@ -1216,13 +1330,17 @@
         }
       } else {
         stopTyping();
+        if (progressFill) progressFill.style.width = "100%";
         if (bodyEl) {
-          bodyEl.innerHTML = paragraphs.map((p) => `<p>${esc(p)}</p>`).join("");
+          bodyEl.innerHTML = paragraphs.map((p) => formatParagraphHtml(p)).join("");
         }
         if (captionEl) {
-          captionEl.textContent = `全章共 ${paragraphs.length} 段 · 读完后点击右侧按钮推进剧情`;
+          captionEl.textContent = `整章通读 · 共 ${totalChars} 字（${paragraphs.length} 段）· 读完后点击右侧按钮推进剧情`;
         }
-        if (prevBtn) prevBtn.disabled = true;
+        if (prevBtn) {
+          prevBtn.disabled = true;
+          prevBtn.textContent = "← 上一页";
+        }
         if (nextBtn) {
           nextBtn.disabled = false;
           nextBtn.textContent = isEnding ? "查看终章谢幕 ✦" : "进入命运抉择 ✦";
@@ -2103,7 +2221,25 @@
 
       const node = getCurrentNode();
       const paragraphs = splitParagraphs(node.text);
-      if (state.readMode === "full" || state.beatIndex >= paragraphs.length - 1) {
+      if (state.readMode === "full") {
+        stopAutoPlay();
+        openEndOfChapterModal();
+        return;
+      }
+      if (state.readMode === "page") {
+        const pages = buildReadingPages(paragraphs);
+        const pageIdx = findPageIndexForParagraph(pages, state.beatIndex);
+        if (pageIdx >= pages.length - 1) {
+          stopAutoPlay();
+          openEndOfChapterModal();
+          return;
+        }
+        state.beatIndex = pages[pageIdx + 1].startIdx;
+        persistAutoSave();
+        render({ animateType: true });
+        return;
+      }
+      if (state.beatIndex >= paragraphs.length - 1) {
         stopAutoPlay();
         openEndOfChapterModal();
         return;
@@ -2111,6 +2247,27 @@
       state.beatIndex += 1;
       persistAutoSave();
       render({ animateType: true });
+    }
+
+    function stepPrevious() {
+      stopAutoPlay();
+      const node = getCurrentNode();
+      if (!node || state.readMode === "full") return;
+      if (state.readMode === "page") {
+        const pages = buildReadingPages(splitParagraphs(node.text));
+        const pageIdx = findPageIndexForParagraph(pages, state.beatIndex);
+        if (pageIdx > 0) {
+          state.beatIndex = pages[pageIdx - 1].startIdx;
+          persistAutoSave();
+          render({ animateType: false });
+        }
+        return;
+      }
+      if (state.beatIndex > 0) {
+        state.beatIndex -= 1;
+        persistAutoSave();
+        render({ animateType: false });
+      }
     }
 
     function exportMyCanonTxt() {
@@ -2300,14 +2457,7 @@
     });
 
     el("reader-btn-next")?.addEventListener("click", () => advanceBeat({ allowFinishTyping: true }));
-    el("reader-btn-prev")?.addEventListener("click", () => {
-      stopAutoPlay();
-      if (state.beatIndex > 0) {
-        state.beatIndex -= 1;
-        persistAutoSave();
-        render({ animateType: false });
-      }
-    });
+    el("reader-btn-prev")?.addEventListener("click", () => stepPrevious());
 
     el("reader-btn-skip-end")?.addEventListener("click", () => {
       stopAutoPlay();
@@ -2340,9 +2490,11 @@
 
     el("reader-btn-readmode")?.addEventListener("click", () => {
       stopAutoPlay();
-      state.readMode = state.readMode === "step" ? "full" : "step";
+      const idx = READ_MODE_ORDER.indexOf(state.readMode);
+      state.readMode = READ_MODE_ORDER[(idx + 1) % READ_MODE_ORDER.length];
       savePrefs({ speedIdx: state.speedIdx, motionEnabled: state.motionEnabled, readMode: state.readMode });
       render();
+      showToast(`已切换为「${READ_MODE_LABELS[state.readMode]}」模式`, "ok", 2200);
     });
 
     el("reader-btn-motion")?.addEventListener("click", () => {
@@ -2481,7 +2633,7 @@
 
       const jumpBeat = event.target.closest("[data-jump-beat]");
       if (jumpBeat) {
-        state.readMode = "step";
+        if (state.readMode === "full") state.readMode = "page";
         state.beatIndex = Number(jumpBeat.dataset.jumpBeat || 0);
         persistAutoSave();
         render({ animateType: true });
@@ -2490,7 +2642,7 @@
 
       const backlogJump = event.target.closest("[data-backlog-jump]");
       if (backlogJump) {
-        state.readMode = "step";
+        if (state.readMode === "full") state.readMode = "page";
         state.beatIndex = Number(backlogJump.dataset.backlogJump || 0);
         state.activeModal = null;
         persistAutoSave();
@@ -2586,12 +2738,7 @@
         advanceBeat({ allowFinishTyping: true });
       } else if (event.code === "ArrowLeft") {
         event.preventDefault();
-        stopAutoPlay();
-        if (state.beatIndex > 0) {
-          state.beatIndex -= 1;
-          persistAutoSave();
-          render({ animateType: false });
-        }
+        stepPrevious();
       }
     });
 

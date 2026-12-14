@@ -1415,20 +1415,24 @@ body.reader-play-body {
 }
 
 .stage-dialogue-card {
-  width: min(960px, 100%);
+  width: min(1040px, 100%);
   pointer-events: auto;
   display: grid;
   gap: 12px;
-  padding: 18px 26px 16px;
+  padding: 20px 28px 18px;
   border-radius: 20px;
-  border: 1px solid rgba(221, 168, 114, 0.24);
-  background: linear-gradient(180deg, rgba(10, 14, 22, 0.74), rgba(6, 8, 14, 0.92));
+  border: 1px solid rgba(221, 168, 114, 0.28);
+  background: linear-gradient(180deg, rgba(8, 11, 18, 0.84), rgba(5, 7, 12, 0.95));
   backdrop-filter: blur(22px) saturate(140%);
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.74);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78);
+}
+
+.stage-dialogue-card.is-page-mode {
+  max-height: 60vh;
 }
 
 .stage-dialogue-card.is-full-mode {
-  max-height: 64vh;
+  max-height: 70vh;
 }
 
 .stage-speaker-row {
@@ -1498,25 +1502,59 @@ body.reader-play-body {
 .stage-dialogue-body {
   user-select: text;
   font-family: var(--r-font-display);
-  font-size: 18.5px;
-  line-height: 1.9;
-  letter-spacing: 0.02em;
+  font-size: 18px;
+  line-height: 1.92;
+  letter-spacing: 0.025em;
   color: #faf2e9;
-  min-height: 76px;
-  max-height: 175px;
+  min-height: 92px;
+  max-height: 220px;
   overflow-y: auto;
-  padding-right: 6px;
+  padding-right: 10px;
   cursor: pointer;
 }
 
+.stage-dialogue-card.is-page-mode .stage-dialogue-body {
+  min-height: 184px;
+  max-height: 44vh;
+  font-size: 17.5px;
+  line-height: 1.94;
+}
+
 .stage-dialogue-card.is-full-mode .stage-dialogue-body {
-  max-height: 43vh;
+  min-height: 220px;
+  max-height: 54vh;
   font-size: 17px;
+  line-height: 1.94;
   cursor: default;
 }
 
 .stage-dialogue-body p {
-  margin: 0 0 10px;
+  margin: 0 0 12px;
+}
+
+.stage-dialogue-body p.is-chapter-heading {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--r-gold-bright, #f3cfa3);
+  letter-spacing: 0.06em;
+  margin: 4px 0 14px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(221, 168, 114, 0.22);
+}
+
+.stage-page-block.is-reveal {
+  animation: reader-page-fade 0.24s ease-out;
+}
+
+@keyframes reader-page-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .stage-dialogue-body p:last-child {

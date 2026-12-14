@@ -136,6 +136,13 @@ test("互动影游支持逐段推进、平行线切换与多候选分支派发",
   // Dismiss title card if visible
   const titleCard = page.locator("#theater-title-card");
   if (await titleCard.isVisible()) await titleCard.click();
+  // Default comfortable page mode displays short scenes cleanly on one page
+  assert.match(await page.locator("#theater-vn-body").innerText(), /第一段/);
+  assert.match(await page.locator("#theater-vn-body").innerText(), /第二段/);
+
+  // Cycle reading mode (page -> full -> step) and verify classic step-by-step progression still works
+  await page.locator("#theater-toggle-readmode").click();
+  await page.locator("#theater-toggle-readmode").click();
   assert.match(await page.locator("#theater-vn-body").innerText(), /第一段/);
   assert.doesNotMatch(await page.locator("#theater-vn-body").innerText(), /第二段/);
 

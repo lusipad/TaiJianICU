@@ -6,11 +6,18 @@
     { key: "instant", label: "语速：瞬", ms: 0 },
   ];
 
+  const READ_MODE_ORDER = ["page", "full", "step"];
+  const READ_MODE_LABELS = {
+    page: "📖 舒适翻页",
+    full: "📜 整章通读",
+    step: "🎬 逐句影游",
+  };
+
   const theaterState = {
     runId: null,
     tree: null,
     bookshelf: [],
-    readMode: "step", // "step" | "full"
+    readMode: "page", // "page" | "full" | "step"
     beatIndex: 0,
     speedIdx: 0,
     typingTimer: null,
@@ -258,6 +265,67 @@
       .split(/\r?\n\s*\r?\n|\r?\n/)
       .map((line) => line.trim().replace(/^#{1,6}\s+/, ""))
       .filter(Boolean);
+  }
+
+  function buildReadingPages(
+    paragraphs,
+    { targetChars = 360, maxChars = 500, minTailChars = 150, maxParas = 10 } = {}
+  ) {
+    if (!Array.isArray(paragraphs) || !paragraphs.length) return [];
+    const totalChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
+    if (totalChars <= 560) {
+      return [{ startIdx: 0, endIdx: paragraphs.length - 1, paragraphs: paragraphs.slice(), chars: totalChars }];
+    }
+    const pages = [];
+    let start = 0;
+    while (start < paragraphs.length) {
+      let end = start;
+      let chars = paragraphs[start].length;
+      while (end + 1 < paragraphs.length) {
+        const nextLen = paragraphs[end + 1].length;
+        const nextCount = end - start + 2;
+        if (chars >= targetChars && (chars + nextLen > maxChars || nextCount > maxParas)) break;
+        if (chars + nextLen > maxChars + 80 && end > start) break;
+        end += 1;
+        chars += nextLen;
+      }
+      if (end + 1 < paragraphs.length) {
+        let remaining = 0;
+        for (let i = end + 1; i < paragraphs.length; i += 1) remaining += paragraphs[i].length;
+        if (remaining <= minTailChars && chars + remaining <= maxChars + 180) {
+          end = paragraphs.length - 1;
+          chars += remaining;
+        }
+      }
+      pages.push({
+        startIdx: start,
+        endIdx: end,
+        paragraphs: paragraphs.slice(start, end + 1),
+        chars,
+      });
+      start = end + 1;
+    }
+    return pages;
+  }
+
+  function findPageIndexForParagraph(pages, paraIdx) {
+    if (!pages.length) return 0;
+    const idx = pages.findIndex((p) => paraIdx >= p.startIdx && paraIdx <= p.endIdx);
+    return idx >= 0 ? idx : Math.max(0, pages.length - 1);
+  }
+
+  function formatParagraphHtml(paragraph, extraClass = "") {
+    const isChapterHeading = /^第[一二三四五六七八九十百千万0-9]+[章回幕节](\s|$)/.test(paragraph) && paragraph.length <= 36;
+    const cls = [isChapterHeading ? "is-chapter-heading" : "", extraClass].filter(Boolean).join(" ");
+    return `<p${cls ? ` class="${cls}"` : ""}>${esc(paragraph)}</p>`;
+  }
+
+  function detectPageSpeaker(pageParagraphs, anchors) {
+    for (const para of pageParagraphs || []) {
+      const hit = detectSpeaker(para, anchors);
+      if (hit.speaker) return hit;
+    }
+    return { speaker: "", anchor: null };
   }
 
   function computeExplorationStats(tree) {
@@ -734,7 +802,10 @@
     if (!bodyEl) return { activeBeat: null, currentParagraph: "" };
 
     stageBox?.classList.toggle("is-full-mode", theaterState.readMode === "full");
-    if (modeBtn) modeBtn.textContent = theaterState.readMode === "step" ? "展开全章" : "切回逐段影游";
+    stageBox?.classList.toggle("is-page-mode", theaterState.readMode === "page");
+    if (modeBtn) modeBtn.textContent = READ_MODE_LABELS[theaterState.readMode] || READ_MODE_LABELS.page;
+    const speedBtn = el("theater-speed-btn");
+    if (speedBtn) speedBtn.classList.toggle("hidden", theaterState.readMode !== "step");
     if (autoBtn) {
       autoBtn.textContent = theaterState.autoPlay ? "暂停自动" : "自动播放";
       autoBtn.classList.toggle("is-active", theaterState.autoPlay);
@@ -770,14 +841,24 @@
       return { activeBeat: null, currentParagraph: "" };
     }
 
+    const totalChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
     const clamped = Math.max(0, Math.min(theaterState.beatIndex, paragraphs.length - 1));
     theaterState.beatIndex = clamped;
-    const currentParagraph = paragraphs[clamped];
-    const activeBeat = resolveActiveBeat(activeNode, clamped);
-    const { speaker } = detectSpeaker(currentParagraph, tree.visual_bible?.character_anchors || []);
+    const pages = buildReadingPages(paragraphs);
+    const pageIdx = findPageIndexForParagraph(pages, clamped);
+    const currentPage = pages[pageIdx] || { startIdx: 0, endIdx: paragraphs.length - 1, paragraphs, chars: totalChars };
+
+    const currentParagraph =
+      theaterState.readMode === "page" ? currentPage.paragraphs.join("\n") : paragraphs[clamped];
+    const activeBeat = resolveActiveBeat(activeNode, theaterState.readMode === "page" ? currentPage.startIdx : clamped);
+    const anchors = tree.visual_bible?.character_anchors || [];
+    const { speaker } =
+      theaterState.readMode === "page"
+        ? detectPageSpeaker(currentPage.paragraphs, anchors)
+        : detectSpeaker(paragraphs[clamped], anchors);
 
     if (speakerEl) {
-      speakerEl.textContent = speaker || (activeNode.parent_id ? `第 ${activeNode.chapter_number} 章 · 旁白` : "原著序幕");
+      speakerEl.textContent = speaker || (activeNode.parent_id ? `第 ${activeNode.chapter_number} 章 · 叙事` : "原著序幕");
     }
     if (beatLabelEl) {
       beatLabelEl.textContent = activeBeat ? activeBeat.label : activeNode.branch_label || "";
@@ -795,20 +876,47 @@
         .join("");
     }
 
-    const percent = paragraphs.length > 1 ? ((clamped + 1) / paragraphs.length) * 100 : 100;
-    if (fillEl) fillEl.style.width = `${percent}%`;
-
     const isEnding = Boolean(activeNode.ending);
-    if (theaterState.readMode === "step") {
+    if (theaterState.readMode === "page") {
+      stopTyping();
+      const percent = pages.length > 1 ? ((pageIdx + 1) / pages.length) * 100 : 100;
+      if (fillEl) fillEl.style.width = `${percent}%`;
+      const atLastPage = pageIdx >= pages.length - 1;
+      bodyEl.innerHTML = `<div class="cinema-page-block is-reveal">${currentPage.paragraphs
+        .map((p) => formatParagraphHtml(p))
+        .join("")}</div>`;
+      bodyEl.scrollTop = 0;
+      if (theaterState.ttsEnabled && animateType) {
+        window.theaterAudio?.speak(currentPage.paragraphs.join("。"));
+      }
+      if (progressEl) {
+        progressEl.textContent = atLastPage
+          ? isEnding
+            ? `第 ${pageIdx + 1} / ${pages.length} 页（全幕 ${totalChars} 字）· 终章已落幕`
+            : `第 ${pageIdx + 1} / ${pages.length} 页（全幕 ${totalChars} 字）· 本幕读毕，点击进入命运抉择`
+          : `第 ${pageIdx + 1} / ${pages.length} 页 · 本页 ${currentPage.chars} 字（全幕 ${totalChars} 字）· 空格或点击翻页`;
+      }
+      if (prevBtn) {
+        prevBtn.disabled = pageIdx <= 0;
+        prevBtn.textContent = "← 上一页";
+      }
+      if (nextBtn) {
+        nextBtn.disabled = false;
+        nextBtn.textContent = atLastPage ? (isEnding ? "查看结局结算 ✦" : "进入命运抉择 ✦") : "下一页 →";
+        nextBtn.classList.toggle("is-pulse", atLastPage);
+      }
+    } else if (theaterState.readMode === "step") {
+      const percent = paragraphs.length > 1 ? ((clamped + 1) / paragraphs.length) * 100 : 100;
+      if (fillEl) fillEl.style.width = `${percent}%`;
       const prevLine = clamped > 0 ? `<p class="is-prev-context">${esc(paragraphs[clamped - 1])}</p>` : "";
-      bodyEl.innerHTML = `${prevLine}<p id="theater-live-line" class="is-reveal">${esc(currentParagraph)}</p>`;
+      bodyEl.innerHTML = `${prevLine}<p id="theater-live-line" class="is-reveal">${esc(paragraphs[clamped])}</p>`;
       if (animateType) {
-        startTypewriter(currentParagraph);
+        startTypewriter(paragraphs[clamped]);
       } else {
         stopTyping();
       }
       if (theaterState.ttsEnabled && animateType) {
-        window.theaterAudio?.speak(currentParagraph);
+        window.theaterAudio?.speak(paragraphs[clamped]);
       }
       const atEnd = clamped >= paragraphs.length - 1;
       if (progressEl) {
@@ -818,7 +926,10 @@
             : `本章终幕（${paragraphs.length}/${paragraphs.length}）· 点击进入命运抉择`
           : `第 ${clamped + 1} / ${paragraphs.length} 段 · 空格或点击推进`;
       }
-      if (prevBtn) prevBtn.disabled = clamped <= 0;
+      if (prevBtn) {
+        prevBtn.disabled = clamped <= 0;
+        prevBtn.textContent = "← 上一段";
+      }
       if (nextBtn) {
         nextBtn.disabled = false;
         nextBtn.textContent = atEnd ? (isEnding ? "查看结局结算 ✦" : "进入命运抉择 ✦") : "下一段 →";
@@ -826,11 +937,15 @@
       }
     } else {
       stopTyping();
-      bodyEl.innerHTML = paragraphs.map((p) => `<p>${esc(p)}</p>`).join("");
+      if (fillEl) fillEl.style.width = "100%";
+      bodyEl.innerHTML = paragraphs.map((p) => formatParagraphHtml(p)).join("");
       if (progressEl) {
-        progressEl.textContent = `全章共 ${paragraphs.length} 段 · ${activeNode.quality_summary || activeNode.blind_summary || ""}`;
+        progressEl.textContent = `整章通读 · 共 ${totalChars} 字（${paragraphs.length} 段） ${activeNode.quality_summary || activeNode.blind_summary || ""}`;
       }
-      if (prevBtn) prevBtn.disabled = true;
+      if (prevBtn) {
+        prevBtn.disabled = true;
+        prevBtn.textContent = "← 上一页";
+      }
       if (nextBtn) {
         nextBtn.disabled = false;
         nextBtn.textContent = isEnding ? "查看结局结算 ✦" : "进入命运抉择 ✦";
@@ -2081,7 +2196,7 @@
     window.theaterAudio?.playStep();
     const node = theaterState.tree.nodes?.[theaterState.tree.active_node_id];
     const paragraphs = splitParagraphs(node?.text || "");
-    if (theaterState.readMode === "full" || theaterState.beatIndex >= paragraphs.length - 1) {
+    const openEnd = () => {
       stopAutoPlay();
       if (node?.ending) {
         theaterState.endingOpen = true;
@@ -2091,10 +2206,45 @@
         window.theaterAudio?.playChoiceOpen();
       }
       renderTheater();
+    };
+    if (theaterState.readMode === "full") {
+      openEnd();
+      return;
+    }
+    if (theaterState.readMode === "page") {
+      const pages = buildReadingPages(paragraphs);
+      const pageIdx = findPageIndexForParagraph(pages, theaterState.beatIndex);
+      if (pageIdx >= pages.length - 1) {
+        openEnd();
+        return;
+      }
+      theaterState.beatIndex = pages[pageIdx + 1].startIdx;
+      renderTheater({ animateType: true });
+      return;
+    }
+    if (theaterState.beatIndex >= paragraphs.length - 1) {
+      openEnd();
       return;
     }
     theaterState.beatIndex += 1;
     renderTheater({ animateType: true });
+  }
+
+  function stepPreviousBeat() {
+    stopAutoPlay();
+    if (!theaterState.tree || theaterState.readMode === "full") return;
+    if (theaterState.readMode === "page") {
+      const node = theaterState.tree.nodes?.[theaterState.tree.active_node_id];
+      const pages = buildReadingPages(splitParagraphs(node?.text || ""));
+      const pageIdx = findPageIndexForParagraph(pages, theaterState.beatIndex);
+      if (pageIdx > 0) {
+        theaterState.beatIndex = pages[pageIdx - 1].startIdx;
+        renderTheater();
+      }
+      return;
+    }
+    theaterState.beatIndex = Math.max(0, theaterState.beatIndex - 1);
+    renderTheater();
   }
 
   function bindEvents() {
@@ -2230,19 +2380,17 @@
     });
 
     el("theater-beat-next")?.addEventListener("click", () => advanceBeat({ allowFinishTyping: false }));
-    el("theater-beat-prev")?.addEventListener("click", () => {
-      stopAutoPlay();
-      theaterState.beatIndex = Math.max(0, theaterState.beatIndex - 1);
-      renderTheater();
-    });
+    el("theater-beat-prev")?.addEventListener("click", () => stepPreviousBeat());
     el("theater-speed-btn")?.addEventListener("click", () => {
       theaterState.speedIdx = (theaterState.speedIdx + 1) % SPEED_PRESETS.length;
       renderTheater();
     });
     el("theater-toggle-readmode")?.addEventListener("click", () => {
       stopAutoPlay();
-      theaterState.readMode = theaterState.readMode === "step" ? "full" : "step";
+      const idx = READ_MODE_ORDER.indexOf(theaterState.readMode);
+      theaterState.readMode = READ_MODE_ORDER[(idx + 1) % READ_MODE_ORDER.length];
       renderTheater();
+      showToast(`已切换为「${READ_MODE_LABELS[theaterState.readMode]}」模式`, "ok", 2200);
     });
     el("theater-autoplay-btn")?.addEventListener("click", () => {
       theaterState.readMode = "step";
@@ -2502,9 +2650,7 @@
         advanceBeat({ allowFinishTyping: true });
       } else if (event.code === "ArrowLeft") {
         event.preventDefault();
-        stopAutoPlay();
-        theaterState.beatIndex = Math.max(0, theaterState.beatIndex - 1);
-        renderTheater();
+        stepPreviousBeat();
       }
     });
   }

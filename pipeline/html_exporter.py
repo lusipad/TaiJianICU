@@ -342,10 +342,10 @@ html, body {{
 .choice-meta {{ font-size: 11.5px; color: #c7a983; }}
 
 .dialogue-box {{
-  width: min(920px, 100%); min-height: 156px;
-  padding: 18px 24px 16px; border-radius: 16px;
-  background: var(--panel); border: 1px solid var(--border);
-  backdrop-filter: blur(14px); box-shadow: 0 18px 50px rgba(0,0,0,0.68);
+  width: min(1020px, 100%); min-height: 196px;
+  padding: 20px 28px 18px; border-radius: 18px;
+  background: rgba(8, 11, 18, 0.88); border: 1px solid var(--border);
+  backdrop-filter: blur(18px); box-shadow: 0 22px 58px rgba(0,0,0,0.74);
   cursor: pointer; position: relative;
 }}
 .dialogue-header {{
@@ -357,8 +357,9 @@ html, body {{
 }}
 .dialogue-meta {{ font-size: 12px; color: var(--muted); display: flex; gap: 10px; align-items: center; }}
 .dialogue-text {{
-  font-family: var(--serif); font-size: clamp(16px, 1.8vw, 18.5px);
-  line-height: 1.85; color: var(--text); min-height: 66px; white-space: pre-wrap; user-select: text;
+  font-family: var(--serif); font-size: clamp(16px, 1.6vw, 17.5px);
+  line-height: 1.92; color: var(--text); min-height: 140px; max-height: 44vh; overflow-y: auto;
+  padding-right: 8px; white-space: pre-wrap; user-select: text;
 }}
 .dialogue-footer {{
   margin-top: 12px; display: flex; justify-content: space-between; align-items: center;
@@ -702,10 +703,37 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   }})();
 
   function splitParagraphs(text) {{
-    return String(text || "")
+    const paras = String(text || "")
       .split(/\\r?\\n+/)
-      .map(s => s.trim())
+      .map(s => s.trim().replace(/^#{{1,6}}\\s+/, ""))
       .filter(Boolean);
+    if (!paras.length) return [];
+    const totalChars = paras.reduce((sum, p) => sum + p.length, 0);
+    if (totalChars <= 560) return [paras.join("\\n\\n")];
+    const pages = [];
+    let start = 0;
+    while (start < paras.length) {{
+      let end = start;
+      let chars = paras[start].length;
+      while (end + 1 < paras.length) {{
+        const nextLen = paras[end + 1].length;
+        const nextCount = end - start + 2;
+        if (chars >= 360 && (chars + nextLen > 500 || nextCount > 10)) break;
+        if (chars + nextLen > 580 && end > start) break;
+        end += 1;
+        chars += nextLen;
+      }}
+      if (end + 1 < paras.length) {{
+        let remaining = 0;
+        for (let i = end + 1; i < paras.length; i += 1) remaining += paras[i].length;
+        if (remaining <= 150 && chars + remaining <= 680) {{
+          end = paras.length - 1;
+        }}
+      }}
+      pages.push(paras.slice(start, end + 1).join("\\n\\n"));
+      start = end + 1;
+    }}
+    return pages;
   }}
 
   function detectSpeaker(line) {{
@@ -884,7 +912,8 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     clearTimeout(state.autoTimer);
     const speedMs = SPEEDS[state.speedIdx].ms;
     const textEl = document.getElementById("dialogue-text");
-    if (speedMs <= 0) {{
+    textEl.scrollTop = 0;
+    if (speedMs <= 0 || line.length > 140) {{
       finishTyping(line);
       return;
     }}
