@@ -271,7 +271,7 @@ def build_builtin_sample_record() -> PublishedWorkRecord:
         work_id=BUILTIN_WORK_ID,
         run_id="",
         title="雨夜追魂",
-        subtitle="青石城雨夜悬疑 · 8 幕分支 · 4 重结局 · 免 Key 畅玩",
+        subtitle="青石城雨夜悬疑 · 16 幕 6 章长篇分支 · 6 重结局 · 免 Key 畅玩",
         author_label="TaiJianICU 官方示范剧场",
         genre="东方悬疑武侠",
         tags=["雨夜悬疑", "多结局", "线索解谜", "官方精选"],
@@ -410,7 +410,7 @@ class ReaderCatalogService:
             if path.is_file():
                 try:
                     loaded = StoryTree.model_validate_json(path.read_text(encoding="utf-8"))
-                    if loaded.root_node_id in loaded.nodes:
+                    if loaded.root_node_id in loaded.nodes and "node_ch6_grand_truth" in loaded.nodes:
                         return loaded
                 except Exception:
                     pass

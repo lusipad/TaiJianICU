@@ -2231,7 +2231,7 @@ class WebRunManager:
         with self._story_tree_lock:
             existing = self._story_tree_store.load(session_dir)
             if existing is not None:
-                if run_id == "example-preview-sample_novel" and "node_ch4_true_end" not in existing.nodes:
+                if run_id == "example-preview-sample_novel" and "node_ch6_grand_truth" not in existing.nodes:
                     existing = None
                 else:
                     return existing
@@ -2998,7 +2998,7 @@ class WebRunManager:
                     run_id=None,
                     example_id="sample_novel",
                     work_title="雨夜追魂 · 完整互动影游版",
-                    subtitle="青石城雨夜悬疑 · 8幕分支 · 4种结局 · 免 Key 直接开演",
+                    subtitle="青石城雨夜悬疑 · 16幕6章长篇分支 · 6重结局 · 免 Key 直接开演",
                     cover_url="/static/theater/scene-yizhuan.jpg",
                     is_builtin_sample=True,
                     status="ready",

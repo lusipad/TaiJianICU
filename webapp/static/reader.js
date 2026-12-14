@@ -1980,7 +1980,14 @@
           <span class="r-badge">线索收集 ${stats.collectedClues} / ${stats.totalClues}</span>
         </div>
         <div class="ending-actions">
-          <button type="button" class="r-btn is-primary" id="reader-ending-starmap">❖ 回溯世界线探索其他结局</button>
+          ${
+            (node.choices || []).length
+              ? `<button type="button" class="r-btn is-primary" data-pick-choice="${esc(
+                  node.choices[0].id
+                )}">✦ 继续深入后续章节：${esc(node.choices[0].title)} →</button>`
+              : ""
+          }
+          <button type="button" class="r-btn${(node.choices || []).length ? "" : " is-primary"}" id="reader-ending-starmap">❖ 回溯世界线探索其他结局</button>
           <button type="button" class="r-btn" id="reader-ending-export-txt">📄 导出我的正史 TXT</button>
           <a class="r-btn" href="${esc(exportUrl)}" download>📦 下载离线影游 HTML</a>
           <a class="r-btn" href="/play">← 返回互动大厅</a>

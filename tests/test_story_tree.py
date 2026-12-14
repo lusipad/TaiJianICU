@@ -123,12 +123,15 @@ def test_story_tree_supports_multi_candidate_branching_and_save_load_switch() ->
         source_run_id="example-preview-sample",
     )
 
-    assert len(tree.nodes) == 8
+    assert len(tree.nodes) == 16
     assert tree.active_node_id == "node_ch3_warehouse"
     assert len(tree.siblings_of("node_ch3_warehouse")) == 3
     stats = tree.exploration_stats()
-    assert stats["unlocked_endings"] == 4
+    assert stats["unlocked_endings"] == 6
     assert stats["active_clues"] >= 4
+    assert "node_ch6_grand_truth" in tree.nodes
+    assert tree.nodes["node_ch6_grand_truth"].ending is not None
+    assert tree.nodes["node_ch6_grand_truth"].ending.tier == "true"
     assert tree.nodes["node_ch4_true_end"].ending is not None
     assert tree.nodes["node_ch4_true_end"].ending.tier == "true"
 

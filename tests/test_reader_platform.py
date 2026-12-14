@@ -93,10 +93,10 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert sample["work_id"] == "sample_novel"
     assert sample["is_builtin"] is True
     assert sample["title"] == "雨夜追魂"
-    assert sample["total_nodes"] == 8
-    assert sample["completed_nodes"] == 8
-    assert sample["total_endings"] == 4
-    assert sample["total_clues"] >= 4
+    assert sample["total_nodes"] == 16
+    assert sample["completed_nodes"] == 16
+    assert sample["total_endings"] == 6
+    assert sample["total_clues"] >= 9
     assert sample["play_url"] == "/play/sample_novel"
     assert sample["export_html_url"] == "/api/reader/works/sample_novel/export-html"
     assert "run_id" not in sample
@@ -114,7 +114,7 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     tree = detail["tree"]
     assert tree["tree_id"] == "sample_novel"
     assert tree["source_filename"] == ""
-    assert len(tree["nodes"]) == 8
+    assert len(tree["nodes"]) == 16
     for node in tree["nodes"].values():
         assert node["source_run_id"] == ""
         img_url = node["media"].get("image_url")
