@@ -23,15 +23,24 @@ from core.models.story_tree import (
     StoryNodeMedia,
     StoryTree,
 )
+from pipeline.honglou_theater_script import build_honglou_complete_tree
 from pipeline.sample_theater_script import build_rainy_night_complete_tree
 from pipeline.story_tree import StoryTreeService
 from webapp.builtin_examples import BUILT_IN_EXAMPLES
 
 BUILTIN_WORK_ID = "sample_novel"
+HONGLOU_WORK_ID = "honglou_dream"
+BUILTIN_WORK_IDS: tuple[str, ...] = (BUILTIN_WORK_ID, HONGLOU_WORK_ID)
+_BUILTIN_REQUIRED_NODES: dict[str, str] = {
+    BUILTIN_WORK_ID: "node_ch6_grand_truth",
+    HONGLOU_WORK_ID: "node_hl_85_true_snow",
+}
 _WORK_ID_SAFE_RE = re.compile(r"[^a-zA-Z0-9_-]+")
 _BUILTIN_PUBLISHED_AT = datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+_BUILTIN_HONGLOU_PUBLISHED_AT = datetime(2025, 12, 31, 0, 0, 0, tzinfo=timezone.utc)
 _STATIC_THEATER_PREFIX = "/static/theater/"
 _DEFAULT_COVER_URL = "/static/theater/scene-yizhuan.jpg"
+_HONGLOU_COVER_URL = "/static/theater/scene-honglou-xiaoxiang.jpg"
 _CREATOR_FALLBACK_COVER_URL = "/static/theater/scene-warehouse.jpg"
 
 
@@ -288,6 +297,34 @@ def build_builtin_sample_record() -> PublishedWorkRecord:
     )
 
 
+def build_builtin_honglou_record() -> PublishedWorkRecord:
+    return PublishedWorkRecord(
+        work_id=HONGLOU_WORK_ID,
+        run_id="",
+        title="红楼梦·八十回后",
+        subtitle="大观园秋深变局 · 15 幕 5 重结局 · 承接前八十回真断点 · 免 Key 畅玩",
+        author_label="TaiJianICU 古典续写示范剧场",
+        genre="古典文学",
+        tags=["红楼续写", "多结局", "木石前盟", "官方精选"],
+        synopsis=(
+            "承接《红楼梦》第八十回末原著断点：迎春哭辞荣府再入狼穴，晴雯已夭，大观园秋风萧瑟。"
+            "你在紫菱洲面临三条分岔——踏雨访潇湘阻黛玉焚稿、拾金凤钗查孙家伪契，或窥破荣府亏空暗册。"
+            "从枯棠夜发、掉包奇谋到重游太虚，亲手改写大观园众芳命运或步入雪夜真结局。"
+        ),
+        cover_url=_HONGLOU_COVER_URL,
+        allow_reader_branching=True,
+        is_builtin=True,
+        published_at=_BUILTIN_HONGLOU_PUBLISHED_AT,
+        updated_at=_BUILTIN_HONGLOU_PUBLISHED_AT,
+    )
+
+
+def build_builtin_record(work_id: str) -> PublishedWorkRecord:
+    if work_id == HONGLOU_WORK_ID:
+        return build_builtin_honglou_record()
+    return build_builtin_sample_record()
+
+
 def build_fresh_builtin_sample_tree() -> StoryTree:
     example = BUILT_IN_EXAMPLES["sample_novel"]
     showcase = example.showcase
@@ -301,6 +338,24 @@ def build_fresh_builtin_sample_tree() -> StoryTree:
     )
     tree.active_node_id = tree.root_node_id
     return tree
+
+
+def build_fresh_builtin_honglou_tree() -> StoryTree:
+    example = BUILT_IN_EXAMPLES["honglou_dream"]
+    tree = build_honglou_complete_tree(
+        tree_id=HONGLOU_WORK_ID,
+        source_filename="",
+        source_text=example.text_content,
+        source_run_id="",
+    )
+    tree.active_node_id = tree.root_node_id
+    return tree
+
+
+def build_fresh_builtin_tree(work_id: str = BUILTIN_WORK_ID) -> StoryTree:
+    if work_id == HONGLOU_WORK_ID:
+        return build_fresh_builtin_honglou_tree()
+    return build_fresh_builtin_sample_tree()
 
 
 class PublishedWorkStore:
@@ -392,7 +447,11 @@ class ReaderCatalogService:
 
     @property
     def builtin_session_tree_path(self) -> Path:
-        return self.settings.web_dir / "reader_sessions" / f"{BUILTIN_WORK_ID}_tree.json"
+        return self.builtin_session_tree_path_for(BUILTIN_WORK_ID)
+
+    def builtin_session_tree_path_for(self, work_id: str = BUILTIN_WORK_ID) -> Path:
+        safe_id = work_id if work_id in BUILTIN_WORK_IDS else BUILTIN_WORK_ID
+        return self.settings.web_dir / "reader_sessions" / f"{safe_id}_tree.json"
 
     def is_server_llm_configured(self, settings: AppSettings | None = None) -> bool:
         target = settings or self.settings
@@ -404,23 +463,27 @@ class ReaderCatalogService:
             or (target.gemini_api_key or "").strip()
         )
 
-    def load_builtin_tree(self) -> StoryTree:
+    def load_builtin_tree(self, work_id: str = BUILTIN_WORK_ID) -> StoryTree:
+        safe_id = work_id if work_id in BUILTIN_WORK_IDS else BUILTIN_WORK_ID
+        required_node = _BUILTIN_REQUIRED_NODES.get(safe_id, "root")
         with self._builtin_tree_lock:
-            path = self.builtin_session_tree_path
+            path = self.builtin_session_tree_path_for(safe_id)
             if path.is_file():
                 try:
                     loaded = StoryTree.model_validate_json(path.read_text(encoding="utf-8"))
-                    if loaded.root_node_id in loaded.nodes and "node_ch6_grand_truth" in loaded.nodes:
+                    if loaded.root_node_id in loaded.nodes and required_node in loaded.nodes:
                         return loaded
                 except Exception:
                     pass
-            return build_fresh_builtin_sample_tree()
+            return build_fresh_builtin_tree(safe_id)
 
-    def save_builtin_tree(self, tree: StoryTree) -> Path:
+    def save_builtin_tree(self, tree: StoryTree, work_id: str | None = None) -> Path:
+        target_id = work_id or (tree.tree_id if tree.tree_id in BUILTIN_WORK_IDS else BUILTIN_WORK_ID)
+        safe_id = target_id if target_id in BUILTIN_WORK_IDS else BUILTIN_WORK_ID
         with self._builtin_tree_lock:
-            path = self.builtin_session_tree_path
+            path = self.builtin_session_tree_path_for(safe_id)
             path.parent.mkdir(parents=True, exist_ok=True)
-            sanitized = sanitize_story_tree_for_reader(BUILTIN_WORK_ID, tree)
+            sanitized = sanitize_story_tree_for_reader(safe_id, tree)
             sanitized.updated_at = datetime.now(timezone.utc)
             tmp = path.with_suffix(".json.tmp")
             tmp.write_text(sanitized.model_dump_json(indent=2), encoding="utf-8")
@@ -428,14 +491,14 @@ class ReaderCatalogService:
             return path
 
     def resolve_record(self, work_id: str) -> PublishedWorkRecord | None:
-        if work_id == BUILTIN_WORK_ID:
-            return build_builtin_sample_record()
+        if work_id in BUILTIN_WORK_IDS:
+            return build_builtin_record(work_id)
         return self.store.get_by_work_id(work_id)
 
     def allocate_work_id(self, requested_id: str | None, fallback_title: str, run_id: str) -> str:
         existing_records = self.store.load_all()
         taken = {item.work_id for item in existing_records if item.run_id != run_id}
-        taken.add(BUILTIN_WORK_ID)
+        taken.update(BUILTIN_WORK_IDS)
 
         if requested_id and requested_id.strip():
             candidate = slugify_work_id(requested_id)
@@ -458,12 +521,13 @@ class ReaderCatalogService:
     ) -> list[ReaderWorkSummary]:
         summaries: list[ReaderWorkSummary] = []
 
-        builtin_record = build_builtin_sample_record()
-        builtin_tree = self.load_builtin_tree()
-        summaries.append(build_reader_work_summary(builtin_record, builtin_tree))
+        for builtin_id in BUILTIN_WORK_IDS:
+            builtin_record = build_builtin_record(builtin_id)
+            builtin_tree = self.load_builtin_tree(builtin_id)
+            summaries.append(build_reader_work_summary(builtin_record, builtin_tree))
 
         for record in self.store.load_all():
-            if record.work_id == BUILTIN_WORK_ID:
+            if record.work_id in BUILTIN_WORK_IDS:
                 continue
             tree = tree_loader(record)
             if tree is None:

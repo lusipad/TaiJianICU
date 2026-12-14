@@ -99,7 +99,32 @@
   }
 
   function isSampleRunId(runId) {
-    return !runId || String(runId).startsWith("example-preview-") || runId === "sample_novel";
+    return (
+      !runId ||
+      String(runId).startsWith("example-preview-") ||
+      runId === "sample_novel" ||
+      runId === "honglou_dream"
+    );
+  }
+
+  function resolveSampleWorkMeta(runId, exampleId = null) {
+    const raw = String(exampleId || runId || "");
+    if (raw.includes("honglou_dream")) {
+      return {
+        workId: "honglou_dream",
+        title: "红楼梦·八十回后",
+        playUrl: "/play/honglou_dream",
+        exportUrl: "/api/reader/works/honglou_dream/export-html",
+        downloadName: "红楼梦-八十回后-互动影游.html",
+      };
+    }
+    return {
+      workId: "sample_novel",
+      title: "雨夜追魂",
+      playUrl: "/play/sample_novel",
+      exportUrl: "/api/reader/works/sample_novel/export-html",
+      downloadName: "雨夜追魂-互动影游.html",
+    };
   }
 
   function toAbsoluteUrl(path) {
@@ -601,10 +626,11 @@
       .map(
         (book) => {
           const isSample = Boolean(book.is_builtin_sample || isSampleRunId(book.run_id));
+          const sampleMeta = isSample ? resolveSampleWorkMeta(book.run_id, book.example_id) : null;
           const cachedPublish = book.run_id ? theaterState.publishStatusByRun[book.run_id] : null;
           const isPublished = Boolean(cachedPublish?.published && cachedPublish?.work);
           const readerHref = isSample
-            ? "/play/sample_novel"
+            ? sampleMeta.playUrl
             : isPublished
             ? cachedPublish.work.play_url || `/play/${encodeURIComponent(cachedPublish.work.work_id)}`
             : "/play";
@@ -630,8 +656,8 @@
               <div class="cinema-book-actions-secondary">
                 ${
                   isSample
-                    ? `<a class="cinema-btn is-gold-outline" href="/play/sample_novel" target="_blank" rel="noopener">阅读者试玩 ↗</a>
-                       <button type="button" class="cinema-btn" data-publish-book-sample="1">分享 / 离线导出</button>`
+                    ? `<a class="cinema-btn is-gold-outline" href="${esc(sampleMeta.playUrl)}" target="_blank" rel="noopener">阅读者试玩 ↗</a>
+                       <button type="button" class="cinema-btn" data-publish-book-sample="${esc(sampleMeta.workId)}">分享 / 离线导出</button>`
                     : `<button type="button" class="cinema-btn is-publish-outline" data-publish-book-run="${esc(
                         book.run_id || ""
                       )}">${isPublished ? "已上线 · 分享" : "发布给阅读者"}</button>
@@ -1753,7 +1779,11 @@
           <textarea
             id="writer-free-action-input"
             rows="2"
-            placeholder="✦ 自由流写指令（打破预设，按你的灵感续写下一章）：例如「让苏晚把半页密账塞进捕头衣领，反向挑拨钱幕僚与周厉内讧」"
+            placeholder="${esc(
+              String(tree.work_title || "").includes("红楼")
+                ? "✦ 自由流写指令（打破预设，按你的灵感续写下一回）：例如「让紫鹃悄悄将旧帕送去秋爽斋，请探春借江南商船替黛玉留一条退路」"
+                : "✦ 自由流写指令（打破预设，按你的灵感续写下一章）：例如「让角色反转立场，暗中递出关键物证改变下一章局势」"
+            )}"
           ></textarea>
           <div class="writer-custom-box-foot">
             <span class="writer-custom-hint">生成的新章会自动接在当前正史下方；随时可从左侧时光轴回到任意选择点改选其他路线。</span>
@@ -1861,13 +1891,23 @@
     if (theaterState.publishIsSample) {
       sampleView?.classList.remove("hidden");
       creatorView?.classList.add("hidden");
+      const meta = resolveSampleWorkMeta(theaterState.publishTargetRunId || theaterState.runId);
       if (statusPill) {
         statusPill.className = "cinema-badge is-pass";
         statusPill.textContent = "官方试玩已上线";
       }
+      const liveTitle = el("theater-sample-live-title");
+      if (liveTitle) liveTitle.textContent = `《${meta.title}》已上线阅读者大厅`;
       const sampleUrlInput = el("theater-sample-share-url");
       if (sampleUrlInput) {
-        sampleUrlInput.value = toAbsoluteUrl("/play/sample_novel");
+        sampleUrlInput.value = toAbsoluteUrl(meta.playUrl);
+      }
+      const samplePlayLink = el("theater-sample-play-link");
+      if (samplePlayLink) samplePlayLink.href = meta.playUrl;
+      const sampleExportLink = el("theater-sample-export-link");
+      if (sampleExportLink) {
+        sampleExportLink.href = meta.exportUrl;
+        sampleExportLink.setAttribute("download", meta.downloadName);
       }
       return;
     }
@@ -1957,11 +1997,11 @@
   async function openPublishModal(explicitRunId = null, { forceSample = false, hints = null } = {}) {
     stopAutoPlay();
     closeAllModals();
-    const resolvedRunId = forceSample ? null : explicitRunId !== null ? explicitRunId : theaterState.runId;
+    const resolvedRunId = explicitRunId !== null ? explicitRunId : theaterState.runId;
     const isSample = forceSample || isSampleRunId(resolvedRunId);
     theaterState.publishOpen = true;
     theaterState.publishIsSample = isSample;
-    theaterState.publishTargetRunId = isSample ? null : resolvedRunId;
+    theaterState.publishTargetRunId = isSample ? resolvedRunId || "sample_novel" : resolvedRunId;
     theaterState.publishHints = hints || null;
     theaterState.publishFeedback = { message: "", tone: "" };
 
@@ -2580,7 +2620,8 @@
       }
       const publishSampleBtn = event.target.closest("[data-publish-book-sample]");
       if (publishSampleBtn) {
-        openPublishModal(null, { forceSample: true });
+        const sampleId = publishSampleBtn.dataset.publishBookSample || "sample_novel";
+        openPublishModal(sampleId === "1" ? "sample_novel" : sampleId, { forceSample: true });
         return;
       }
       const publishBookBtn = event.target.closest("[data-publish-book-run]");

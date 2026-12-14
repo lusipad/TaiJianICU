@@ -24,6 +24,26 @@ const FALLBACK_WORKS = [
     play_url: "/play/sample_novel",
     export_html_url: "/api/reader/works/sample_novel/export-html",
   },
+  {
+    work_id: "honglou_dream",
+    title: "红楼梦·八十回后",
+    subtitle: "大观园秋深变局 · 15 幕 5 重结局 · 免 Key 畅玩",
+    author_label: "TaiJianICU 古典续写示范剧场",
+    genre: "古典文学",
+    tags: ["红楼续写", "多结局", "木石前盟", "官方精选"],
+    synopsis:
+      "承接《红楼梦》第八十回末原著断点：迎春哭辞荣府再入狼穴，大观园秋风萧瑟。踏雨访潇湘、拾凤钗查假契、或窥破荣府亏空暗册，亲手改写众芳命运。",
+    cover_url: "/static/theater/scene-honglou-xiaoxiang.jpg",
+    allow_reader_branching: true,
+    is_builtin: true,
+    total_nodes: 15,
+    completed_nodes: 15,
+    total_endings: 5,
+    total_clues: 8,
+    estimated_minutes: 22,
+    play_url: "/play/honglou_dream",
+    export_html_url: "/api/reader/works/honglou_dream/export-html",
+  },
 ];
 
 function escapeHtml(value) {

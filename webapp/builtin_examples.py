@@ -185,6 +185,32 @@ _HONGLOUMENG_120_SHOWCASE_EXCERPT = """# 第一百二十回 紫菱洲空锁并�
 """
 
 
+_HONGLOU_DREAM_SOURCE_TEXT = """第八十回末 紫菱洲秋风乍起
+
+那时迎春已来家好半日，孙家的婆娘媳妇等人已待过晚饭，打发回家去了。迎春方哭哭啼啼的在王夫人房中诉委曲，说孙绍祖一味好色，好赌酗酒，家中所有的媳妇丫头将及淫遍，稍微劝他一两句，便骂她是「醋老婆」，又指着鼻子骂道：「你别和我充夫人娘子！你老子使了我五千银子，把你准折卖给我的！」
+
+王夫人并众姊妹无不落泪。王夫人只得用言语解劝说：「已是遇见了这不晓事的人，可怎么样呢。我的儿，这也是你的命。」迎春一连住了三日，才往邢夫人那边去；又住了两日，孙家便遣人凶神似的来接。迎春虽不愿去，无奈惧孙绍祖之恶，只得勉强忍情作辞，含泪登车而去。
+
+这日中秋已过，天气骤凉。宝玉自晴雯去后，本就终日恍恍惚惚，如今见二姐姐活生生跌入火坑，心里更似压了一块湿透的寒石。他独自出了怡红院，顺着青石甬道往紫菱洲来。
+
+才走到蓼溆一带，便觉光景大异往日：昔年这里花红叶绿、水波潋滟，如今却只剩一片枯荷败苇，满目萧疏。缀锦楼朱门紧锁，门环上落着两片枯黄的梧桐叶，秋风一吹，扑簌簌滚下台阶。
+
+正立在石桥边发怔，忽见三个去处各起微澜——
+竹林深处，潇湘馆的绿纱窗里早早挑起一盏孤灯，隐约传来林黛玉压抑的低咳与翻动诗笺的沙沙声；
+脚下紫菱洲廊檐阴影里，一点暗金微光闪过，似是迎春临行仓促遗落之物；
+而东边角门外，平儿正提着一盏素色灯笼，步履匆匆往王熙凤院里去，袖口隐约露出几张盖着当铺朱印的折纸。
+
+大观园的秋风越发紧了。这一步踏向何处，荣宁二府与众姊妹的命运，便从今夜分岔。
+"""
+
+
+_HONGLOU_DREAM_SHOWCASE_EXCERPT = """第八十一回 潇湘馆秋雨阻焚稿 紫鹃窗前话凉薄
+
+宝玉不及回院取伞，只把外头石青披风往肩上一拢，便踩着湿润的鹅卵石，径往沁芳溪西岸的潇湘馆来。才转过翠竹夹道，细雨便顺着竹叶一滴滴滚落下来，打在石阶上，听着竟比往日更冷清几分。
+
+宝玉轻轻掀起竹帘，见屋里只点了一支素蜡，火苗被窗缝钻进来的风吹得一明一暗。黛玉歪在临窗榻上，身上披着一件月白旧夹袄，手里却捏着几张刚墨干的诗笺，正缓缓凑向炭盆边。"""
+
+
 BUILT_IN_EXAMPLES: dict[str, BuiltInExample] = {
     "sample_novel": BuiltInExample(
         id="sample_novel",
@@ -206,6 +232,32 @@ BUILT_IN_EXAMPLES: dict[str, BuiltInExample] = {
                 character_score=0.838,
                 world_consistency_score=0.9,
                 novelty_score=0.95,
+                arc_progress_score=0.95,
+            ),
+        ),
+    ),
+    "honglou_dream": BuiltInExample(
+        id="honglou_dream",
+        title="红楼梦·八十回后（互动影游）",
+        description="承接公版《红楼梦》第八十回末断点的完整多分支互动影游，含 15 幕剧情、8 枚物证与 5 重结局，免 Key 即刻开演。",
+        input_filename="honglou_dream.txt",
+        recommended_goal_hint="承接第八十回末迎春哭辞与秋深园冷，按原著白描声口推演潇湘馆、紫菱洲与荣府危局。",
+        usage_hint="免 Key 可直接体验完整 15 幕 5 重结局，也可在工作台沉浸流写或改写第八十一回后的世界线。",
+        text_content=_HONGLOU_DREAM_SOURCE_TEXT,
+        preview_session_name="honglou_dream-demo",
+        showcase=BuiltInShowcase(
+            title="红楼梦·八十回后 · 古典互动影游示范",
+            source_label="红楼梦第八十回末 · 公版断点",
+            output_label="honglou_dream-demo · 第八十一回 潇湘夜雨读残稿",
+            output_excerpt=_HONGLOU_DREAM_SHOWCASE_EXCERPT,
+            chapter_goal="承接第八十回末迎春归宁泣别与大观园秋深变局，严格贴合曹雪芹白描声口。",
+            evaluation_summary="第八十一至八十五回完整五结局互动剧，贴合前八十回人物声口与草蛇灰线伏笔。",
+            chapter_number=81,
+            scores=BuiltInShowcaseScore(
+                continuity_score=0.93,
+                character_score=0.91,
+                world_consistency_score=0.94,
+                novelty_score=0.89,
                 arc_progress_score=0.95,
             ),
         ),

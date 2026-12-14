@@ -371,3 +371,30 @@ def test_creator_immersive_writer_flow_backtrack_and_manuscript_export(tmp_path:
     tree = client.get(f"/api/runs/{run_id}/story-tree").json()
     assert "node_ch4_gu_mansion" in tree["nodes"]
     assert "node_ch5_ferry_siege" in tree["nodes"]
+
+
+def test_builtin_honglou_dream_studio_bookshelf_preview_and_manuscript_export(tmp_path: Path) -> None:
+    app = create_app(settings=_make_settings(tmp_path))
+    client = TestClient(app)
+
+    shelf = client.get("/api/theater/bookshelf").json()
+    assert [item["example_id"] for item in shelf[:2]] == ["sample_novel", "honglou_dream"]
+    assert shelf[1]["is_builtin_sample"] is True
+    assert shelf[1]["unlocked_endings"] == 5
+
+    preview = client.post("/api/examples/honglou_dream/preview-run")
+    assert preview.status_code == 201
+    run_id = preview.json()["id"]
+    assert run_id == "example-preview-honglou_dream"
+
+    tree = client.get(f"/api/runs/{run_id}/story-tree").json()
+    assert tree["work_title"] == "红楼梦·八十回后"
+    assert len(tree["nodes"]) == 15
+    assert tree["nodes"]["node_hl_85_true_snow"]["ending"]["tier"] == "true"
+
+    # Walk down wood-and-stone branch & export compiled manuscript
+    client.post(f"/api/runs/{run_id}/story-tree/activate", json={"node_id": "node_hl_85_good_south"})
+    exp = client.get(f"/api/runs/{run_id}/story-tree/export?format=md").json()
+    assert exp["chapter_count"] == 5
+    assert "泛扁舟烟雨归姑苏" in exp["text_content"]
+    assert "紫菱洲秋风乍起" in exp["text_content"]

@@ -84,11 +84,11 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert play_resp.status_code == 200
     assert "text/html" in play_resp.headers["content-type"]
 
-    # Built-in sample_novel appears in reader catalog out of the box
+    # Built-in sample_novel and honglou_dream appear in reader catalog out of the box
     works_resp = client.get("/api/reader/works")
     assert works_resp.status_code == 200
     works = works_resp.json()
-    assert len(works) == 1
+    assert [item["work_id"] for item in works] == ["sample_novel", "honglou_dream"]
     sample = works[0]
     assert sample["work_id"] == "sample_novel"
     assert sample["is_builtin"] is True
@@ -100,6 +100,47 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert sample["play_url"] == "/play/sample_novel"
     assert sample["export_html_url"] == "/api/reader/works/sample_novel/export-html"
     assert "run_id" not in sample
+
+    honglou = works[1]
+    assert honglou["work_id"] == "honglou_dream"
+    assert honglou["is_builtin"] is True
+    assert honglou["title"] == "红楼梦·八十回后"
+    assert honglou["total_nodes"] == 15
+    assert honglou["completed_nodes"] == 15
+    assert honglou["total_endings"] == 5
+    assert honglou["total_clues"] >= 8
+    assert honglou["play_url"] == "/play/honglou_dream"
+    assert honglou["export_html_url"] == "/api/reader/works/honglou_dream/export-html"
+    assert "run_id" not in honglou
+
+    # Built-in Dream of the Red Chamber detail, media assets, and offline HTML export
+    hl_play_resp = client.get("/play/honglou_dream")
+    assert hl_play_resp.status_code == 200
+    hl_detail_resp = client.get("/api/reader/works/honglou_dream")
+    assert hl_detail_resp.status_code == 200
+    hl_tree = hl_detail_resp.json()["tree"]
+    assert hl_tree["tree_id"] == "honglou_dream"
+    assert len(hl_tree["nodes"]) == 15
+    assert "node_hl_85_true_snow" in hl_tree["nodes"]
+    assert hl_tree["nodes"]["node_hl_85_true_snow"]["ending"]["tier"] == "true"
+    for asset_name in (
+        "scene-honglou-xiaoxiang.jpg",
+        "scene-honglou-ziling.jpg",
+        "scene-honglou-yihong.jpg",
+        "scene-honglou-taixu.jpg",
+        "scene-honglou-snow.jpg",
+        "portrait-baoyu.jpg",
+        "portrait-daiyu.jpg",
+        "portrait-baochai.jpg",
+    ):
+        asset_resp = client.get(f"/api/reader/works/honglou_dream/media/{asset_name}")
+        assert asset_resp.status_code == 200
+        assert len(asset_resp.content) > 10000
+
+    hl_export_resp = client.get("/api/reader/works/honglou_dream/export-html")
+    assert hl_export_resp.status_code == 200
+    assert "红楼梦·八十回后" in hl_export_resp.text
+    assert "白茫茫大地真干净" in hl_export_resp.text
 
     # Sanitized work detail
     detail_resp = client.get("/api/reader/works/sample_novel")
@@ -193,9 +234,9 @@ def test_creator_publish_unpublish_loop_media_rewrite_and_security(tmp_path: Pat
     persisted = json.loads(published_file.read_text(encoding="utf-8"))
     assert any(item["work_id"] == work_id and item["run_id"] == run.id for item in persisted["works"])
 
-    # Appears in reader catalog with builtin pinned first
+    # Appears in reader catalog with builtin works pinned first
     catalog = client.get("/api/reader/works").json()
-    assert [item["work_id"] for item in catalog] == ["sample_novel", work_id]
+    assert [item["work_id"] for item in catalog] == ["sample_novel", "honglou_dream", work_id]
 
     # Detail rewrites media URL from /api/runs/... to /api/reader/works/{work_id}/media/...
     detail = client.get(f"/api/reader/works/{work_id}").json()
@@ -232,7 +273,10 @@ def test_creator_publish_unpublish_loop_media_rewrite_and_security(tmp_path: Pat
     assert unpub.status_code == 200
     assert unpub.json() == {"published": False, "work": None}
     assert client.get(f"/api/reader/works/{work_id}").status_code == 404
-    assert [item["work_id"] for item in client.get("/api/reader/works").json()] == ["sample_novel"]
+    assert [item["work_id"] for item in client.get("/api/reader/works").json()] == [
+        "sample_novel",
+        "honglou_dream",
+    ]
 
 
 def test_publish_empty_run_without_tree_or_text_raises_400(tmp_path: Path) -> None:

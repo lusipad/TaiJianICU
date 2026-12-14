@@ -85,8 +85,11 @@ def _lazy(name: str) -> Any:
     if cached is not None:
         return cached
     return __getattr__(name)
+from pipeline.honglou_theater_script import build_honglou_complete_tree
 from pipeline.reader_catalog import (
     BUILTIN_WORK_ID,
+    BUILTIN_WORK_IDS,
+    HONGLOU_WORK_ID,
     ReaderCatalogService,
     build_reader_work_detail,
     build_reader_work_summary,
@@ -2233,6 +2236,8 @@ class WebRunManager:
             if existing is not None:
                 if run_id == "example-preview-sample_novel" and "node_ch6_grand_truth" not in existing.nodes:
                     existing = None
+                elif run_id == "example-preview-honglou_dream" and "node_hl_85_true_snow" not in existing.nodes:
+                    existing = None
                 else:
                     return existing
 
@@ -2257,6 +2262,16 @@ class WebRunManager:
                         (showcase.evaluation_summary if showcase else "")
                         or "原创示范章节，节奏克制。"
                     ),
+                    source_run_id=run_id,
+                )
+                self._story_tree_store.save(session_dir, tree)
+                return self._sync_sample_tree_visuals(run_id, session_dir, tree)
+
+            if run_id == "example-preview-honglou_dream":
+                tree = build_honglou_complete_tree(
+                    tree_id=run_id,
+                    source_filename=current.input_filename,
+                    source_text=source_payload.text_content,
                     source_run_id=run_id,
                 )
                 self._story_tree_store.save(session_dir, tree)
@@ -2988,6 +3003,11 @@ class WebRunManager:
     def list_theater_bookshelf(self) -> list[WebTheaterBookshelfItem]:
         items: list[WebTheaterBookshelfItem] = []
         sample_run_id = "example-preview-sample_novel"
+        honglou_run_id = "example-preview-honglou_dream"
+        builtin_run_map = {
+            sample_run_id: "sample_novel",
+            honglou_run_id: "honglou_dream",
+        }
         with self._lock:
             runs = sorted(self._runs.values(), key=lambda r: r.updated_at, reverse=True)
 
@@ -3009,9 +3029,29 @@ class WebRunManager:
                 )
             )
 
+        has_honglou_run = any(run.id == honglou_run_id for run in runs)
+        if not has_honglou_run:
+            items.append(
+                WebTheaterBookshelfItem(
+                    run_id=None,
+                    example_id="honglou_dream",
+                    work_title="红楼梦·八十回后 · 古典互动影游",
+                    subtitle="大观园秋深变局 · 15幕5重结局 · 承接前八十回真断点 · 免 Key 开演",
+                    cover_url="/static/theater/scene-honglou-xiaoxiang.jpg",
+                    is_builtin_sample=True,
+                    status="ready",
+                    node_count=15,
+                    exploration_percent=100,
+                    unlocked_endings=5,
+                    active_clues=8,
+                )
+            )
+
         for run in runs:
             session_dir = self._session_dir(run.session_name)
             tree = self._story_tree_store.load(session_dir)
+            matched_example_id = builtin_run_map.get(run.id)
+            is_builtin = matched_example_id is not None
             if tree is not None:
                 stats = tree.exploration_stats()
                 active = tree.nodes.get(tree.active_node_id)
@@ -3023,7 +3063,7 @@ class WebRunManager:
                 items.append(
                     WebTheaterBookshelfItem(
                         run_id=run.id,
-                        example_id="sample_novel" if run.id == sample_run_id else None,
+                        example_id=matched_example_id,
                         work_title=tree.work_title,
                         subtitle=(
                             f"当前章节：{active.title}"
@@ -3031,7 +3071,7 @@ class WebRunManager:
                             else (run.request.goal_hint or run.input_filename)
                         ),
                         cover_url=cover,
-                        is_builtin_sample=(run.id == sample_run_id),
+                        is_builtin_sample=is_builtin,
                         status=run.status,
                         node_count=stats["node_count"],
                         exploration_percent=stats["exploration_percent"],
@@ -3045,21 +3085,26 @@ class WebRunManager:
                     (run.work_skill.work_title if run.work_skill else None)
                     or Path(run.input_filename or run.session_name).stem
                 )
+                default_cover = (
+                    "/static/theater/scene-yizhuan.jpg"
+                    if run.id == sample_run_id
+                    else "/static/theater/scene-honglou-xiaoxiang.jpg"
+                    if run.id == honglou_run_id
+                    else "/static/theater/scene-warehouse.jpg"
+                )
                 items.append(
                     WebTheaterBookshelfItem(
                         run_id=run.id,
-                        example_id="sample_novel" if run.id == sample_run_id else None,
+                        example_id=matched_example_id,
                         work_title=work_title,
                         subtitle=run.request.goal_hint or f"第 {run.request.start_chapter} 章 · {run.status}",
-                        cover_url="/static/theater/scene-yizhuan.jpg"
-                        if run.id == sample_run_id
-                        else "/static/theater/scene-warehouse.jpg",
-                        is_builtin_sample=(run.id == sample_run_id),
+                        cover_url=default_cover,
+                        is_builtin_sample=is_builtin,
                         status=run.status,
-                        node_count=8 if run.id == sample_run_id else 1,
-                        exploration_percent=100 if run.id == sample_run_id else 0,
-                        unlocked_endings=4 if run.id == sample_run_id else 0,
-                        active_clues=4 if run.id == sample_run_id else 0,
+                        node_count=15 if run.id == honglou_run_id else 8 if run.id == sample_run_id else 1,
+                        exploration_percent=100 if is_builtin else 0,
+                        unlocked_endings=5 if run.id == honglou_run_id else 4 if run.id == sample_run_id else 0,
+                        active_clues=8 if run.id == honglou_run_id else 4 if run.id == sample_run_id else 0,
                         updated_at=run.updated_at,
                     )
                 )
@@ -3124,8 +3169,8 @@ class WebRunManager:
         return self._session_dir(run.session_name)
 
     def _load_tree_for_published_record(self, record: PublishedWorkRecord) -> StoryTree | None:
-        if record.is_builtin or record.work_id == BUILTIN_WORK_ID:
-            return self._reader_catalog.load_builtin_tree()
+        if record.is_builtin or record.work_id in BUILTIN_WORK_IDS:
+            return self._reader_catalog.load_builtin_tree(record.work_id)
         session_dir = self._session_dir_for_published_record(record)
         if session_dir is None:
             return None
@@ -3418,9 +3463,9 @@ class WebRunManager:
         except Exception as exc:
             raise ApiError(f"探索新分支生成失败：{exc}", 502, "Generation Failed") from exc
 
-        # Persist safely: builtin goes to reader_sessions/sample_novel_tree.json; creator works to session story_tree.json
+        # Persist safely: builtin goes to reader_sessions/<work_id>_tree.json; creator works to session story_tree.json
         if record.is_builtin:
-            self._reader_catalog.save_builtin_tree(working_tree)
+            self._reader_catalog.save_builtin_tree(working_tree, record.work_id)
             persisted_tree = working_tree
         else:
             session_dir = self._session_dir_for_published_record(record)

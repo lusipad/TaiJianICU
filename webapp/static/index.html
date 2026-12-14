@@ -880,7 +880,7 @@
                 <div id="theater-publish-sample-view" class="cinema-publish-sample-card hidden">
                   <div class="cinema-publish-live-banner">
                     <span class="cinema-publish-live-dot" aria-hidden="true"></span>
-                    <strong>《雨夜追魂》已上线阅读者大厅</strong>
+                    <strong id="theater-sample-live-title">《雨夜追魂》已上线阅读者大厅</strong>
                     <span class="cinema-badge is-pass">免 Key 完整可玩</span>
                   </div>
                   <p class="cinema-publish-sample-copy">
@@ -892,12 +892,13 @@
                       type="text"
                       readonly
                       value="/play/sample_novel"
-                      aria-label="《雨夜追魂》阅读者体验链接"
+                      aria-label="官方示范作品阅读者体验链接"
                     />
                     <button id="theater-sample-copy-btn" type="button" class="cinema-btn is-gold-outline">复制链接</button>
                   </div>
                   <div class="cinema-publish-action-bar">
                     <a
+                      id="theater-sample-play-link"
                       class="cinema-btn is-primary"
                       href="/play/sample_novel"
                       target="_blank"
@@ -906,6 +907,7 @@
                       前往阅读者视角体验 ↗
                     </a>
                     <a
+                      id="theater-sample-export-link"
                       class="cinema-btn is-gold-outline"
                       href="/api/reader/works/sample_novel/export-html"
                       download="雨夜追魂-互动影游.html"
