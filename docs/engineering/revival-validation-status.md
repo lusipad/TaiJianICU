@@ -129,12 +129,12 @@ taijianicu benchmark-multi --dataset hongloumeng-111-120-revival-trust --source-
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-当前结果：`222 passed`（已在 `pyproject.toml` 约束 `sentry-sdk<3` 并在 pytest 配置中隔离 `deepeval` 插件，避免依赖升级导致 pytest 启动失败）。
+当前结果：`223 passed`（已在 `pyproject.toml` 约束 `sentry-sdk<3` 并在 pytest 配置中隔离 `deepeval` 插件，避免依赖升级导致 pytest 启动失败）。
 
 新增验证覆盖：
 - `tests/test_story_tree.py`：分支树初始化、多候选并行变体、S/L 读档切换、主线导出、无 Key 分岔兜底与 VisualBible 更新。
 - `tests/test_visual_engine.py`：角色锚点 Prompt 合成、零 Key 电影分镜 SVG、OpenAI 兼容生图、I2V 图生视频轮询及无 Endpoint 降级提示。
-- `tests/test_story_tree_web.py`：`/studio/theater` 页面、样例互动影游树加载、媒体文件安全读取、多分支异步生成与主线 TXT 导出。
+- `tests/test_story_tree_web.py`：`/studio/theater` 页面、样例互动影游树加载、媒体文件安全读取、多分支异步生成、主线 TXT 导出、统一工作台模式切换与 `/api/theater/runs` 互动任务直启。
 - `tests/test_reader_platform.py`：内置作品脱敏与 `/play` 路由、创作者发布/更新/下架闭环、媒体防路径穿越、prebuilt 零 Key 探索、403/422 边界、BYO 临时 Key 绝不落盘、单文件离线影游 HTML 导出与 XSS 防护。
 - `tests/browser/studio-theater.cjs`：Chromium 互动影游回归（逐段推进、多选分支派发、平行线 S/L 切换）。
 

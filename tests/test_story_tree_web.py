@@ -292,3 +292,43 @@ def test_story_tree_multi_candidate_branch_execution_completes_asynchronously(
         assert "雾起南渡口" in node["text"]
         assert node["media"]["image_url"]
         assert len(node["choices"]) == 3
+
+
+def test_unified_workbench_theater_run_and_mode_switcher(tmp_path: Path) -> None:
+    app = create_app(settings=_make_settings(tmp_path))
+    client = TestClient(app)
+
+    # Studio page exposes unified mode switcher and 3-mode start picker
+    studio_html = client.get("/studio/start").text
+    assert 'class="studio-mode-switcher"' in studio_html
+    assert 'class="creation-mode-picker"' in studio_html
+    assert 'value="auto"' in studio_html
+    assert 'value="revival"' in studio_html
+    assert 'value="theater"' in studio_html
+    assert 'id="theater-toggle-sidebar"' in studio_html
+    assert 'id="branch-from-review-button"' in studio_html
+
+    # Instant theater run creation shares the exact same run_id in /api/runs and /story-tree
+    manuscript = "第一章 雪夜孤灯\n\n周远推开茶寮木门，门楣上悬着的铜铃只响了一声。".encode("utf-8")
+    create_resp = client.post(
+        "/api/theater/runs",
+        files={"file": ("snow_night.txt", manuscript, "text/plain")},
+        data={"start_chapter": "2", "goal_hint": "追查茶寮后院的脚步声"},
+    )
+    assert create_resp.status_code == 201, create_resp.text
+    summary = create_resp.json()
+    run_id = summary["id"]
+    assert summary["status"] == "completed"
+
+    # Visible in unified run list & detail
+    run_detail = client.get(f"/api/runs/{run_id}")
+    assert run_detail.status_code == 200
+    assert run_detail.json()["input_filename"] == "snow_night.txt"
+
+    # StoryTree is immediately initialized with choices ready for branching
+    tree_resp = client.get(f"/api/runs/{run_id}/story-tree")
+    assert tree_resp.status_code == 200
+    tree = tree_resp.json()
+    root_id = tree["root_node_id"]
+    assert root_id in tree["nodes"]
+    assert len(tree["nodes"][root_id]["choices"]) == 3

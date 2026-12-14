@@ -2339,6 +2339,12 @@
       renderTheater();
       await loadBookshelf();
     });
+
+    el("theater-toggle-sidebar")?.addEventListener("click", () => {
+      const docked = document.body.classList.toggle("theater-sidebar-docked");
+      const btn = el("theater-toggle-sidebar");
+      if (btn) btn.textContent = docked ? "✕ 收起侧栏" : "☰ 工作台栏";
+    });
     el("theater-close-lobby")?.addEventListener("click", () => {
       theaterState.lobbyOpen = false;
       renderTheater();
@@ -2508,6 +2514,9 @@
       bindEvents();
       if (page !== "theater") {
         document.body.classList.remove("theater-immersive-active");
+        document.body.classList.remove("theater-sidebar-docked");
+        const sidebarBtn = el("theater-toggle-sidebar");
+        if (sidebarBtn) sidebarBtn.textContent = "☰ 工作台栏";
         theaterState.publishOpen = false;
         el("theater-publish-overlay")?.classList.add("hidden");
         window.theaterAudio?.setEnabled(false);

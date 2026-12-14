@@ -172,6 +172,12 @@ const elements = {
   sourceTabButtons: Array.from(document.querySelectorAll("[data-source-tab-target]")),
   outputTabButtons: Array.from(document.querySelectorAll("[data-output-tab-target]")),
   studioNavLinks: Array.from(document.querySelectorAll("[data-studio-page-link]")),
+  studioModePills: Array.from(document.querySelectorAll("[data-studio-mode]")),
+  creationModeInputs: Array.from(document.querySelectorAll('input[name="creation_mode"]')),
+  creationModeCards: Array.from(document.querySelectorAll("[data-mode-card]")),
+  autoChaptersField: document.getElementById("auto-chapters-field"),
+  autoChaptersInput: document.getElementById("auto-chapters-input"),
+  branchFromReviewButton: document.getElementById("branch-from-review-button"),
 };
 
 const studioPages = {
@@ -1651,6 +1657,30 @@ async function startExampleRun() {
   }
 }
 
+function getSelectedCreationMode() {
+  const checked = elements.creationModeInputs.find((input) => input.checked);
+  return checked?.value || "revival";
+}
+
+function syncCreationModeUi() {
+  const mode = getSelectedCreationMode();
+  for (const card of elements.creationModeCards) {
+    card.classList.toggle("is-selected", card.dataset.modeCard === mode);
+  }
+  if (elements.autoChaptersField) {
+    elements.autoChaptersField.classList.toggle("hidden", mode !== "auto");
+  }
+  if (elements.submitButton && !state.actionBusy) {
+    if (mode === "auto") {
+      elements.submitButton.textContent = "开始普通自动续写";
+    } else if (mode === "theater") {
+      elements.submitButton.textContent = "导入并开启互动影游";
+    } else {
+      elements.submitButton.textContent = "开始分析并续写";
+    }
+  }
+}
+
 function updateStudioNavActive() {
   let matched = false;
   for (const link of elements.studioNavLinks) {
@@ -1659,6 +1689,13 @@ function updateStudioNavActive() {
     if (isActive) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
     if (isActive) matched = true;
+  }
+  const isTheaterMode = state.currentStudioPage === "theater";
+  for (const pill of elements.studioModePills) {
+    const active = pill.dataset.studioMode === (isTheaterMode ? "theater" : "linear");
+    pill.classList.toggle("is-active", active);
+    if (active) pill.setAttribute("aria-current", "page");
+    else pill.removeAttribute("aria-current");
   }
 }
 
@@ -3342,22 +3379,45 @@ if (elements.directorPlanQueue) {
 
 elements.form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  const mode = getSelectedCreationMode();
   const formData = collectRunFormData();
+  formData.delete("creation_mode");
+  const autoChaptersRaw = formData.get("auto_chapters");
+  formData.delete("auto_chapters");
+  if (mode === "auto") {
+    const chaptersCount = Math.max(1, Math.min(20, Number.parseInt(String(autoChaptersRaw || "3"), 10) || 3));
+    formData.set("chapters", String(chaptersCount));
+  }
+  const endpoint =
+    mode === "auto"
+      ? "/api/runs"
+      : mode === "theater"
+        ? "/api/theater/runs"
+        : "/api/revival/runs";
+  const statusText =
+    mode === "auto"
+      ? "正在创建普通自动化续写任务..."
+      : mode === "theater"
+        ? "正在导入原稿并初始化互动影游分支树..."
+        : "正在创建任务...";
+
   setActionBusy(true);
-  setFormStatus("正在创建任务...");
+  setFormStatus(statusText);
 
   try {
-    const payload = await fetchJson("/api/revival/runs", {
+    const payload = await fetchJson(endpoint, {
       method: "POST",
       body: formData,
     });
     setFormStatus("");
     await refreshRuns();
-    if (await loadRun(payload.id)) navigateStudio("/studio");
+    const targetPath = mode === "theater" ? "/studio/theater" : "/studio";
+    if (await loadRun(payload.id)) navigateStudio(targetPath);
   } catch (error) {
     setFormStatus(`提交失败：${error.message}`, "tone-error");
   } finally {
     setActionBusy(false);
+    syncCreationModeUi();
   }
 });
 
@@ -3393,6 +3453,15 @@ window.addEventListener("load", async () => {
     if (elements.emptyExampleButton) {
       elements.emptyExampleButton.addEventListener("click", previewExampleRun);
     }
+    if (elements.branchFromReviewButton) {
+      elements.branchFromReviewButton.addEventListener("click", () => {
+        navigateStudio("/studio/theater");
+      });
+    }
+    for (const input of elements.creationModeInputs) {
+      input.addEventListener("change", syncCreationModeUi);
+    }
+    syncCreationModeUi();
     if (elements.workbenchPublishButton) {
       elements.workbenchPublishButton.addEventListener("click", () => {
         const activeRun = state.activeRunDetail;

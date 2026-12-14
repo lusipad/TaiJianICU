@@ -1136,6 +1136,56 @@ class WebRunManager:
             )
         return WebRunSummary.model_validate(run.model_dump(mode="json"))
 
+    def start_theater_run(
+        self,
+        *,
+        input_path: Path,
+        input_filename: str,
+        request: WebRunRequest,
+        runtime_api_override: WebRuntimeApiOverride | None = None,
+    ) -> WebRunSummary:
+        """Create a unified Studio run ready immediately for Interactive Theater branching."""
+        run_id = uuid4().hex
+        run_settings = self._settings_for_request(request, runtime_api_override)
+        connection_digest = None
+        if runtime_api_override and (
+            runtime_api_override.api_base_url
+            or runtime_api_override.api_key
+            or run_settings.runtime_wire_api != self.settings.runtime_wire_api
+        ):
+            connection_digest = self._connection_digest(run_id, run_settings, runtime_api_override)
+        created_at = datetime.now(timezone.utc)
+        session_name = request.session_name or f"{self._slugify_session(Path(input_filename).stem)}-{created_at.strftime('%Y%m%d-%H%M%S')}"
+        source_text = input_path.read_text(encoding="utf-8", errors="replace").strip()
+        preview_excerpt = source_text[-1400:].strip() if len(source_text) > 1400 else source_text
+        run = WebRunDetail(
+            id=run_id,
+            status="completed",
+            owner_pid=os.getpid(),
+            created_at=created_at,
+            updated_at=created_at,
+            session_name=session_name,
+            input_filename=input_filename,
+            request=request.model_copy(update={"chapters": max(1, request.chapters)}),
+            temporary_connection_digest=connection_digest,
+            progress=WebRunProgress(
+                total_steps=1,
+                completed_steps=1,
+                message="已导入原稿并初始化互动影游分支树",
+            ),
+            input_path=str(input_path),
+            latest_source_preview=preview_excerpt,
+            latest_chapter_goal=request.goal_hint or "在互动剧场中选择或自由推演下一幕分支",
+            log_messages=["原稿已导入统一工作台，已初始化互动影游剧情树（可随时与自动续写互切）"],
+        )
+        with self._lock:
+            self._runs[run_id] = run
+            self._persist(run)
+
+        # Immediately initialize story_tree.json so /studio/theater opens straight onto the stage.
+        self.get_story_tree(run_id)
+        return WebRunSummary.model_validate(self.get_run(run_id).model_dump(mode="json"))
+
     def _schedule_revival_analysis(self, run_id: str, run_settings: AppSettings | None = None) -> None:
         loop = self._ensure_async_runtime()
         future = asyncio.run_coroutine_threadsafe(

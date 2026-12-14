@@ -52,6 +52,10 @@
             <h1 id="studio-page-title" tabindex="-1">工作台</h1>
           </div>
           <div class="studio-project-actions">
+            <div class="studio-mode-switcher" role="navigation" aria-label="同一工作台双模式切换">
+              <a id="studio-mode-linear-link" class="studio-mode-pill is-active" href="/studio" data-studio-mode="linear">✍ 自动续写</a>
+              <a id="studio-mode-theater-link" class="studio-mode-pill" href="/studio/theater" data-studio-mode="theater">❖ 互动影游</a>
+            </div>
             <a id="studio-context-action" class="utility-button studio-top-action" href="/studio/artifacts">历史任务</a>
           </div>
         </header>
@@ -210,8 +214,9 @@
           </section>
 
           <div class="accept-row" data-tab-panel="review">
-            <p id="transfer-description">将原稿和最新续章带入本机稿本，继续修订、批注或导出。</p>
+            <p id="transfer-description">将原稿和最新续章带入本机稿本，继续修订、批注或导出；也可以直接以本章为起点开启互动影游分支。</p>
             <div class="chapter-actions">
+              <button id="branch-from-review-button" class="utility-button" type="button">❖ 从本章切入互动分支</button>
               <button id="review-chapter-button" class="utility-button hidden" type="button">查看评审</button>
               <button id="revise-chapter-button" class="utility-button hidden" type="button">填写修订要求</button>
               <button id="open-manuscript-button" type="button" disabled>在本机修订</button>
@@ -419,7 +424,11 @@
               <div class="cinema-hud-stack">
                 <header class="cinema-hud-top">
                   <div class="cinema-hud-group">
-                    <a class="cinema-pill" href="/studio" title="返回 Studio 工作台">← 工作台</a>
+                    <div class="cinema-mode-dock" role="navigation" aria-label="同一工作台双模式切换">
+                      <a class="cinema-mode-tab" href="/studio" title="切回同一部作品的普通自动续写工作台">✍ 自动续写</a>
+                      <span class="cinema-mode-tab is-active" aria-current="page">❖ 互动影游</span>
+                    </div>
+                    <button id="theater-toggle-sidebar" type="button" class="cinema-pill" title="展开或收起 Studio 左侧工作台导航栏">☰ 工作台栏</button>
                     <button id="theater-open-lobby" type="button" class="cinema-pill">📚 书架</button>
                     <div class="cinema-title-capsule">
                       <span id="theater-work-mark" class="cinema-work-mark">雨夜追魂</span>
@@ -1091,7 +1100,10 @@
               <p class="section-kicker">创作区</p>
               <h2>章节队列</h2>
               <p class="panel-copy" id="chapter-progress" role="status"></p>
-              <a class="studio-text-link" id="chapter-next" href="/studio">返回工作台</a>
+              <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px;">
+                <a class="studio-text-link" id="chapter-next" href="/studio">返回工作台</a>
+                <a class="utility-button" href="/studio/theater">❖ 切到互动影游分支</a>
+              </div>
             </div>
             <div class="result-grid">
               <article class="result-card">
@@ -1199,8 +1211,29 @@
             <section class="start-task-panel page-section" data-page-section="start">
               <div class="quickstart-panel-head">
                 <div>
-                  <strong>上传原稿并设定续写目标</strong>
+                  <strong>上传原稿并选择续写模式（同一工作台随时互切）</strong>
                 </div>
+              </div>
+
+              <div class="creation-mode-picker" role="radiogroup" aria-label="选择续写创作模式">
+                <label class="creation-mode-card" data-mode-card="auto">
+                  <input type="radio" name="creation_mode" value="auto" />
+                  <span class="creation-mode-badge">自动连载</span>
+                  <strong>✍ 普通自动化续写</strong>
+                  <small>设定连续续写章数（1–20 章），系统自动规划并批量生成完整章节，随时可切入互动分支。</small>
+                </label>
+                <label class="creation-mode-card is-selected" data-mode-card="revival">
+                  <input type="radio" name="creation_mode" value="revival" checked />
+                  <span class="creation-mode-badge">声口精控</span>
+                  <strong>◇ 导演精控续写</strong>
+                  <small>先深度分析人物声口与伏笔，由你选定人物走向后再逐章盲测精修。</small>
+                </label>
+                <label class="creation-mode-card" data-mode-card="theater">
+                  <input type="radio" name="creation_mode" value="theater" />
+                  <span class="creation-mode-badge">影游分岔</span>
+                  <strong>❖ 互动影游分支</strong>
+                  <small>导入原稿即刻进入剧场，逐幕生成 3 候选走向 + 声画演绎，并支持一键发布给阅读者。</small>
+                </label>
               </div>
 
               <label class="field upload-field">
@@ -1222,9 +1255,14 @@
                   <input name="start_chapter" type="number" min="1" max="9999" value="1" required aria-describedby="chapter-suggestion" />
                   <small id="chapter-suggestion" role="status">选择原稿后自动识别，可手动修改。</small>
                 </label>
+                <label id="auto-chapters-field" class="field hidden">
+                  <span>自动连续续写章数</span>
+                  <input id="auto-chapters-input" name="auto_chapters" type="number" min="1" max="20" value="3" />
+                  <small>普通自动化续写模式下连续自动生成的章节数量（1–20 章）。</small>
+                </label>
                 <label class="field">
                   <span>章节目标提示</span>
-                  <textarea name="goal_hint" rows="2" placeholder="可选：回收伏笔、推进冲突等"></textarea>
+                  <textarea name="goal_hint" rows="2" placeholder="可选：回收伏笔、推进冲突，或互动开场情境"></textarea>
                 </label>
               </div>
             </section>
