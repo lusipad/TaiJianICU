@@ -145,6 +145,7 @@ const elements = {
   workbenchPrimaryAction: document.getElementById("workbench-primary-action"),
   workbenchPublishBadge: document.getElementById("workbench-publish-badge"),
   workbenchPublishButton: document.getElementById("workbench-publish-button"),
+  workbenchFlowWriteButton: document.getElementById("workbench-flow-write-button"),
   workbenchOpenReaderLink: document.getElementById("workbench-open-reader-link"),
   workbenchNextStep: document.getElementById("workbench-next-step"),
   workbenchNextDetail: document.getElementById("workbench-next-detail"),
@@ -3462,6 +3463,12 @@ window.addEventListener("load", async () => {
       input.addEventListener("change", syncCreationModeUi);
     }
     syncCreationModeUi();
+    if (elements.workbenchFlowWriteButton) {
+      elements.workbenchFlowWriteButton.addEventListener("click", () => {
+        navigateStudio("/studio/theater");
+        window.storyTheater?.openWriterFlow(state.activeRunId);
+      });
+    }
     if (elements.workbenchPublishButton) {
       elements.workbenchPublishButton.addEventListener("click", () => {
         const activeRun = state.activeRunDetail;

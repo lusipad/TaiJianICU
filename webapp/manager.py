@@ -3069,17 +3069,37 @@ class WebRunManager:
         self,
         run_id: str,
         node_id: str | None = None,
+        fmt: str = "txt",
     ) -> WebStoryTreeExport:
+        from webapp.models import WebStoryTreeExportChapter
+
         tree = self.get_story_tree(run_id)
         target = node_id or tree.active_node_id
         if target not in tree.nodes:
             raise ApiError(f"找不到剧情节点：{target}", 404, "Not Found")
+        normalized_fmt = "md" if str(fmt).lower() in {"md", "markdown"} else "txt"
         path = tree.path_to(target)
+        compiled = tree.compile_manuscript(target, fmt=normalized_fmt)
+        chapters = [
+            WebStoryTreeExportChapter(
+                node_id=node.node_id,
+                chapter_number=node.chapter_number,
+                title=node.title,
+                branch_label=node.branch_label,
+                choice_title=node.choice_title or "",
+                char_count=len((node.text or "").strip()),
+                sibling_count=len(tree.siblings_of(node.node_id)),
+            )
+            for node in path
+        ]
         return WebStoryTreeExport(
             work_title=tree.work_title,
             active_node_id=target,
             chapter_count=len(path),
-            text_content=tree.export_path_text(target),
+            text_content=compiled,
+            format=normalized_fmt,  # type: ignore[arg-type]
+            total_chars=sum(item.char_count for item in chapters),
+            chapters=chapters,
         )
 
     def get_run_media_file(self, run_id: str, filename: str) -> Path:

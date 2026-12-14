@@ -332,3 +332,42 @@ def test_unified_workbench_theater_run_and_mode_switcher(tmp_path: Path) -> None
     root_id = tree["root_node_id"]
     assert root_id in tree["nodes"]
     assert len(tree["nodes"][root_id]["choices"]) == 3
+
+
+def test_creator_immersive_writer_flow_backtrack_and_manuscript_export(tmp_path: Path) -> None:
+    app = create_app(settings=_make_settings(tmp_path))
+    client = TestClient(app)
+
+    # Studio HTML exposes creator immersive flow-writing workspace and controls
+    html = client.get("/studio/theater").text
+    assert 'id="theater-writer-flow"' in html
+    assert 'id="theater-view-writer"' in html
+    assert 'id="workbench-flow-write-button"' in html
+    assert 'id="writer-export-md"' in html
+    assert 'id="writer-send-manuscript"' in html
+
+    run_id = client.post("/api/examples/sample_novel/preview-run").json()["id"]
+
+    # Walk down Branch A: root -> node_ch3_warehouse -> node_ch4_gu_mansion -> node_ch5_ferry_siege
+    client.post(f"/api/runs/{run_id}/story-tree/activate", json={"node_id": "node_ch5_ferry_siege"})
+    exp_a = client.get(f"/api/runs/{run_id}/story-tree/export?format=md").json()
+    assert exp_a["format"] == "md"
+    assert exp_a["chapter_count"] == 4
+    assert exp_a["total_chars"] > 4500
+    assert "# 《雨夜追魂》" in exp_a["text_content"]
+    assert "夜探顾府账房" in exp_a["text_content"]
+    assert "血战顾家船坞" in exp_a["text_content"]
+
+    # Backtrack to earlier decision point (root) and switch to Branch B: node_ch3_gate -> node_ch4_teahouse_duel
+    client.post(f"/api/runs/{run_id}/story-tree/activate", json={"node_id": "root"})
+    client.post(f"/api/runs/{run_id}/story-tree/activate", json={"node_id": "node_ch4_teahouse_duel"})
+    exp_b = client.get(f"/api/runs/{run_id}/story-tree/export?format=txt").json()
+    assert exp_b["format"] == "txt"
+    assert exp_b["chapter_count"] == 3
+    assert "当街亮扣" in exp_b["text_content"]
+    assert "醉墨楼截暗线" in exp_b["text_content"]
+    assert "夜探顾府账房" not in exp_b["text_content"]
+    # Old timeline remains preserved in the tree
+    tree = client.get(f"/api/runs/{run_id}/story-tree").json()
+    assert "node_ch4_gu_mansion" in tree["nodes"]
+    assert "node_ch5_ferry_siege" in tree["nodes"]

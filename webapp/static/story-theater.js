@@ -17,6 +17,9 @@
     runId: null,
     tree: null,
     bookshelf: [],
+    viewMode: "cinema", // "cinema" | "writer"
+    writerFocusCurrentOnly: false,
+    writerEditingNodeId: null,
     readMode: "page", // "page" | "full" | "step"
     beatIndex: 0,
     speedIdx: 0,
@@ -1502,10 +1505,261 @@
     renderBacklogOverlay(tree, activeNode);
     renderEndingOverlay(tree, activeNode);
     renderProducerDrawer(tree, activeNode);
+    renderWriterFlow(tree, activeNode, path);
     renderPublishModal();
+
+    shell.classList.toggle("is-writer-mode", theaterState.viewMode === "writer");
+    el("theater-writer-flow")?.classList.toggle("hidden", theaterState.viewMode !== "writer");
+    for (const btn of document.querySelectorAll("[data-theater-view]")) {
+      btn.classList.toggle("is-active", btn.dataset.theaterView === theaterState.viewMode);
+    }
 
     el("theater-lobby-overlay")?.classList.toggle("hidden", !theaterState.lobbyOpen);
     el("theater-edit-overlay")?.classList.toggle("hidden", !theaterState.editOpen);
+  }
+
+  function renderWriterFlow(tree, activeNode, path) {
+    const flowShell = el("theater-writer-flow");
+    if (!flowShell || theaterState.viewMode !== "writer") return;
+
+    const totalChars = path.reduce((sum, item) => sum + String(item.text || "").trim().length, 0);
+    const branchPoints = path.filter((item) => (item.choices || []).length > 0).length;
+    const titleEl = el("writer-flow-work-title");
+    const statsEl = el("writer-flow-stats");
+    const focusBtn = el("writer-toggle-focus-chapter");
+    if (titleEl) titleEl.textContent = tree.work_title || "沉浸流写";
+    if (statsEl) {
+      statsEl.textContent = `当前正史：${path.length} 幕 · ${totalChars.toLocaleString("zh-CN")} 字 · ${branchPoints} 个可回溯选择点`;
+    }
+    if (focusBtn) {
+      focusBtn.textContent = theaterState.writerFocusCurrentOnly ? "📜 展开全书连读" : "🎯 仅聚焦本章";
+      focusBtn.classList.toggle("is-gold", theaterState.writerFocusCurrentOnly);
+    }
+
+    // 1. Left Rail: Canon Spine & Decision Points Timeline
+    const timelineEl = el("writer-flow-timeline");
+    if (timelineEl) {
+      timelineEl.innerHTML = path
+        .map((node, idx) => {
+          const isActive = node.node_id === activeNode.node_id;
+          const siblings = getSiblings(tree, node);
+          const chars = String(node.text || "").trim().length;
+          const chapterTag = node.parent_id ? `第 ${node.chapter_number} 章` : "原著序幕";
+          const siblingPills =
+            siblings.length > 1
+              ? `<div class="writer-rail-siblings">${siblings
+                  .map(
+                    (sib, sIdx) =>
+                      `<button type="button" class="writer-rail-sib${
+                        sib.node_id === node.node_id ? " is-active" : ""
+                      }" data-theater-activate="${esc(sib.node_id)}" title="切换此选择点的平行版本">${
+                        sib.node_id === node.node_id ? "● " : ""
+                      }${esc(sib.title || `平行稿 ${sIdx + 1}`)}</button>`
+                  )
+                  .join("")}</div>`
+              : "";
+          return `
+            <div class="writer-rail-node${isActive ? " is-active" : ""}">
+              <div class="writer-rail-node-head">
+                <span class="writer-rail-step">${String(idx + 1).padStart(2, "0")} · ${esc(chapterTag)}</span>
+                <span class="writer-rail-chars">${chars} 字</span>
+              </div>
+              <strong class="writer-rail-title">${esc(node.title)}</strong>
+              ${node.choice_title ? `<p class="writer-rail-choice">抉择：${esc(node.choice_title)}</p>` : ""}
+              ${siblingPills}
+              <div class="writer-rail-actions">
+                <button type="button" class="writer-mini-btn" data-writer-scroll-node="${esc(node.node_id)}">定位正文</button>
+                <button type="button" class="writer-mini-btn is-gold" data-writer-backtrack="${esc(
+                  node.node_id
+                )}" title="回到此节点重新选择或开辟新分支">↺ 回到此选择点</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    // 2. Center Paper: Flowing Manuscript + Inline Decision Dividers + Inline Editor
+    const chaptersEl = el("writer-flow-chapters");
+    if (chaptersEl) {
+      const visibleNodes = theaterState.writerFocusCurrentOnly ? [activeNode] : path;
+      chaptersEl.innerHTML = visibleNodes
+        .map((node) => {
+          const parent = node.parent_id ? tree.nodes?.[node.parent_id] : null;
+          const siblings = getSiblings(tree, node);
+          const chars = String(node.text || "").trim().length;
+          const isEditing = theaterState.writerEditingNodeId === node.node_id;
+          const chapterLabel = node.parent_id ? `第 ${node.chapter_number} 章` : "原著序幕";
+
+          const decisionDivider = parent
+            ? `
+              <div class="writer-decision-seam">
+                <div class="writer-decision-seam-info">
+                  <span class="writer-seam-dot" aria-hidden="true">❖</span>
+                  <span>在「<strong>${esc(parent.title)}</strong>」选择点采纳了：<strong>${esc(
+                    node.choice_title || node.title
+                  )}</strong></span>
+                </div>
+                <div class="writer-decision-seam-actions">
+                  <button type="button" class="writer-mini-btn is-gold" data-writer-backtrack="${esc(
+                    parent.node_id
+                  )}">↺ 回到此选择点改选</button>
+                  ${
+                    siblings.length > 1
+                      ? siblings
+                          .filter((s) => s.node_id !== node.node_id)
+                          .map(
+                            (sib) =>
+                              `<button type="button" class="writer-mini-btn" data-theater-activate="${esc(
+                                sib.node_id
+                              )}">⇄ 改用：${esc(sib.title)}</button>`
+                          )
+                          .join("")
+                      : ""
+                  }
+                </div>
+              </div>
+            `
+            : "";
+
+          const bodyHtml = isEditing
+            ? `
+              <div class="writer-inline-editor">
+                <label class="writer-edit-field">
+                  <span>章节标题</span>
+                  <input id="writer-inline-edit-title" type="text" value="${esc(node.title)}" />
+                </label>
+                <label class="writer-edit-field">
+                  <span>章节正文（直接修改并实时保存回当前世界线）</span>
+                  <textarea id="writer-inline-edit-text" rows="14">${esc(node.text || "")}</textarea>
+                </label>
+                <div class="writer-inline-editor-actions">
+                  <button type="button" class="cinema-btn" data-writer-edit-cancel="1">取消</button>
+                  <button type="button" class="cinema-btn is-primary" data-writer-edit-save="${esc(node.node_id)}">💾 保存本节修订</button>
+                </div>
+              </div>
+            `
+            : node.status === "generating"
+              ? `<div class="writer-generating-box"><span class="cinema-badge is-generating">正在流式续写</span><p>正在沿你选定的方向「${esc(
+                  node.choice_title || node.title
+                )}」按原著声纹撰写本章正文，完成后会自动接续在稿纸中…</p></div>`
+              : `<div class="writer-chapter-prose">${splitParagraphs(node.text)
+                  .map((p) => formatParagraphHtml(p))
+                  .join("")}</div>`;
+
+          return `
+            ${decisionDivider}
+            <section class="writer-chapter-block${
+              node.node_id === activeNode.node_id ? " is-current" : ""
+            }" data-writer-chapter-id="${esc(node.node_id)}">
+              <header class="writer-chapter-head">
+                <div>
+                  <span class="writer-chapter-kicker">${esc(chapterLabel)} · ${esc(node.branch_label || "正史主线")}</span>
+                  <h2>${esc(node.title)}</h2>
+                </div>
+                <div class="writer-chapter-tools">
+                  <span class="writer-chapter-words">${chars} 字</span>
+                  ${
+                    node.ending
+                      ? `<span class="cinema-badge is-gold">${esc(node.ending.ending_code || "终章")}</span>`
+                      : ""
+                  }
+                  ${
+                    isEditing
+                      ? ""
+                      : `<button type="button" class="writer-mini-btn" data-writer-edit="${esc(node.node_id)}">✎ 编辑本节</button>`
+                  }
+                </div>
+              </header>
+              ${bodyHtml}
+            </section>
+          `;
+        })
+        .join("");
+    }
+
+    // 3. Inline End-of-Flow Branch Composer (Right beneath the active chapter!)
+    const composerEl = el("writer-flow-composer");
+    if (composerEl) {
+      const nextChapter = (activeNode.chapter_number || 0) + 1;
+      const choices = activeNode.choices || [];
+      const cardsHtml = choices.length
+        ? choices
+            .map((choice, idx) => {
+              const children = (choice.child_node_ids || []).map((id) => tree.nodes?.[id]).filter(Boolean);
+              const existingCount = children.length;
+              const previewChild = children[0] || null;
+              return `
+                <article class="writer-choice-card${existingCount ? " has-draft" : ""}">
+                  <div class="writer-choice-card-top">
+                    <span class="cinema-badge is-gold">${esc(choice.tone_tag || `候选方向 ${idx + 1}`)}</span>
+                    ${
+                      existingCount
+                        ? `<span class="cinema-badge is-pass">✓ 已写好 ${existingCount} 稿</span>`
+                        : `<span class="cinema-badge">待流写</span>`
+                    }
+                  </div>
+                  <h4>${esc(choice.title)}</h4>
+                  <p class="writer-choice-hook">${esc(choice.hook_excerpt || choice.emotional_direction || "")}</p>
+                  ${
+                    (choice.consequences || []).length
+                      ? `<p class="writer-choice-meta">预期推进：${esc(choice.consequences.slice(0, 2).join(" · "))}</p>`
+                      : ""
+                  }
+                  <div class="writer-choice-actions">
+                    ${
+                      previewChild
+                        ? `<button type="button" class="cinema-btn is-primary" data-theater-activate="${esc(
+                            previewChild.node_id
+                          )}">✦ 采纳并继续流写 →</button>
+                           <button type="button" class="cinema-btn" data-writer-gen-choice="${esc(choice.id)}">+ 再写一版平行稿</button>`
+                        : `<button type="button" class="cinema-btn is-primary" data-writer-gen-choice="${esc(
+                            choice.id
+                          )}">✍ 按此方向续写第 ${nextChapter} 章 →</button>`
+                    }
+                  </div>
+                </article>
+              `;
+            })
+            .join("")
+        : `<p class="writer-composer-empty">当前节点尚未生成下一章候选方向，点击右上角「重新构思 3 个分岔」，或在下方直接输入你的剧情构想继续写！</p>`;
+
+      composerEl.innerHTML = `
+        <div class="writer-composer-head">
+          <div>
+            <p class="cinema-overlay-kicker">FLOW CONTINUATION · 下一章流式选写</p>
+            <h3>${
+              activeNode.ending
+                ? `当前已达阶段终章「${esc(activeNode.ending.title)}」· 可导出成文或继续延展第 ${nextChapter} 章`
+                : `在「${esc(activeNode.title)}」之后，决定第 ${nextChapter} 章走向`
+            }</h3>
+          </div>
+          <div class="writer-composer-controls">
+            <label class="writer-inline-select">
+              <span>每次抽</span>
+              <select id="writer-candidate-count">
+                <option value="1" selected>1 版正文</option>
+                <option value="2">2 版平行候选</option>
+                <option value="3">3 版平行候选</option>
+              </select>
+            </label>
+            <button type="button" class="cinema-btn" id="writer-refresh-choices">🔄 重新构思 3 个分岔</button>
+          </div>
+        </div>
+        <div class="writer-choice-grid">${cardsHtml}</div>
+        <div class="writer-custom-box">
+          <textarea
+            id="writer-free-action-input"
+            rows="2"
+            placeholder="✦ 自由流写指令（打破预设，按你的灵感续写下一章）：例如「让苏晚把半页密账塞进捕头衣领，反向挑拨钱幕僚与周厉内讧」"
+          ></textarea>
+          <div class="writer-custom-box-foot">
+            <span class="writer-custom-hint">生成的新章会自动接在当前正史下方；随时可从左侧时光轴回到任意选择点改选其他路线。</span>
+            <button type="button" class="cinema-btn is-primary" id="writer-free-action-submit">✦ 按我的构想流写下一章 →</button>
+          </div>
+        </div>
+      `;
+    }
   }
 
   function renderPublishHudButton() {
@@ -2167,26 +2421,85 @@
     }
   }
 
-  async function exportActiveLineTxt() {
+  async function exportActiveLineTxt(format = "txt") {
     if (!theaterState.runId || !theaterState.tree) return;
+    const fmt = format === "md" ? "md" : "txt";
     try {
       const data = await apiJson(
         `/api/runs/${encodeURIComponent(theaterState.runId)}/story-tree/export?node_id=${encodeURIComponent(
           theaterState.tree.active_node_id
-        )}`
+        )}&format=${fmt}`
       );
-      const blob = new Blob([data.text_content], { type: "text/plain;charset=utf-8" });
+      const mime = fmt === "md" ? "text/markdown;charset=utf-8" : "text/plain;charset=utf-8";
+      const blob = new Blob([data.text_content], { type: mime });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${data.work_title || "story"}-世界线-${data.active_node_id}.txt`;
+      a.download = `${data.work_title || "story"}-成文正史-${data.chapter_count}章.${fmt}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      showToast(`已导出当前世界线全文（共 ${data.chapter_count} 个节点）。`, "ok");
+      showToast(
+        `已导出成文正史 ${fmt.toUpperCase()}（共 ${data.chapter_count} 幕 · ${(data.total_chars || 0).toLocaleString(
+          "zh-CN"
+        )} 字）。`,
+        "ok"
+      );
     } catch (error) {
       showToast(`导出失败：${error.message}`, "error");
+    }
+  }
+
+  async function sendActiveCanonToManuscript() {
+    if (!theaterState.runId || !theaterState.tree) return;
+    if (!window.manuscriptTransfer?.write) {
+      showToast("本机稿本流转模块不可用，已改为直接下载 TXT 成文。", "");
+      await exportActiveLineTxt("txt");
+      return;
+    }
+    try {
+      const tree = theaterState.tree;
+      const path = getActivePath(tree);
+      if (!path.length) return;
+      const rootText = String(path[0].text || "").trim();
+      const continuationText = path
+        .slice(1)
+        .map((n) => String(n.text || "").trim())
+        .filter(Boolean)
+        .join("\n\n");
+      const token = await window.manuscriptTransfer.write("manuscript", {
+        title: tree.work_title || "互动流写成文",
+        source: rootText,
+        draft: continuationText || rootText,
+      });
+      window.location.assign(`/static/manuscript.html#import=${token}`);
+    } catch (error) {
+      showToast(`带入本机稿本失败：${error.message}`, "error");
+    }
+  }
+
+  async function saveWriterInlineEdit(nodeId, title, text) {
+    if (!theaterState.runId || !nodeId) return;
+    const cleanText = String(text || "").trim();
+    if (!cleanText) {
+      showToast("章节正文不能为空。", "error");
+      return;
+    }
+    try {
+      const tree = await apiJson(
+        `/api/runs/${encodeURIComponent(theaterState.runId)}/story-tree/nodes/${encodeURIComponent(nodeId)}/edit-text`,
+        {
+          method: "POST",
+          body: JSON.stringify({ title: String(title || "").trim() || null, text: cleanText }),
+        }
+      );
+      theaterState.tree = tree;
+      theaterState.writerEditingNodeId = null;
+      renderTheater();
+      showToast("本节正文已保存并同步到当前世界线！", "ok");
+    } catch (error) {
+      showToast(`保存修订失败：${error.message}`, "error");
     }
   }
 
@@ -2275,6 +2588,79 @@
       if (event.target.id === "theater-publish-overlay") {
         theaterState.publishOpen = false;
         renderPublishModal();
+        return;
+      }
+      const viewSwitch = event.target.closest("[data-theater-view]");
+      if (viewSwitch) {
+        stopAutoPlay();
+        stopTyping();
+        theaterState.viewMode = viewSwitch.dataset.theaterView === "writer" ? "writer" : "cinema";
+        theaterState.writerEditingNodeId = null;
+        renderTheater();
+        return;
+      }
+      const writerScroll = event.target.closest("[data-writer-scroll-node]");
+      if (writerScroll) {
+        const nid = writerScroll.dataset.writerScrollNode;
+        if (theaterState.writerFocusCurrentOnly) {
+          theaterState.writerFocusCurrentOnly = false;
+          renderTheater();
+        }
+        const block = document.querySelector(`[data-writer-chapter-id="${CSS.escape(nid)}"]`);
+        block?.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+      const writerBacktrack = event.target.closest("[data-writer-backtrack]");
+      if (writerBacktrack) {
+        const targetId = writerBacktrack.dataset.writerBacktrack;
+        theaterState.writerEditingNodeId = null;
+        await activateNode(targetId);
+        showToast("已回到该选择点！可在下方改选其他分岔或输入新构想（旧路线已保留在星图中）。", "ok", 4200);
+        window.setTimeout(() => {
+          el("writer-flow-composer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 120);
+        return;
+      }
+      const writerEdit = event.target.closest("[data-writer-edit]");
+      if (writerEdit) {
+        theaterState.writerEditingNodeId = writerEdit.dataset.writerEdit;
+        renderTheater();
+        return;
+      }
+      if (event.target.closest("[data-writer-edit-cancel]")) {
+        theaterState.writerEditingNodeId = null;
+        renderTheater();
+        return;
+      }
+      const writerEditSave = event.target.closest("[data-writer-edit-save]");
+      if (writerEditSave) {
+        await saveWriterInlineEdit(
+          writerEditSave.dataset.writerEditSave,
+          el("writer-inline-edit-title")?.value,
+          el("writer-inline-edit-text")?.value
+        );
+        return;
+      }
+      const writerGenChoice = event.target.closest("[data-writer-gen-choice]");
+      if (writerGenChoice) {
+        const count = Number(el("writer-candidate-count")?.value || 1);
+        await triggerBranch([writerGenChoice.dataset.writerGenChoice], Math.max(1, Math.min(3, count)));
+        return;
+      }
+      if (event.target.closest("#writer-refresh-choices")) {
+        await refreshChoices();
+        return;
+      }
+      if (event.target.closest("#writer-free-action-submit")) {
+        const input = el("writer-free-action-input");
+        const actionText = input?.value?.trim() || "";
+        if (!actionText) {
+          showToast("请先输入你的下一章剧情构想。", "error");
+          input?.focus();
+          return;
+        }
+        if (input) input.value = "";
+        await triggerFreeAction(actionText);
         return;
       }
       const activateTarget = event.target.closest("[data-theater-activate]");
@@ -2590,8 +2976,34 @@
       triggerBranch(selected, 1);
     });
     el("theater-save-vb")?.addEventListener("click", saveVisualBible);
-    el("theater-export-txt")?.addEventListener("click", exportActiveLineTxt);
-    el("theater-export-txt-flow")?.addEventListener("click", exportActiveLineTxt);
+    el("theater-export-txt")?.addEventListener("click", () => exportActiveLineTxt("txt"));
+    el("theater-export-txt-flow")?.addEventListener("click", () => exportActiveLineTxt("txt"));
+    el("writer-export-txt")?.addEventListener("click", () => exportActiveLineTxt("txt"));
+    el("writer-export-md")?.addEventListener("click", () => exportActiveLineTxt("md"));
+    el("writer-send-manuscript")?.addEventListener("click", sendActiveCanonToManuscript);
+    el("writer-open-flowchart")?.addEventListener("click", () => {
+      closeAllModals();
+      theaterState.flowchartOpen = true;
+      renderTheater();
+    });
+    el("writer-open-lobby")?.addEventListener("click", async () => {
+      closeAllModals();
+      theaterState.lobbyOpen = true;
+      renderTheater();
+      await loadBookshelf();
+    });
+    el("writer-open-publish")?.addEventListener("click", () => openPublishModal(theaterState.runId));
+    el("writer-toggle-sidebar")?.addEventListener("click", () => {
+      const docked = document.body.classList.toggle("theater-sidebar-docked");
+      const btn = el("theater-toggle-sidebar");
+      const wBtn = el("writer-toggle-sidebar");
+      if (btn) btn.textContent = docked ? "✕ 收起侧栏" : "☰ 工作台栏";
+      if (wBtn) wBtn.textContent = docked ? "✕ 收起侧栏" : "☰ 侧栏";
+    });
+    el("writer-toggle-focus-chapter")?.addEventListener("click", () => {
+      theaterState.writerFocusCurrentOnly = !theaterState.writerFocusCurrentOnly;
+      renderTheater();
+    });
 
     const uploadInput = el("theater-upload-media-input");
     uploadInput?.addEventListener("change", () => {
@@ -2644,7 +3056,7 @@
         }
         return;
       }
-      if (anyModalOpen()) return;
+      if (anyModalOpen() || theaterState.viewMode === "writer") return;
       if (event.code === "Space" || event.code === "ArrowRight") {
         event.preventDefault();
         advanceBeat({ allowFinishTyping: true });
@@ -2656,6 +3068,16 @@
   }
 
   window.storyTheater = {
+    openWriterFlow(runId = null) {
+      bindEvents();
+      theaterState.viewMode = "writer";
+      theaterState.writerEditingNodeId = null;
+      if (runId && runId !== theaterState.runId) {
+        loadStoryTree(runId, { silent: false });
+      } else {
+        renderTheater();
+      }
+    },
     sync(run, page) {
       bindEvents();
       if (page !== "theater") {

@@ -209,6 +209,36 @@ class StoryTree(_StrictTreeModel):
         ]
         return "\n\n".join(blocks).strip()
 
+    def compile_manuscript(self, node_id: str | None = None, *, fmt: str = "txt") -> str:
+        """Compile the chosen canon path into a clean publishable manuscript (txt or md)."""
+        target = node_id or self.active_node_id
+        path = self.path_to(target)
+        blocks = [
+            (node, block)
+            for node in path
+            if (block := _format_chapter_block(node))
+        ]
+        if not blocks:
+            return ""
+        if fmt == "md":
+            parts = [f"# 《{self.work_title}》"]
+            for idx, (node, block) in enumerate(blocks):
+                lines = [ln.rstrip() for ln in block.splitlines()]
+                first_line = lines[0].strip() if lines else ""
+                body_lines = lines[1:] if len(lines) > 1 else []
+                if first_line.startswith("#"):
+                    heading = first_line
+                elif idx == 0 and node.parent_id is None and first_line:
+                    heading = f"## {first_line}"
+                elif first_line:
+                    heading = f"## {first_line}"
+                else:
+                    heading = f"## 第{node.chapter_number}章 {node.title}"
+                body = "\n".join(body_lines).strip()
+                parts.append(f"{heading}\n\n{body}" if body else heading)
+            return "\n\n---\n\n".join(parts).strip() + "\n"
+        return "\n\n".join(block for _, block in blocks).strip() + "\n"
+
     def export_active_path_text(self) -> str:
         return self.export_path_text(self.active_node_id)
 

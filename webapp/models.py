@@ -434,11 +434,24 @@ class WebTheaterBookshelfItem(BaseModel):
     updated_at: datetime | None = None
 
 
+class WebStoryTreeExportChapter(BaseModel):
+    node_id: str
+    chapter_number: int
+    title: str
+    branch_label: str = ""
+    choice_title: str = ""
+    char_count: int = 0
+    sibling_count: int = 0
+
+
 class WebStoryTreeExport(BaseModel):
     work_title: str
     active_node_id: str
     chapter_count: int
     text_content: str
+    format: Literal["txt", "md"] = "txt"
+    total_chars: int = 0
+    chapters: list[WebStoryTreeExportChapter] = Field(default_factory=list)
 
 
 class ReaderExploreRequest(BaseModel):

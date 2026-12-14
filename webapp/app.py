@@ -621,8 +621,12 @@ def create_app(
         return app.state.run_manager.split_story_node_beats(run_id, node_id, request)
 
     @app.get("/api/runs/{run_id}/story-tree/export", response_model=WebStoryTreeExport)
-    async def export_story_tree(run_id: str, node_id: str | None = None) -> WebStoryTreeExport:
-        return app.state.run_manager.export_story_tree_text(run_id, node_id=node_id)
+    async def export_story_tree(
+        run_id: str,
+        node_id: str | None = None,
+        format: str = "txt",
+    ) -> WebStoryTreeExport:
+        return app.state.run_manager.export_story_tree_text(run_id, node_id=node_id, fmt=format)
 
     @app.get("/api/runs/{run_id}/media/{filename}")
     async def get_run_media(run_id: str, filename: str) -> FileResponse:

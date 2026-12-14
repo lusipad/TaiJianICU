@@ -111,6 +111,7 @@
               <p id="workbench-current-summary"></p>
               <div class="workbench-primary-actions">
                 <a id="workbench-primary-action" class="utility-button workbench-primary-action" href="/studio/director">查看导演计划</a>
+                <button id="workbench-flow-write-button" class="utility-button studio-flow-write-btn" type="button">✍ 沉浸流写成文</button>
                 <a class="utility-button" href="/studio/theater">互动影游模式</a>
                 <button id="workbench-publish-button" class="utility-button studio-publish-action-btn" type="button">发布给阅读者</button>
                 <a id="workbench-open-reader-link" class="utility-button studio-reader-open-btn hidden" href="/play" target="_blank" rel="noopener">打开阅读页 <span aria-hidden="true">↗</span></a>
@@ -428,6 +429,10 @@
                       <a class="cinema-mode-tab" href="/studio" title="切回同一部作品的普通自动续写工作台">✍ 自动续写</a>
                       <span class="cinema-mode-tab is-active" aria-current="page">❖ 互动影游</span>
                     </div>
+                    <div class="cinema-mode-dock cinema-view-switch" role="group" aria-label="影游舞台与沉浸流写视图切换">
+                      <button id="theater-view-cinema" type="button" class="cinema-mode-tab is-active" data-theater-view="cinema">🎬 影游舞台</button>
+                      <button id="theater-view-writer" type="button" class="cinema-mode-tab" data-theater-view="writer">✍ 沉浸流写</button>
+                    </div>
                     <button id="theater-toggle-sidebar" type="button" class="cinema-pill" title="展开或收起 Studio 左侧工作台导航栏">☰ 工作台栏</button>
                     <button id="theater-open-lobby" type="button" class="cinema-pill">📚 书架</button>
                     <div class="cinema-title-capsule">
@@ -464,6 +469,54 @@
 
               <!-- Pure View Restore Button -->
               <button id="theater-restore-hud" type="button" class="cinema-pill cinema-restore-hud-btn">恢复剧场界面 (H)</button>
+
+              <!-- Creator Immersive Flow-Writing Workspace (Continuous Manuscript + Decision Timeline + Inline Branch Composer) -->
+              <div id="theater-writer-flow" class="writer-flow-shell hidden" aria-label="创作者沉浸式流写工作区">
+                <header class="writer-flow-topbar">
+                  <div class="writer-flow-topbar-left">
+                    <div class="cinema-mode-dock" role="navigation" aria-label="同一工作台双模式切换">
+                      <a class="cinema-mode-tab" href="/studio" title="切回普通自动续写工作台">✍ 自动续写</a>
+                      <span class="cinema-mode-tab is-active">❖ 互动流写</span>
+                    </div>
+                    <div class="cinema-mode-dock cinema-view-switch" role="group" aria-label="视图切换">
+                      <button type="button" class="cinema-mode-tab" data-theater-view="cinema">🎬 影游舞台</button>
+                      <button type="button" class="cinema-mode-tab is-active" data-theater-view="writer">✍ 沉浸流写</button>
+                    </div>
+                    <button id="writer-toggle-sidebar" type="button" class="cinema-pill">☰ 侧栏</button>
+                    <button id="writer-open-lobby" type="button" class="cinema-pill">📚 书架</button>
+                    <div class="writer-flow-title-meta">
+                      <strong id="writer-flow-work-title">雨夜追魂</strong>
+                      <span id="writer-flow-stats" class="writer-flow-stats-pill">加载成文进度…</span>
+                    </div>
+                  </div>
+                  <div class="writer-flow-topbar-right">
+                    <button id="writer-toggle-focus-chapter" type="button" class="cinema-pill" title="在全书连贯成文与聚焦当前章之间切换">📜 全书连读</button>
+                    <button id="writer-open-flowchart" type="button" class="cinema-pill">❖ 星图</button>
+                    <button id="writer-export-txt" type="button" class="cinema-pill is-gold">📥 导出成文 TXT</button>
+                    <button id="writer-export-md" type="button" class="cinema-pill">📝 Markdown</button>
+                    <button id="writer-send-manuscript" type="button" class="cinema-pill">✎ 带入本机稿本</button>
+                    <button id="writer-open-publish" type="button" class="cinema-pill is-publish-cta">✦ 发布给阅读者</button>
+                  </div>
+                </header>
+
+                <div class="writer-flow-body">
+                  <aside class="writer-flow-rail" aria-label="正史选择点时光轴">
+                    <div class="writer-flow-rail-head">
+                      <p class="cinema-overlay-kicker">CANON SPINE · 正史选择点</p>
+                      <h3>随时回溯与改选</h3>
+                      <p class="writer-flow-rail-hint">点击任意章节可立刻回到该选择点变更分岔，旧世界线永久保留不丢失。</p>
+                    </div>
+                    <div id="writer-flow-timeline" class="writer-flow-timeline"></div>
+                  </aside>
+
+                  <main id="writer-flow-canvas" class="writer-flow-canvas">
+                    <article class="writer-flow-paper">
+                      <div id="writer-flow-chapters" class="writer-flow-chapters"></div>
+                      <section id="writer-flow-composer" class="writer-flow-composer" aria-label="下一章流式选写区"></section>
+                    </article>
+                  </main>
+                </div>
+              </div>
 
               <!-- Layer 5: Editorial Dialogue / Visual Novel Stage -->
               <div class="cinema-dialogue-dock">
