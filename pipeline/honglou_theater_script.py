@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -18,7 +19,18 @@ from core.models.story_tree import (
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-_HONGLOU_VOLUMES_DIR = _REPO_ROOT / "examples" / "hongloumeng_81_120_gpt56_sol_medium"
+
+
+def _resolve_honglou_volumes_dir() -> Path:
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        bundled = Path(meipass) / "examples" / "hongloumeng_81_120_gpt56_sol_medium"
+        if bundled.is_dir():
+            return bundled
+    return _REPO_ROOT / "examples" / "hongloumeng_81_120_gpt56_sol_medium"
+
+
+_HONGLOU_VOLUMES_DIR = _resolve_honglou_volumes_dir()
 _CHAPTER_HEADER_RE = re.compile(r"^(第[八九百一二三四五六七八九十零]+回[^\n]*)$", re.M)
 
 _CN_DIGITS = {

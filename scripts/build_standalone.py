@@ -49,6 +49,11 @@ def main() -> None:
         "--add-data",
         _data_arg("config/references", "config/references"),
         "--add-data",
+        _data_arg(
+            "examples/hongloumeng_81_120_gpt56_sol_medium",
+            "examples/hongloumeng_81_120_gpt56_sol_medium",
+        ),
+        "--add-data",
         _data_arg(str(tokenizer_dir), "desktop-tokenizers"),
         "--collect-all",
         "lightrag",
