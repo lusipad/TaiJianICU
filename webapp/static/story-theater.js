@@ -36,6 +36,13 @@
     consequenceTimer: null,
     choicesOpen: false,
     flowchartOpen: false,
+    flowView: null, // "outline" | "graph" | null (auto)
+    flowFilter: "all", // "all" | "branches" | "endings" | "canon"
+    flowSearch: "",
+    flowZoom: 1,
+    flowPositions: new Map(),
+    flowLastCenteredId: "",
+    flowDragSuppressClick: false,
     dossierOpen: false,
     backlogOpen: false,
     endingOpen: false,
@@ -1323,28 +1330,88 @@
     `;
   }
 
-  function renderFlowchartOverlay(tree, activeNode, path) {
+  function scrollFlowGraphToNode(nodeId, { smooth = true, highlight = false } = {}) {
+    const canvas = el("theater-flowchart-canvas");
+    const pos = theaterState.flowPositions.get(nodeId);
+    if (!canvas || !pos) return;
+    const zoom = Number(theaterState.flowZoom || 1);
+    const targetLeft = Math.max(0, Math.round(pos.x * zoom - canvas.clientWidth * 0.34));
+    const targetTop = Math.max(0, Math.round(pos.y * zoom - canvas.clientHeight * 0.25));
+    if (smooth && typeof canvas.scrollTo === "function") {
+      canvas.scrollTo({ left: targetLeft, top: targetTop, behavior: "smooth" });
+    } else {
+      canvas.scrollLeft = targetLeft;
+      canvas.scrollTop = targetTop;
+    }
+    if (highlight) {
+      const card = el("theater-flowchart-stage")?.querySelector(`[data-flow-node-id="${CSS.escape(nodeId)}"]`);
+      if (card) {
+        card.classList.remove("cinema-flow-jump-flash");
+        void card.offsetWidth;
+        card.classList.add("cinema-flow-jump-flash");
+      }
+    }
+  }
+
+  function scrollFlowOutlineTo(selector) {
+    const outline = el("theater-flowchart-outline");
+    const target = outline?.querySelector(selector);
+    if (!outline || !target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.classList.remove("cinema-flow-jump-flash");
+    void target.offsetWidth;
+    target.classList.add("cinema-flow-jump-flash");
+  }
+
+  function renderFlowchartOverlay(tree, activeNode, path, { recenterGraph = false } = {}) {
     const overlay = el("theater-flowchart-overlay");
     const stage = el("theater-flowchart-stage");
+    const zoomWrap = el("theater-flowchart-zoom-wrap");
+    const canvas = el("theater-flowchart-canvas");
+    const outline = el("theater-flowchart-outline");
+    const filtersEl = el("theater-flow-filters");
+    const milestonesEl = el("theater-flow-milestones");
+    const graphTools = el("theater-flow-graph-tools");
     if (!overlay || !stage) return;
 
     overlay.classList.toggle("hidden", !theaterState.flowchartOpen);
     if (!theaterState.flowchartOpen) return;
 
     const stats = computeExplorationStats(tree);
+    const nodes = tree.nodes || {};
+    const allNodes = Object.values(nodes);
+    const activeView = theaterState.flowView || (allNodes.length >= 20 ? "outline" : "graph");
+    const isLongCatalog = allNodes.length >= 25;
+    const unit = isLongCatalog ? "回" : "章";
+
     const sub = el("theater-flowchart-sub");
     if (sub) {
-      sub.textContent = `当前探索度 ${stats.percent}%（${stats.nodeCount} 幕节点 · ${stats.endings} 个结局）— 鎏金光脉为当前正史主线，点击任意节点即刻读档切换。`;
+      sub.textContent = `当前探索度 ${stats.percent}%（${stats.nodeCount} 幕节点 · ${stats.endings} 个结局）— ${
+        activeView === "outline"
+          ? "已启用卷目大纲视图，支持按分岔/结局/关键词快速定位，也可随时切换拓扑星图。"
+          : "鎏金光脉为当前正史主线，按住空白处可拖拽平移画布，点击节点即刻读档切换。"
+      }`;
     }
 
     const onPathIds = new Set(path.map((n) => n.node_id));
+
+    const childrenMap = new Map();
+    for (const n of allNodes) {
+      if (!childrenMap.has(n.node_id)) childrenMap.set(n.node_id, []);
+    }
+    for (const n of allNodes) {
+      if (n.parent_id && childrenMap.has(n.parent_id)) {
+        childrenMap.get(n.parent_id).push(n);
+      }
+    }
+
     const depthMap = new Map();
     const computeDepth = (nodeId, visited = new Set()) => {
       if (depthMap.has(nodeId)) return depthMap.get(nodeId);
       if (visited.has(nodeId)) return 0;
       visited.add(nodeId);
-      const node = tree.nodes?.[nodeId];
-      if (!node || !node.parent_id || !tree.nodes?.[node.parent_id]) {
+      const node = nodes[nodeId];
+      if (!node || !node.parent_id || !nodes[node.parent_id]) {
         depthMap.set(nodeId, 0);
         return 0;
       }
@@ -1352,24 +1419,295 @@
       depthMap.set(nodeId, d);
       return d;
     };
+    for (const n of allNodes) computeDepth(n.node_id);
 
+    const subtreeDepthMap = new Map();
+    const computeSubtreeDepth = (nodeId, visited = new Set()) => {
+      if (subtreeDepthMap.has(nodeId)) return subtreeDepthMap.get(nodeId);
+      if (visited.has(nodeId)) return 0;
+      visited.add(nodeId);
+      const kids = childrenMap.get(nodeId) || [];
+      if (!kids.length) {
+        subtreeDepthMap.set(nodeId, 0);
+        return 0;
+      }
+      let best = 0;
+      for (const k of kids) {
+        best = Math.max(best, 1 + computeSubtreeDepth(k.node_id, visited));
+      }
+      subtreeDepthMap.set(nodeId, best);
+      return best;
+    };
+    for (const n of allNodes) computeSubtreeDepth(n.node_id);
+
+    const rootId = tree.root_node_id && nodes[tree.root_node_id] ? tree.root_node_id : allNodes.find((n) => !n.parent_id)?.node_id || activeNode.node_id;
+    const spineIds = new Set();
+    const spineNodes = [];
+    let cursor = nodes[rootId];
+    const spineGuard = new Set();
+    while (cursor && !spineGuard.has(cursor.node_id)) {
+      spineGuard.add(cursor.node_id);
+      spineIds.add(cursor.node_id);
+      spineNodes.push(cursor);
+      const kids = (childrenMap.get(cursor.node_id) || []).slice().sort((a, b) => {
+        const sd = (subtreeDepthMap.get(b.node_id) || 0) - (subtreeDepthMap.get(a.node_id) || 0);
+        if (sd !== 0) return sd;
+        const endDiff = Number(Boolean(a.ending)) - Number(Boolean(b.ending));
+        if (endDiff !== 0) return endDiff;
+        return String(a.created_at || "").localeCompare(String(b.created_at || ""));
+      });
+      cursor = kids[0] || null;
+    }
+
+      const multiChildCrossroads = allNodes.filter((n) => (childrenMap.get(n.node_id) || []).length >= 2);
+      const crossroadsIds = new Set(
+        (multiChildCrossroads.length
+          ? multiChildCrossroads
+          : allNodes.filter((n) => (n.choices || []).length >= 2)
+        ).map((n) => n.node_id)
+      );
+    const endingCount = allNodes.filter((n) => Boolean(n.ending)).length;
+
+    overlay.querySelectorAll("[data-flow-view]").forEach((btn) => {
+      const active = btn.dataset.flowView === activeView;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    overlay.querySelectorAll("[data-flow-zoom]").forEach((btn) => {
+      btn.classList.toggle("is-active", Math.abs(Number(btn.dataset.flowZoom) - theaterState.flowZoom) < 0.01);
+    });
+    graphTools?.classList.toggle("hidden", activeView !== "graph");
+    outline?.classList.toggle("hidden", activeView !== "outline");
+    canvas?.classList.toggle("hidden", activeView !== "graph");
+
+    if (filtersEl) {
+      const filterDefs = [
+        { id: "all", label: `全部 (${allNodes.length})` },
+        { id: "branches", label: `✦ 分岔 (${crossroadsIds.size})` },
+        { id: "endings", label: `★ 结局 (${endingCount})` },
+        { id: "canon", label: `● 当前正史 (${onPathIds.size})` },
+      ];
+      filtersEl.innerHTML = filterDefs
+        .map(
+          (f) =>
+            `<button type="button" class="cinema-flow-filter-pill${
+              theaterState.flowFilter === f.id ? " is-active" : ""
+            }" data-flow-filter="${f.id}">${f.label}</button>`
+        )
+        .join("");
+    }
+
+    const query = (theaterState.flowSearch || "").trim().toLowerCase();
+    const matchesFilter = (n) => {
+      if (theaterState.flowFilter === "branches") {
+        const parentIsCrossroad = Boolean(n.parent_id && crossroadsIds.has(n.parent_id));
+        if (!crossroadsIds.has(n.node_id) && !parentIsCrossroad) return false;
+      } else if (theaterState.flowFilter === "endings") {
+        if (!n.ending) return false;
+      } else if (theaterState.flowFilter === "canon") {
+        if (!onPathIds.has(n.node_id)) return false;
+      }
+      if (query) {
+        const hay = `${n.chapter_number} 第${n.chapter_number}回 第${n.chapter_number}章 ${n.title || ""} ${n.summary || ""} ${
+          n.branch_label || ""
+        } ${n.ending?.ending_code || ""}`;
+        if (!hay.toLowerCase().includes(query)) return false;
+      }
+      return true;
+    };
+
+    const arcBuckets = [];
+    const arcSize = allNodes.length >= 20 ? 10 : 999;
+    if (spineNodes.length) {
+      for (let i = 0; i < spineNodes.length; i += arcSize) {
+        const slice = spineNodes.slice(i, i + arcSize);
+        const firstCh = slice[0].chapter_number;
+        const lastCh = slice[slice.length - 1].chapter_number;
+        const arcIndex = Math.floor(i / arcSize);
+        const arcLabel =
+          arcSize < 100
+            ? `第 ${firstCh}–${lastCh} ${unit}`
+            : slice.length > 1
+            ? `全剧主干 · 第 ${firstCh}–${lastCh} 幕`
+            : "序幕起点";
+        const hasCurrent = slice.some((sn) => {
+          if (sn.node_id === activeNode.node_id) return true;
+          const q = (childrenMap.get(sn.node_id) || []).filter((c) => !spineIds.has(c.node_id));
+          const seen = new Set();
+          while (q.length) {
+            const cur = q.shift();
+            if (!cur || seen.has(cur.node_id)) continue;
+            seen.add(cur.node_id);
+            if (cur.node_id === activeNode.node_id) return true;
+            (childrenMap.get(cur.node_id) || []).forEach((k) => {
+              if (!spineIds.has(k.node_id)) q.push(k);
+            });
+          }
+          return false;
+        });
+        arcBuckets.push({
+          id: `flow-arc-${arcIndex}`,
+          label: arcLabel,
+          firstNodeId: slice[0].node_id,
+          nodes: slice,
+          hasCurrent,
+        });
+      }
+    }
+
+    if (milestonesEl) {
+      const chips = [];
+      if (arcBuckets.length > 1) {
+        for (const arc of arcBuckets) {
+          chips.push(
+            `<button type="button" class="cinema-flow-milestone-chip${
+              arc.hasCurrent ? " is-current-arc" : ""
+            }" data-flow-jump-arc="${arc.id}" data-flow-jump-node="${esc(arc.firstNodeId)}">${esc(arc.label)}</button>`
+          );
+        }
+      }
+      const crossroadNodes = spineNodes.filter((sn) => crossroadsIds.has(sn.node_id));
+      for (const cr of crossroadNodes.slice(0, 8)) {
+        chips.push(
+          `<button type="button" class="cinema-flow-milestone-chip is-crossroad" data-flow-jump-node="${esc(
+            cr.node_id
+          )}">✦ 第 ${cr.chapter_number} ${unit}分岔</button>`
+        );
+      }
+      milestonesEl.classList.toggle("hidden", chips.length === 0);
+      milestonesEl.innerHTML = chips.join("");
+    }
+
+    const renderOutlineRowCard = (n) => {
+      const isActive = n.node_id === activeNode.node_id;
+      const isOnPath = onPathIds.has(n.node_id);
+      const badge = formatStatusBadge(n);
+      const thumb = n.media?.image_url || "/static/theater/scene-yizhuan.jpg";
+      const crossBadge = crossroadsIds.has(n.node_id) ? '<span class="cinema-badge is-warn">✦ 岔路口</span>' : "";
+      return `
+        <button type="button" class="cinema-flow-row-card${isOnPath ? " is-on-path" : ""}${
+          isActive ? " is-active" : ""
+        }" data-flow-node-id="${esc(n.node_id)}" data-theater-activate="${esc(n.node_id)}">
+          <img class="cinema-flow-row-thumb" src="${esc(thumb)}" alt="${esc(n.title)}" loading="lazy" />
+          <div class="cinema-flow-row-body">
+            <div class="cinema-flow-badges">
+              <span class="cinema-badge ${badge.cls}">${esc(badge.label)}</span>
+              ${isActive ? '<span class="cinema-badge is-pass">当前</span>' : ""}
+              ${crossBadge}
+              ${n.media?.video_url ? '<span class="cinema-badge is-pass">MP4</span>' : ""}
+            </div>
+            <strong>${n.parent_id ? `第 ${n.chapter_number} ${unit} · ` : ""}${esc(n.title)}</strong>
+            <p>${esc(n.summary || "")}</p>
+          </div>
+        </button>
+      `;
+    };
+
+    if (activeView === "outline" && outline) {
+      const collectSideBranches = (spineNodeId) => {
+        const out = [];
+        const q = (childrenMap.get(spineNodeId) || []).filter((c) => !spineIds.has(c.node_id));
+        const seen = new Set();
+        while (q.length) {
+          const cur = q.shift();
+          if (!cur || seen.has(cur.node_id)) continue;
+          seen.add(cur.node_id);
+          out.push(cur);
+          (childrenMap.get(cur.node_id) || []).forEach((k) => {
+            if (!spineIds.has(k.node_id)) q.push(k);
+          });
+        }
+        return out;
+      };
+
+      const sectionsHtml = [];
+      for (const arc of arcBuckets) {
+        const unitsHtml = [];
+        let arcBranchCount = 0;
+
+        for (const sn of arc.nodes) {
+          const sideBranches = collectSideBranches(sn.node_id);
+          arcBranchCount += sideBranches.length;
+
+          const spineMatches = matchesFilter(sn);
+          const matchingSide = sideBranches.filter((b) => matchesFilter(b));
+          if (!spineMatches && !matchingSide.length) continue;
+
+          const visibleBranches =
+            theaterState.flowFilter === "all" && !query
+              ? sideBranches
+              : matchingSide.length
+              ? matchingSide
+              : theaterState.flowFilter === "branches"
+              ? sideBranches
+              : [];
+
+          unitsHtml.push(`
+            <div class="cinema-flow-outline-unit${visibleBranches.length ? " has-branches" : ""}">
+              ${renderOutlineRowCard(sn)}
+              ${
+                visibleBranches.length
+                  ? `<div class="cinema-flow-branch-cluster">${visibleBranches
+                      .map((b) => renderOutlineRowCard(b))
+                      .join("")}</div>`
+                  : ""
+              }
+            </div>
+          `);
+        }
+
+        if (!unitsHtml.length) continue;
+
+        sectionsHtml.push(`
+          <section class="cinema-flow-arc-section" data-flow-arc="${arc.id}">
+            <div class="cinema-flow-arc-head">
+              <div class="cinema-flow-arc-title">
+                <span>${esc(arc.label)}</span>
+                ${arc.hasCurrent ? '<span class="cinema-badge is-pass">当前所在</span>' : ""}
+              </div>
+              <div class="cinema-flow-arc-meta">
+                <span>${arc.nodes.length} 幕主干</span>
+                ${arcBranchCount ? `<span>· ${arcBranchCount} 条平行支线</span>` : ""}
+              </div>
+            </div>
+            <div class="cinema-flow-arc-grid">${unitsHtml.join("")}</div>
+          </section>
+        `);
+      }
+
+      outline.innerHTML = sectionsHtml.length
+        ? sectionsHtml.join("")
+        : '<div class="cinema-flow-empty">没有符合当前筛选或搜索条件的章节节点，请尝试清空关键词或切换筛选标签。</div>';
+    }
+
+    // Graph topology layout (strict zero-overlap fixed geometry + mainline-first row sorting)
     const columns = new Map();
-    for (const node of Object.values(tree.nodes || {})) {
-      const d = computeDepth(node.node_id);
+    for (const node of allNodes) {
+      const d = depthMap.get(node.node_id) || 0;
       if (!columns.has(d)) columns.set(d, []);
       columns.get(d).push(node);
     }
 
-    const colGap = 315;
-    const rowGap = 212;
     const nodeW = 248;
-    const nodeH = 180;
+    const nodeH = 224;
+    const colGap = 315;
+    const rowGap = 258;
     const positions = new Map();
 
     const sortedDepths = Array.from(columns.keys()).sort((a, b) => a - b);
     let maxRows = 1;
     for (const d of sortedDepths) {
-      const list = columns.get(d).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+      const list = columns.get(d).sort((a, b) => {
+        const spineDiff = Number(spineIds.has(b.node_id)) - Number(spineIds.has(a.node_id));
+        if (spineDiff !== 0) return spineDiff;
+        const sd = (subtreeDepthMap.get(b.node_id) || 0) - (subtreeDepthMap.get(a.node_id) || 0);
+        if (sd !== 0) return sd;
+        const canonDiff = Number(onPathIds.has(b.node_id)) - Number(onPathIds.has(a.node_id));
+        if (canonDiff !== 0) return canonDiff;
+        const endDiff = Number(Boolean(a.ending)) - Number(Boolean(b.ending));
+        if (endDiff !== 0) return endDiff;
+        return String(a.created_at || "").localeCompare(String(b.created_at || ""));
+      });
       maxRows = Math.max(maxRows, list.length);
       list.forEach((node, idx) => {
         positions.set(node.node_id, {
@@ -1379,6 +1717,9 @@
         });
       });
     }
+    theaterState.flowPositions = positions;
+
+    if (activeView !== "graph") return;
 
     const ghosts = [];
     const activePos = positions.get(activeNode.node_id);
@@ -1399,11 +1740,17 @@
 
     const totalW = Math.max(820, (sortedDepths.length + (ghosts.length ? 1 : 0)) * colGap + 80);
     const totalH = Math.max(420, maxRows * rowGap + 60);
+    const zoom = Number(theaterState.flowZoom || 1);
     stage.style.width = `${totalW}px`;
     stage.style.height = `${totalH}px`;
+    stage.style.transform = `scale(${zoom})`;
+    if (zoomWrap) {
+      zoomWrap.style.width = `${Math.ceil(totalW * zoom)}px`;
+      zoomWrap.style.height = `${Math.ceil(totalH * zoom)}px`;
+    }
 
     const edgesSvg = [];
-    for (const node of Object.values(tree.nodes || {})) {
+    for (const node of allNodes) {
       if (!node.parent_id) continue;
       const p1 = positions.get(node.parent_id);
       const p2 = positions.get(node.node_id);
@@ -1425,12 +1772,13 @@
       const x1 = p1.x + nodeW;
       const y1 = p1.y + nodeH / 2;
       const x2 = g.x;
-      const y2 = g.y + 42;
+      const y2 = g.y + nodeH / 2;
       const cx = (x1 + x2) / 2;
       edgesSvg.push(`<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" class="cinema-edge is-unexplored" />`);
     }
 
-    const nodesHtml = Object.values(tree.nodes || {})
+    const filterActive = theaterState.flowFilter !== "all" || Boolean(query);
+    const nodesHtml = allNodes
       .map((node) => {
         const pos = positions.get(node.node_id);
         if (!pos) return "";
@@ -1438,17 +1786,21 @@
         const isOnPath = onPathIds.has(node.node_id);
         const badge = formatStatusBadge(node);
         const thumb = node.media?.image_url || "/static/theater/scene-yizhuan.jpg";
+        const dimmed = filterActive && !matchesFilter(node) ? " is-dimmed" : "";
         return `
           <button type="button" class="cinema-flow-node${isOnPath ? " is-on-path" : ""}${
             isActive ? " is-active" : ""
-          }" style="left:${pos.x}px; top:${pos.y}px;" data-theater-activate="${esc(node.node_id)}">
-            <img class="cinema-flow-thumb" src="${esc(thumb)}" alt="${esc(node.title)}" />
+          }${dimmed}" style="left:${pos.x}px; top:${pos.y}px;" data-flow-node-id="${esc(
+            node.node_id
+          )}" data-theater-activate="${esc(node.node_id)}">
+            <img class="cinema-flow-thumb" src="${esc(thumb)}" alt="${esc(node.title)}" loading="lazy" />
             <div class="cinema-flow-node-body">
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <div class="cinema-flow-badges">
                 <span class="cinema-badge ${badge.cls}">${esc(badge.label)}</span>
+                ${isActive ? '<span class="cinema-badge is-pass">当前</span>' : ""}
                 ${node.media?.video_url ? '<span class="cinema-badge is-pass">MP4</span>' : ""}
               </div>
-              <strong>${node.parent_id ? `第${node.chapter_number}章 · ` : ""}${esc(node.title)}</strong>
+              <strong>${node.parent_id ? `第${node.chapter_number}${unit} · ` : ""}${esc(node.title)}</strong>
               <p>${esc(node.summary || "")}</p>
             </div>
           </button>
@@ -1473,6 +1825,11 @@
     stage.innerHTML = `<svg class="cinema-flowchart-svg" viewBox="0 0 ${totalW} ${totalH}">${edgesSvg.join(
       ""
     )}</svg>${nodesHtml}${ghostsHtml}`;
+
+    if (recenterGraph || theaterState.flowLastCenteredId !== activeNode.node_id) {
+      theaterState.flowLastCenteredId = activeNode.node_id;
+      scrollFlowGraphToNode(activeNode.node_id, { smooth: false });
+    }
   }
 
   function renderProducerDrawer(tree, activeNode) {
@@ -2811,6 +3168,70 @@
         await triggerFreeAction(actionText);
         return;
       }
+      if (theaterState.flowDragSuppressClick && event.target.closest("#theater-flowchart-canvas")) {
+        event.preventDefault();
+        return;
+      }
+      const flowViewBtn = event.target.closest("[data-flow-view]");
+      if (flowViewBtn) {
+        theaterState.flowView = flowViewBtn.dataset.flowView;
+        const tree = theaterState.tree;
+        const activeNode = tree?.nodes?.[tree.active_node_id];
+        if (tree && activeNode) {
+          renderFlowchartOverlay(tree, activeNode, getActivePath(tree), {
+            recenterGraph: theaterState.flowView === "graph",
+          });
+        }
+        return;
+      }
+      const flowFilterBtn = event.target.closest("[data-flow-filter]");
+      if (flowFilterBtn) {
+        theaterState.flowFilter = flowFilterBtn.dataset.flowFilter || "all";
+        const tree = theaterState.tree;
+        const activeNode = tree?.nodes?.[tree.active_node_id];
+        if (tree && activeNode) {
+          renderFlowchartOverlay(tree, activeNode, getActivePath(tree));
+        }
+        return;
+      }
+      const flowZoomBtn = event.target.closest("[data-flow-zoom]");
+      if (flowZoomBtn) {
+        theaterState.flowZoom = Number(flowZoomBtn.dataset.flowZoom || 1);
+        const tree = theaterState.tree;
+        const activeNode = tree?.nodes?.[tree.active_node_id];
+        if (tree && activeNode) {
+          renderFlowchartOverlay(tree, activeNode, getActivePath(tree), { recenterGraph: true });
+        }
+        return;
+      }
+      const flowMilestoneBtn = event.target.closest("[data-flow-jump-node], [data-flow-jump-arc]");
+      if (flowMilestoneBtn) {
+        const tree = theaterState.tree;
+        const activeNode = tree?.nodes?.[tree.active_node_id];
+        const total = Object.keys(tree?.nodes || {}).length;
+        const activeView = theaterState.flowView || (total >= 20 ? "outline" : "graph");
+        const jumpNodeId = flowMilestoneBtn.dataset.flowJumpNode;
+        const jumpArcId = flowMilestoneBtn.dataset.flowJumpArc;
+        if (activeView === "graph" && jumpNodeId) {
+          scrollFlowGraphToNode(jumpNodeId, { smooth: true, highlight: true });
+        } else if (activeView === "outline") {
+          if (theaterState.flowFilter !== "all" || theaterState.flowSearch) {
+            theaterState.flowFilter = "all";
+            theaterState.flowSearch = "";
+            const searchEl = el("theater-flow-search");
+            if (searchEl) searchEl.value = "";
+            if (tree && activeNode) {
+              renderFlowchartOverlay(tree, activeNode, getActivePath(tree));
+            }
+          }
+          if (jumpArcId) {
+            scrollFlowOutlineTo(`[data-flow-arc="${CSS.escape(jumpArcId)}"]`);
+          } else if (jumpNodeId) {
+            scrollFlowOutlineTo(`[data-flow-node-id="${CSS.escape(jumpNodeId)}"]`);
+          }
+        }
+        return;
+      }
       const activateTarget = event.target.closest("[data-theater-activate]");
       if (activateTarget) {
         activateNode(activateTarget.dataset.theaterActivate);
@@ -2990,6 +3411,85 @@
       theaterState.flowchartOpen = false;
       renderTheater();
     });
+    el("theater-flow-search")?.addEventListener("input", (event) => {
+      theaterState.flowSearch = event.target.value || "";
+      const tree = theaterState.tree;
+      const activeNode = tree?.nodes?.[tree.active_node_id];
+      if (tree && activeNode) {
+        renderFlowchartOverlay(tree, activeNode, getActivePath(tree));
+      }
+    });
+    el("theater-flow-center")?.addEventListener("click", () => {
+      const tree = theaterState.tree;
+      const activeNode = tree?.nodes?.[tree.active_node_id];
+      if (!activeNode) return;
+      const activeView = theaterState.flowView || (Object.keys(tree?.nodes || {}).length >= 20 ? "outline" : "graph");
+      if (activeView === "graph") {
+        scrollFlowGraphToNode(activeNode.node_id, { smooth: true, highlight: true });
+      } else {
+        scrollFlowOutlineTo(`[data-flow-node-id="${CSS.escape(activeNode.node_id)}"]`);
+      }
+    });
+
+    // Grab-to-pan + wheel horizontal scroll for Studio Flowchart Graph Canvas
+    (() => {
+      const canvas = el("theater-flowchart-canvas");
+      if (!canvas) return;
+      let dragging = false;
+      let moved = false;
+      let startX = 0;
+      let startY = 0;
+      let originLeft = 0;
+      let originTop = 0;
+
+      canvas.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        dragging = true;
+        moved = false;
+        startX = event.clientX;
+        startY = event.clientY;
+        originLeft = canvas.scrollLeft;
+        originTop = canvas.scrollTop;
+      });
+      window.addEventListener("pointermove", (event) => {
+        if (!dragging) return;
+        const dx = event.clientX - startX;
+        const dy = event.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) > 6) {
+          moved = true;
+          canvas.classList.add("is-dragging");
+        }
+        if (moved) {
+          canvas.scrollLeft = originLeft - dx;
+          canvas.scrollTop = originTop - dy;
+        }
+      });
+      const finishDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        canvas.classList.remove("is-dragging");
+        if (moved) {
+          theaterState.flowDragSuppressClick = true;
+          window.setTimeout(() => {
+            theaterState.flowDragSuppressClick = false;
+          }, 80);
+        }
+      };
+      window.addEventListener("pointerup", finishDrag);
+      window.addEventListener("pointercancel", finishDrag);
+
+      canvas.addEventListener(
+        "wheel",
+        (event) => {
+          if (event.ctrlKey) return;
+          if (canvas.scrollWidth > canvas.clientWidth && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+            canvas.scrollLeft += event.deltaY;
+            event.preventDefault();
+          }
+        },
+        { passive: false }
+      );
+    })();
 
     el("theater-open-dossier")?.addEventListener("click", () => {
       stopAutoPlay();

@@ -745,6 +745,13 @@
       rainRaf: null,
       lastBackdropKey: "",
       activeModal: null, // "choices" | "starmap" | "dossier" | "backlog" | "saves" | "byo" | "ending" | null
+      starmapView: null, // "outline" | "graph" | null (auto)
+      starmapFilter: "all", // "all" | "branches" | "endings" | "visited"
+      starmapSearch: "",
+      starmapZoom: 1,
+      starmapPositions: new Map(),
+      starmapLastCenteredId: "",
+      starmapDragSuppressClick: false,
       busy: false,
       pendingExplore: null,
       resetConfirmArmed: false,
@@ -1571,10 +1578,50 @@
       }
     }
 
-    function renderStarMapOverlay(node) {
+    function scrollStarMapGraphToNode(nodeId, { smooth = true, highlight = false } = {}) {
+      const canvas = el("reader-starmap-canvas");
+      const pos = state.starmapPositions.get(nodeId);
+      if (!canvas || !pos) return;
+      const zoom = Number(state.starmapZoom || 1);
+      const targetLeft = Math.max(0, Math.round(pos.x * zoom - canvas.clientWidth * 0.34));
+      const targetTop = Math.max(0, Math.round(pos.y * zoom - canvas.clientHeight * 0.25));
+      if (smooth && typeof canvas.scrollTo === "function") {
+        canvas.scrollTo({ left: targetLeft, top: targetTop, behavior: "smooth" });
+      } else {
+        canvas.scrollLeft = targetLeft;
+        canvas.scrollTop = targetTop;
+      }
+      if (highlight) {
+        const card = el("reader-starmap-stage")?.querySelector(`[data-starmap-node-id="${CSS.escape(nodeId)}"]`);
+        if (card) {
+          card.classList.remove("is-jump-highlight");
+          void card.offsetWidth;
+          card.classList.add("is-jump-highlight");
+        }
+      }
+    }
+
+    function scrollStarMapOutlineTo(selector) {
+      const outline = el("reader-starmap-outline");
+      const target = outline?.querySelector(selector);
+      if (!outline || !target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.classList.remove("is-jump-highlight");
+      void target.offsetWidth;
+      target.classList.add("is-jump-highlight");
+    }
+
+    function renderStarMapOverlay(node, { recenterGraph = false } = {}) {
       const overlay = el("reader-starmap-overlay");
       const stage = el("reader-starmap-stage");
+      const zoomWrap = el("reader-starmap-zoom-wrap");
+      const canvas = el("reader-starmap-canvas");
+      const outline = el("reader-starmap-outline");
       const sub = el("reader-starmap-sub");
+      const filtersEl = el("reader-starmap-filters");
+      const milestonesEl = el("reader-starmap-milestones");
+      const graphTools = el("reader-starmap-graph-tools");
+      const legendEl = el("reader-starmap-legend");
       if (!overlay || !stage) return;
 
       const open = state.activeModal === "starmap";
@@ -1582,12 +1629,31 @@
       if (!open) return;
 
       const stats = computeStats();
+      const nodes = getNodesMap();
+      const allNodes = Object.values(nodes);
+      const isLongCatalog = allNodes.length >= 25;
+      const activeView = state.starmapView || (allNodes.length >= 20 ? "outline" : "graph");
+
       if (sub) {
-        sub.textContent = `你已探索 ${stats.visitedCount} / ${stats.totalNodes} 个节点（${stats.percent}%）· 已解锁结局 ${stats.unlockedEndings} / ${stats.totalEndings}。点击任意已访问节点可瞬间回溯！`;
+        sub.textContent = `你已探索 ${stats.visitedCount} / ${stats.totalNodes} 个节点（${stats.percent}%）· 已解锁结局 ${stats.unlockedEndings} / ${stats.totalEndings}。${
+          activeView === "outline"
+            ? "长篇已启用卷目大纲视图，支持按分岔/结局/关键词快速直达，也可切换拓扑星图。"
+            : "点击任意节点可瞬间回溯，空白处按住可拖拽平移画布。"
+        }`;
       }
 
-      const nodes = getNodesMap();
       const canonPathIds = new Set(getPathToNode(node.node_id).map((n) => n.node_id));
+
+      // Build topology: children map, depth map, subtree depth, and main spine
+      const childrenMap = new Map();
+      for (const n of allNodes) {
+        if (!childrenMap.has(n.node_id)) childrenMap.set(n.node_id, []);
+      }
+      for (const n of allNodes) {
+        if (n.parent_id && childrenMap.has(n.parent_id)) {
+          childrenMap.get(n.parent_id).push(n);
+        }
+      }
 
       const depthMap = new Map();
       const computeDepth = (nodeId, stack = new Set()) => {
@@ -1603,29 +1669,353 @@
         depthMap.set(nodeId, d);
         return d;
       };
+      for (const n of allNodes) computeDepth(n.node_id);
 
+      const subtreeDepthMap = new Map();
+      const computeSubtreeDepth = (nodeId, stack = new Set()) => {
+        if (subtreeDepthMap.has(nodeId)) return subtreeDepthMap.get(nodeId);
+        if (stack.has(nodeId)) return 0;
+        stack.add(nodeId);
+        const kids = childrenMap.get(nodeId) || [];
+        if (!kids.length) {
+          subtreeDepthMap.set(nodeId, 0);
+          return 0;
+        }
+        let best = 0;
+        for (const k of kids) {
+          best = Math.max(best, 1 + computeSubtreeDepth(k.node_id, stack));
+        }
+        subtreeDepthMap.set(nodeId, best);
+        return best;
+      };
+      for (const n of allNodes) computeSubtreeDepth(n.node_id);
+
+      const rootId = state.tree?.root_node_id && nodes[state.tree.root_node_id] ? state.tree.root_node_id : allNodes.find((n) => !n.parent_id)?.node_id || node.node_id;
+      const spineIds = new Set();
+      const spineNodes = [];
+      let cursor = nodes[rootId];
+      const spineGuard = new Set();
+      while (cursor && !spineGuard.has(cursor.node_id)) {
+        spineGuard.add(cursor.node_id);
+        spineIds.add(cursor.node_id);
+        spineNodes.push(cursor);
+        const kids = (childrenMap.get(cursor.node_id) || []).slice().sort((a, b) => {
+          const sd = (subtreeDepthMap.get(b.node_id) || 0) - (subtreeDepthMap.get(a.node_id) || 0);
+          if (sd !== 0) return sd;
+          const endDiff = Number(Boolean(a.ending)) - Number(Boolean(b.ending));
+          if (endDiff !== 0) return endDiff;
+          return String(a.created_at || "").localeCompare(String(b.created_at || ""));
+        });
+        cursor = kids[0] || null;
+      }
+
+      const multiChildCrossroads = allNodes.filter((n) => (childrenMap.get(n.node_id) || []).length >= 2);
+      const crossroadsIds = new Set(
+        (multiChildCrossroads.length
+          ? multiChildCrossroads
+          : allNodes.filter((n) => (n.choices || []).length >= 2)
+        ).map((n) => n.node_id)
+      );
+      const endingCount = allNodes.filter((n) => Boolean(n.ending)).length;
+
+      // Sync toolbar UI
+      overlay.querySelectorAll("[data-starmap-view]").forEach((btn) => {
+        const active = btn.dataset.starmapView === activeView;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      overlay.querySelectorAll("[data-starmap-zoom]").forEach((btn) => {
+        btn.classList.toggle("is-active", Math.abs(Number(btn.dataset.starmapZoom) - state.starmapZoom) < 0.01);
+      });
+      graphTools?.classList.toggle("hidden", activeView !== "graph");
+      legendEl?.classList.toggle("hidden", activeView !== "graph");
+      outline?.classList.toggle("hidden", activeView !== "outline");
+      canvas?.classList.toggle("hidden", activeView !== "graph");
+
+      if (filtersEl) {
+        const filterDefs = [
+          { id: "all", label: `全部 (${allNodes.length})` },
+          { id: "branches", label: `✦ 分岔 (${crossroadsIds.size})` },
+          { id: "endings", label: `★ 结局 (${endingCount})` },
+          { id: "visited", label: `✓ 已读 (${stats.visitedCount})` },
+        ];
+        filtersEl.innerHTML = filterDefs
+          .map(
+            (f) =>
+              `<button type="button" class="starmap-filter-pill${
+                state.starmapFilter === f.id ? " is-active" : ""
+              }" data-starmap-filter="${f.id}">${f.label}</button>`
+          )
+          .join("");
+      }
+
+      const query = (state.starmapSearch || "").trim().toLowerCase();
+      const matchesFilter = (n) => {
+        const isVisited = state.visitedNodeIds.has(n.node_id);
+        const isFog = !isVisited && !(isLongCatalog && !n.ending);
+        if (state.starmapFilter === "branches") {
+          const parentIsCrossroad = Boolean(n.parent_id && crossroadsIds.has(n.parent_id));
+          if (!crossroadsIds.has(n.node_id) && !parentIsCrossroad) return false;
+        } else if (state.starmapFilter === "endings") {
+          if (!n.ending) return false;
+        } else if (state.starmapFilter === "visited") {
+          if (!isVisited) return false;
+        }
+        if (query) {
+          const hay = isFog
+            ? `第${n.chapter_number}回 迷雾 结局 分支`
+            : `${n.chapter_number} 第${n.chapter_number}回 第${n.chapter_number}章 ${n.title || ""} ${n.summary || ""} ${
+                n.branch_label || ""
+              } ${n.ending?.ending_code || ""}`;
+          if (!hay.toLowerCase().includes(query)) return false;
+        }
+        return true;
+      };
+
+      // Build Arc groupings for Milestone bar & Outline view
+      const arcBuckets = [];
+      const arcSize = allNodes.length >= 20 ? 10 : 999;
+      if (spineNodes.length) {
+        for (let i = 0; i < spineNodes.length; i += arcSize) {
+          const slice = spineNodes.slice(i, i + arcSize);
+          const firstCh = slice[0].chapter_number;
+          const lastCh = slice[slice.length - 1].chapter_number;
+          const arcIndex = Math.floor(i / arcSize);
+          const arcLabel =
+            arcSize < 100
+              ? `第 ${firstCh}–${lastCh} 回`
+              : slice.length > 1
+              ? `全剧主干 · 第 ${firstCh}–${lastCh} 幕`
+              : "序幕起点";
+          const hasCurrent = slice.some((sn) => {
+            if (sn.node_id === node.node_id) return true;
+            // Also check side-branches attached under sn
+            const q = (childrenMap.get(sn.node_id) || []).filter((c) => !spineIds.has(c.node_id));
+            const seen = new Set();
+            while (q.length) {
+              const cur = q.shift();
+              if (!cur || seen.has(cur.node_id)) continue;
+              seen.add(cur.node_id);
+              if (cur.node_id === node.node_id) return true;
+              (childrenMap.get(cur.node_id) || []).forEach((k) => {
+                if (!spineIds.has(k.node_id)) q.push(k);
+              });
+            }
+            return false;
+          });
+          arcBuckets.push({
+            id: `arc-${arcIndex}`,
+            label: arcLabel,
+            firstNodeId: slice[0].node_id,
+            nodes: slice,
+            hasCurrent,
+          });
+        }
+      }
+
+      // Render Milestone Quick-Jump Strip
+      if (milestonesEl) {
+        const chips = [];
+        if (arcBuckets.length > 1) {
+          for (const arc of arcBuckets) {
+            chips.push(
+              `<button type="button" class="starmap-milestone-chip${
+                arc.hasCurrent ? " is-current-arc" : ""
+              }" data-starmap-jump-arc="${arc.id}" data-starmap-jump-node="${esc(arc.firstNodeId)}">${esc(
+                arc.label
+              )}</button>`
+            );
+          }
+        }
+        const crossroadNodes = spineNodes.filter((sn) => crossroadsIds.has(sn.node_id));
+        for (const cr of crossroadNodes.slice(0, 8)) {
+          chips.push(
+            `<button type="button" class="starmap-milestone-chip is-crossroad" data-starmap-jump-node="${esc(
+              cr.node_id
+            )}">✦ 第 ${cr.chapter_number} 回分岔</button>`
+          );
+        }
+        milestonesEl.classList.toggle("hidden", chips.length === 0);
+        milestonesEl.innerHTML = chips.join("");
+      }
+
+      // Helper to render a compact horizontal card for Outline View
+      const renderOutlineCard = (n, { isSideBranch = false } = {}) => {
+        const isActive = n.node_id === node.node_id;
+        const isVisited = state.visitedNodeIds.has(n.node_id);
+        const isEndingUnlocked = Boolean(n.ending && state.unlockedEndingIds.has(n.node_id));
+        const isFog = !isVisited && !(isLongCatalog && !n.ending);
+        const unit = isLongCatalog ? "回" : "章";
+
+        if (isFog) {
+          const parentVisited = Boolean(n.parent_id && state.visitedNodeIds.has(n.parent_id));
+          return `
+            <button type="button" class="starmap-row-card is-fog" data-starmap-node-id="${esc(
+              n.node_id
+            )}" data-fog-parent="${esc(parentVisited ? n.parent_id : "")}">
+              <div class="starmap-row-thumb-fog">${n.ending ? "★ 未知终局" : "❖ 迷雾分支"}</div>
+              <div class="starmap-row-body">
+                <div class="starmap-node-badges">
+                  <span class="r-badge is-sky">${n.ending ? "未解锁结局" : "未探索支线"}</span>
+                  ${isSideBranch ? '<span class="r-badge">平行分支</span>' : ""}
+                </div>
+                <strong>第 ${n.chapter_number} ${unit} · 迷雾之中</strong>
+                <p>${parentVisited ? "点击跳回上一岔路口尝试此路线 →" : "沿着前置分支深入探索即可揭开此幕。"}</p>
+              </div>
+            </button>
+          `;
+        }
+
+        const thumb = n.media?.image_url || state.work?.cover_url || FALLBACK_COVER;
+        const endBadge = n.ending
+          ? `<span class="r-badge ${n.ending.tier === "bad" ? "is-fail" : "is-pass"}">★ ${esc(
+              n.ending.ending_code || "结局"
+            )}</span>`
+          : `<span class="r-badge ${isVisited ? "is-gold" : "is-sky"}">${
+              n.parent_id ? `第 ${n.chapter_number} ${unit}` : "开篇起点"
+            }${!isVisited && isLongCatalog ? " · 直达" : ""}</span>`;
+        const crossBadge = crossroadsIds.has(n.node_id)
+          ? '<span class="r-badge is-gold">✦ 岔路口</span>'
+          : "";
+
+        return `
+          <button type="button" class="starmap-row-card ${isVisited ? "is-visited" : "is-catalog-open"}${
+            isActive ? " is-active" : ""
+          }${isEndingUnlocked ? " is-ending-unlocked" : ""}" data-starmap-node-id="${esc(
+            n.node_id
+          )}" data-jump-node="${esc(n.node_id)}">
+            <img class="starmap-row-thumb" src="${esc(thumb)}" alt="${esc(n.title)}" loading="lazy" />
+            <div class="starmap-row-body">
+              <div class="starmap-node-badges">
+                ${endBadge}
+                ${isActive ? '<span class="r-badge is-gold">当前</span>' : ""}
+                ${crossBadge}
+              </div>
+              <strong>${esc(n.title)}</strong>
+              <p>${esc(n.summary || n.chapter_subtitle || "点击立即前往此节点")}</p>
+            </div>
+          </button>
+        `;
+      };
+
+      // 1) Render Outline View when active
+      if (activeView === "outline" && outline) {
+        const collectSideBranches = (spineNodeId) => {
+          const out = [];
+          const q = (childrenMap.get(spineNodeId) || []).filter((c) => !spineIds.has(c.node_id));
+          const seen = new Set();
+          while (q.length) {
+            const cur = q.shift();
+            if (!cur || seen.has(cur.node_id)) continue;
+            seen.add(cur.node_id);
+            out.push(cur);
+            (childrenMap.get(cur.node_id) || []).forEach((k) => {
+              if (!spineIds.has(k.node_id)) q.push(k);
+            });
+          }
+          return out;
+        };
+
+        const sectionsHtml = [];
+        for (const arc of arcBuckets) {
+          const unitsHtml = [];
+          let arcVisited = 0;
+          let arcBranchCount = 0;
+
+          for (const sn of arc.nodes) {
+            if (state.visitedNodeIds.has(sn.node_id)) arcVisited += 1;
+            const sideBranches = collectSideBranches(sn.node_id);
+            arcBranchCount += sideBranches.length;
+
+            const spineMatches = matchesFilter(sn);
+            const matchingSide = sideBranches.filter((b) => matchesFilter(b));
+
+            if (!spineMatches && !matchingSide.length) continue;
+
+            const visibleBranches =
+              state.starmapFilter === "all" && !query
+                ? sideBranches
+                : matchingSide.length
+                ? matchingSide
+                : state.starmapFilter === "branches"
+                ? sideBranches
+                : [];
+
+            unitsHtml.push(`
+              <div class="starmap-outline-unit${visibleBranches.length ? " has-branches" : ""}">
+                ${renderOutlineCard(sn)}
+                ${
+                  visibleBranches.length
+                    ? `<div class="starmap-branch-cluster">${visibleBranches
+                        .map((b) => renderOutlineCard(b, { isSideBranch: true }))
+                        .join("")}</div>`
+                    : ""
+                }
+              </div>
+            `);
+          }
+
+          if (!unitsHtml.length) continue;
+
+          sectionsHtml.push(`
+            <section class="starmap-arc-section" data-starmap-arc="${arc.id}">
+              <div class="starmap-arc-head">
+                <div class="starmap-arc-title">
+                  <span>${esc(arc.label)}</span>
+                  ${arc.hasCurrent ? '<span class="r-badge is-gold">当前所在</span>' : ""}
+                </div>
+                <div class="starmap-arc-meta">
+                  <span>已读 ${arcVisited} / ${arc.nodes.length}</span>
+                  ${arcBranchCount ? `<span>· ${arcBranchCount} 条平行支线</span>` : ""}
+                </div>
+              </div>
+              <div class="starmap-arc-grid">${unitsHtml.join("")}</div>
+            </section>
+          `);
+        }
+
+        outline.innerHTML = sectionsHtml.length
+          ? sectionsHtml.join("")
+          : '<div class="starmap-empty">没有符合当前筛选或搜索条件的章节节点，请尝试清空关键词或切换筛选标签。</div>';
+      }
+
+      // 2) Render Graph View (strict zero-overlap fixed geometry + mainline-first row sorting)
       const columns = new Map();
-      for (const n of Object.values(nodes)) {
-        const d = computeDepth(n.node_id);
+      for (const n of allNodes) {
+        const d = depthMap.get(n.node_id) || 0;
         if (!columns.has(d)) columns.set(d, []);
         columns.get(d).push(n);
       }
 
-      const colGap = 304;
-      const rowGap = 204;
-      const nodeW = 244;
-      const nodeH = 166;
+      const nodeW = 248;
+      const nodeH = 224;
+      const colGap = 312;
+      const rowGap = 258; // 224px fixed card + 34px guaranteed vertical breathing room
       const positions = new Map();
 
       const sortedDepths = Array.from(columns.keys()).sort((a, b) => a - b);
       let maxRows = 1;
       for (const d of sortedDepths) {
-        const list = columns.get(d).sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")));
+        const list = columns.get(d).sort((a, b) => {
+          // Spine / deepest continuation stays straight along Row 0; side branches & endings fan neatly below
+          const spineDiff = Number(spineIds.has(b.node_id)) - Number(spineIds.has(a.node_id));
+          if (spineDiff !== 0) return spineDiff;
+          const sd = (subtreeDepthMap.get(b.node_id) || 0) - (subtreeDepthMap.get(a.node_id) || 0);
+          if (sd !== 0) return sd;
+          const canonDiff = Number(canonPathIds.has(b.node_id)) - Number(canonPathIds.has(a.node_id));
+          if (canonDiff !== 0) return canonDiff;
+          const endDiff = Number(Boolean(a.ending)) - Number(Boolean(b.ending));
+          if (endDiff !== 0) return endDiff;
+          return String(a.created_at || "").localeCompare(String(b.created_at || ""));
+        });
         maxRows = Math.max(maxRows, list.length);
         list.forEach((n, idx) => {
           positions.set(n.node_id, { x: 20 + d * colGap, y: 20 + idx * rowGap, depth: d });
         });
       }
+      state.starmapPositions = positions;
+
+      if (activeView !== "graph") return;
 
       // Fog ghost cards for ungenerated choices off currently active visited node
       const ghosts = [];
@@ -1647,11 +2037,17 @@
 
       const totalW = Math.max(780, (sortedDepths.length + (ghosts.length ? 1 : 0)) * colGap + 80);
       const totalH = Math.max(380, maxRows * rowGap + 56);
+      const zoom = Number(state.starmapZoom || 1);
       stage.style.width = `${totalW}px`;
       stage.style.height = `${totalH}px`;
+      stage.style.transform = `scale(${zoom})`;
+      if (zoomWrap) {
+        zoomWrap.style.width = `${Math.ceil(totalW * zoom)}px`;
+        zoomWrap.style.height = `${Math.ceil(totalH * zoom)}px`;
+      }
 
       const edgesSvg = [];
-      for (const n of Object.values(nodes)) {
+      for (const n of allNodes) {
         if (!n.parent_id) continue;
         const p1 = positions.get(n.parent_id);
         const p2 = positions.get(n.node_id);
@@ -1675,30 +2071,34 @@
         const x1 = p1.x + nodeW;
         const y1 = p1.y + nodeH / 2;
         const x2 = g.x;
-        const y2 = g.y + 46;
+        const y2 = g.y + nodeH / 2;
         const cx = (x1 + x2) / 2;
         edgesSvg.push(`<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" class="starmap-edge is-fog" />`);
       }
 
-      const isLongCatalog = Object.keys(nodes).length >= 25;
-      const nodesHtml = Object.values(nodes)
+      const filterActive = state.starmapFilter !== "all" || Boolean(query);
+      const unit = isLongCatalog ? "回" : "章";
+      const nodesHtml = allNodes
         .map((n) => {
           const pos = positions.get(n.node_id);
           if (!pos) return "";
           const isActive = n.node_id === node.node_id;
           const isVisited = state.visitedNodeIds.has(n.node_id);
           const isEndingUnlocked = Boolean(n.ending && state.unlockedEndingIds.has(n.node_id));
+          const dimmed = filterActive && !matchesFilter(n) ? " is-dimmed" : "";
 
           if (!isVisited && !(isLongCatalog && !n.ending)) {
             const parentVisited = Boolean(n.parent_id && state.visitedNodeIds.has(n.parent_id));
             return `
-              <button type="button" class="starmap-node is-fog" style="left:${pos.x}px; top:${pos.y}px;" data-fog-parent="${esc(
-                parentVisited ? n.parent_id : ""
-              )}">
+              <button type="button" class="starmap-node is-fog${dimmed}" style="left:${pos.x}px; top:${pos.y}px;" data-starmap-node-id="${esc(
+                n.node_id
+              )}" data-fog-parent="${esc(parentVisited ? n.parent_id : "")}">
                 <div class="starmap-thumb-fog">${n.ending ? "★ 未知终局" : "❖ 迷雾分支"}</div>
                 <div class="starmap-node-body">
-                  <span class="r-badge is-sky">${n.ending ? "未解锁结局" : "未探索支线"}</span>
-                  <strong>第 ${n.chapter_number} 回 · 迷雾之中</strong>
+                  <div class="starmap-node-badges">
+                    <span class="r-badge is-sky">${n.ending ? "未解锁结局" : "未探索支线"}</span>
+                  </div>
+                  <strong>第 ${n.chapter_number} ${unit} · 迷雾之中</strong>
                   <p>${parentVisited ? "点击跳回上一岔路口尝试此路线 →" : "沿着前置分支深入探索即可揭开此幕。"}</p>
                 </div>
               </button>
@@ -1711,20 +2111,20 @@
                 n.ending.ending_code || "结局"
               )}</span>`
             : `<span class="r-badge ${isVisited ? "is-gold" : "is-sky"}">${
-                n.parent_id ? `第 ${n.chapter_number} 章` : "开篇起点"
-              }${!isVisited && isLongCatalog ? " · 目录直达" : ""}</span>`;
+                n.parent_id ? `第 ${n.chapter_number} ${unit}` : "开篇起点"
+              }${!isVisited && isLongCatalog ? " · 直达" : ""}</span>`;
 
           return `
             <button type="button" class="starmap-node ${isVisited ? "is-visited" : "is-catalog-open"}${
               isActive ? " is-active" : ""
-            }${isEndingUnlocked ? " is-ending-unlocked" : ""}" style="left:${pos.x}px; top:${pos.y}px;" data-jump-node="${esc(
-              n.node_id
-            )}">
+            }${isEndingUnlocked ? " is-ending-unlocked" : ""}${dimmed}" style="left:${pos.x}px; top:${
+              pos.y
+            }px;" data-starmap-node-id="${esc(n.node_id)}" data-jump-node="${esc(n.node_id)}">
               <img class="starmap-thumb" src="${esc(thumb)}" alt="${esc(n.title)}" loading="lazy" />
               <div class="starmap-node-body">
-                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <div class="starmap-node-badges">
                   ${endBadge}
-                  ${isActive ? '<span class="r-badge is-gold">当前位置</span>' : ""}
+                  ${isActive ? '<span class="r-badge is-gold">当前</span>' : ""}
                 </div>
                 <strong>${esc(n.title)}</strong>
                 <p>${esc(n.summary || n.chapter_subtitle || "点击立即前往此节点")}</p>
@@ -1740,8 +2140,11 @@
           <button type="button" class="starmap-node is-fog" style="left:${g.x}px; top:${g.y}px;" data-pick-choice="${esc(
             g.choice.id
           )}">
+            <div class="starmap-thumb-fog">✦ 未开辟支线</div>
             <div class="starmap-node-body">
-              <span class="r-badge is-sky">✦ 未开辟支线</span>
+              <div class="starmap-node-badges">
+                <span class="r-badge is-sky">✦ 命运岔路</span>
+              </div>
               <strong>${esc(g.choice.title)}</strong>
               <p>点击即时探索这条未生成的命运线 →</p>
             </div>
@@ -1754,10 +2157,9 @@
         ""
       )}</svg>${nodesHtml}${ghostsHtml}`;
 
-      const canvas = stage.parentElement;
-      if (canvas && activePos) {
-        const targetLeft = Math.max(0, activePos.x - Math.floor(canvas.clientWidth / 3));
-        canvas.scrollLeft = targetLeft;
+      if (recenterGraph || state.starmapLastCenteredId !== node.node_id) {
+        state.starmapLastCenteredId = node.node_id;
+        scrollStarMapGraphToNode(node.node_id, { smooth: false });
       }
     }
 
@@ -2711,6 +3113,81 @@
     el("reader-choices-open-dossier")?.addEventListener("click", () => openModal("dossier"));
     el("reader-close-starmap")?.addEventListener("click", closeModal);
     el("reader-starmap-export-txt")?.addEventListener("click", exportMyCanonTxt);
+    el("reader-starmap-search")?.addEventListener("input", (event) => {
+      state.starmapSearch = event.target.value || "";
+      const cur = getCurrentNode();
+      if (cur) renderStarMapOverlay(cur);
+    });
+    el("reader-starmap-center")?.addEventListener("click", () => {
+      const cur = getCurrentNode();
+      if (!cur) return;
+      const activeView = state.starmapView || (Object.keys(getNodesMap()).length >= 20 ? "outline" : "graph");
+      if (activeView === "graph") {
+        scrollStarMapGraphToNode(cur.node_id, { smooth: true, highlight: true });
+      } else {
+        scrollStarMapOutlineTo(`[data-starmap-node-id="${CSS.escape(cur.node_id)}"]`);
+      }
+    });
+
+    // Grab-to-pan + mouse-wheel horizontal scroll for Star-Map Graph Canvas
+    (() => {
+      const canvas = el("reader-starmap-canvas");
+      if (!canvas) return;
+      let dragging = false;
+      let moved = false;
+      let startX = 0;
+      let startY = 0;
+      let originLeft = 0;
+      let originTop = 0;
+
+      canvas.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        dragging = true;
+        moved = false;
+        startX = event.clientX;
+        startY = event.clientY;
+        originLeft = canvas.scrollLeft;
+        originTop = canvas.scrollTop;
+      });
+      window.addEventListener("pointermove", (event) => {
+        if (!dragging) return;
+        const dx = event.clientX - startX;
+        const dy = event.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) > 6) {
+          moved = true;
+          canvas.classList.add("is-dragging");
+        }
+        if (moved) {
+          canvas.scrollLeft = originLeft - dx;
+          canvas.scrollTop = originTop - dy;
+        }
+      });
+      const finishDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        canvas.classList.remove("is-dragging");
+        if (moved) {
+          state.starmapDragSuppressClick = true;
+          window.setTimeout(() => {
+            state.starmapDragSuppressClick = false;
+          }, 80);
+        }
+      };
+      window.addEventListener("pointerup", finishDrag);
+      window.addEventListener("pointercancel", finishDrag);
+
+      canvas.addEventListener(
+        "wheel",
+        (event) => {
+          if (event.ctrlKey) return;
+          if (canvas.scrollWidth > canvas.clientWidth && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+            canvas.scrollLeft += event.deltaY;
+            event.preventDefault();
+          }
+        },
+        { passive: false }
+      );
+    })();
     el("reader-close-dossier")?.addEventListener("click", closeModal);
     el("reader-close-backlog")?.addEventListener("click", closeModal);
     el("reader-close-saves")?.addEventListener("click", closeModal);
@@ -2814,6 +3291,60 @@
       const pickChoice = event.target.closest("[data-pick-choice]");
       if (pickChoice) {
         handleChoiceClick(pickChoice.dataset.pickChoice);
+        return;
+      }
+
+      if (state.starmapDragSuppressClick && event.target.closest("#reader-starmap-canvas")) {
+        event.preventDefault();
+        return;
+      }
+
+      const viewBtn = event.target.closest("[data-starmap-view]");
+      if (viewBtn) {
+        state.starmapView = viewBtn.dataset.starmapView;
+        const cur = getCurrentNode();
+        if (cur) renderStarMapOverlay(cur, { recenterGraph: state.starmapView === "graph" });
+        return;
+      }
+
+      const filterBtn = event.target.closest("[data-starmap-filter]");
+      if (filterBtn) {
+        state.starmapFilter = filterBtn.dataset.starmapFilter || "all";
+        const cur = getCurrentNode();
+        if (cur) renderStarMapOverlay(cur);
+        return;
+      }
+
+      const zoomBtn = event.target.closest("[data-starmap-zoom]");
+      if (zoomBtn) {
+        state.starmapZoom = Number(zoomBtn.dataset.starmapZoom || 1);
+        const cur = getCurrentNode();
+        if (cur) renderStarMapOverlay(cur, { recenterGraph: true });
+        return;
+      }
+
+      const milestoneBtn = event.target.closest("[data-starmap-jump-node], [data-starmap-jump-arc]");
+      if (milestoneBtn) {
+        const cur = getCurrentNode();
+        const activeView = state.starmapView || (Object.keys(getNodesMap()).length >= 20 ? "outline" : "graph");
+        const jumpNodeId = milestoneBtn.dataset.starmapJumpNode;
+        const jumpArcId = milestoneBtn.dataset.starmapJumpArc;
+        if (activeView === "graph" && jumpNodeId) {
+          scrollStarMapGraphToNode(jumpNodeId, { smooth: true, highlight: true });
+        } else if (activeView === "outline") {
+          if (state.starmapFilter !== "all" || state.starmapSearch) {
+            state.starmapFilter = "all";
+            state.starmapSearch = "";
+            const searchEl = el("reader-starmap-search");
+            if (searchEl) searchEl.value = "";
+            if (cur) renderStarMapOverlay(cur);
+          }
+          if (jumpArcId) {
+            scrollStarMapOutlineTo(`[data-starmap-arc="${CSS.escape(jumpArcId)}"]`);
+          } else if (jumpNodeId) {
+            scrollStarMapOutlineTo(`[data-starmap-node-id="${CSS.escape(jumpNodeId)}"]`);
+          }
+        }
         return;
       }
 

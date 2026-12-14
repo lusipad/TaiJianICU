@@ -6,7 +6,7 @@
     <title>互动影游放映室 · TaiJianICU</title>
     <meta name="description" content="TaiJianICU 纯净阅读者影游放映室：100vh 电影舞台、动态立绘、环境声景、世界线星图与本地 S/L 存档。" />
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
-    <link rel="stylesheet" href="/static/reader.css?v=ui-polish-v1" />
+    <link rel="stylesheet" href="/static/reader.css?v=ui-polish-v2" />
   </head>
   <body class="reader-play-body" data-reader-page="play">
     <main class="stage-viewport" id="reader-stage" aria-label="互动影游放映舞台">
@@ -171,29 +171,64 @@
         </div>
       </div>
 
-      <!-- Overlay 2: Worldline Star-Map (SVG Bezier Tree) -->
+      <!-- Overlay 2: Worldline Star-Map (Dual-View: Outline + SVG Bezier Tree) -->
       <div class="stage-overlay hidden" id="reader-starmap-overlay" role="dialog" aria-modal="true" aria-labelledby="reader-starmap-heading">
-        <div class="stage-overlay-inner">
+        <div class="stage-overlay-inner starmap-overlay-inner">
           <div class="stage-overlay-head">
             <div>
               <p class="stage-overlay-kicker">WORLDLINE STAR-MAP · 世界线星图</p>
               <h2 id="reader-starmap-heading">探索轨迹与平行分支</h2>
               <p class="stage-overlay-sub" id="reader-starmap-sub">点击任意已访问节点即可瞬间回溯重走命运岔路。</p>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <button type="button" class="r-btn" id="reader-starmap-export-txt">📄 导出当前正史 TXT</button>
               <button type="button" class="r-btn" id="reader-close-starmap">返回剧场 (Esc)</button>
             </div>
           </div>
 
-          <div class="starmap-legend">
+          <div class="starmap-toolbar" id="reader-starmap-toolbar">
+            <div class="starmap-seg" role="tablist" aria-label="世界线视图切换">
+              <button type="button" class="starmap-seg-btn" data-starmap-view="outline" role="tab">🗂 卷目大纲</button>
+              <button type="button" class="starmap-seg-btn" data-starmap-view="graph" role="tab">❖ 拓扑星图</button>
+            </div>
+
+            <div class="starmap-filters" id="reader-starmap-filters"></div>
+
+            <div class="starmap-toolbar-right">
+              <input
+                type="search"
+                id="reader-starmap-search"
+                class="starmap-search"
+                placeholder="搜索回次、标题或关键词…"
+                autocomplete="off"
+                aria-label="搜索章节节点"
+              />
+              <div class="starmap-graph-tools hidden" id="reader-starmap-graph-tools">
+                <div class="starmap-seg is-compact" aria-label="星图缩放">
+                  <button type="button" class="starmap-seg-btn" data-starmap-zoom="0.55">55%</button>
+                  <button type="button" class="starmap-seg-btn" data-starmap-zoom="0.75">75%</button>
+                  <button type="button" class="starmap-seg-btn" data-starmap-zoom="1">100%</button>
+                </div>
+                <button type="button" class="r-btn is-sm" id="reader-starmap-center" title="滚动定位到当前阅读节点">🎯 定位当前</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="starmap-milestones hidden" id="reader-starmap-milestones" aria-label="快捷跳转锚点"></div>
+
+          <div class="starmap-legend" id="reader-starmap-legend">
             <span><i class="starmap-dot is-gold"></i>你走过的黄金路径（点击可回溯）</span>
             <span><i class="starmap-dot is-end"></i>已解锁结局星点</span>
             <span><i class="starmap-dot is-fog"></i>未探索迷雾分支</span>
+            <span class="starmap-drag-tip">提示：按住画布空白处可拖拽平移，滚轮可横向浏览</span>
           </div>
 
+          <div class="starmap-outline hidden" id="reader-starmap-outline"></div>
+
           <div class="starmap-canvas" id="reader-starmap-canvas">
-            <div class="starmap-stage" id="reader-starmap-stage"></div>
+            <div class="starmap-zoom-wrap" id="reader-starmap-zoom-wrap">
+              <div class="starmap-stage" id="reader-starmap-stage"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -317,6 +352,6 @@
     </main>
 
     <script src="/static/theater-audio.js?v=ui-polish-v2" defer></script>
-    <script src="/static/reader.js?v=ui-polish-v3" defer></script>
+    <script src="/static/reader.js?v=ui-polish-v4" defer></script>
   </body>
 </html>

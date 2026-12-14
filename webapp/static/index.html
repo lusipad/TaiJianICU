@@ -623,22 +623,51 @@
                 </div>
               </div>
 
-              <!-- Overlay 2: Detroit-style SVG Bezier Interactive Story Star-Map -->
+              <!-- Overlay 2: Dual-View Interactive Story Star-Map (Outline + SVG Bezier Tree) -->
               <div id="theater-flowchart-overlay" class="cinema-overlay hidden" role="dialog" aria-label="世界线星图">
-                <div class="cinema-overlay-inner">
+                <div class="cinema-overlay-inner cinema-flow-overlay-inner">
                   <div class="cinema-overlay-head">
                     <div>
                       <p class="cinema-overlay-kicker">Worldline Flowchart · Save &amp; Load</p>
                       <h2>世界线星图</h2>
                       <p id="theater-flowchart-sub" class="cinema-overlay-sub">鎏金光脉为当前正史主线，点击任意节点即刻读档切换；点击虚线星点可直接开启新分支。</p>
                     </div>
-                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
                       <button id="theater-export-txt-flow" type="button" class="cinema-btn is-primary">导出正史全文 TXT</button>
                       <button id="theater-close-flowchart" type="button" class="cinema-btn">返回剧场 (Esc)</button>
                     </div>
                   </div>
-                  <div class="cinema-flowchart-canvas">
-                    <div id="theater-flowchart-stage" class="cinema-flowchart-stage"></div>
+                  <div id="theater-flow-toolbar" class="cinema-flow-toolbar">
+                    <div class="cinema-flow-seg" role="tablist" aria-label="世界线视图切换">
+                      <button type="button" class="cinema-flow-seg-btn" data-flow-view="outline" role="tab">🗂 卷目大纲</button>
+                      <button type="button" class="cinema-flow-seg-btn" data-flow-view="graph" role="tab">❖ 拓扑星图</button>
+                    </div>
+                    <div id="theater-flow-filters" class="cinema-flow-filters"></div>
+                    <div class="cinema-flow-toolbar-right">
+                      <input
+                        type="search"
+                        id="theater-flow-search"
+                        class="cinema-flow-search"
+                        placeholder="搜索回次、标题或关键词…"
+                        autocomplete="off"
+                        aria-label="搜索章节节点"
+                      />
+                      <div id="theater-flow-graph-tools" class="cinema-flow-graph-tools hidden">
+                        <div class="cinema-flow-seg is-compact" aria-label="星图缩放">
+                          <button type="button" class="cinema-flow-seg-btn" data-flow-zoom="0.55">55%</button>
+                          <button type="button" class="cinema-flow-seg-btn" data-flow-zoom="0.75">75%</button>
+                          <button type="button" class="cinema-flow-seg-btn" data-flow-zoom="1">100%</button>
+                        </div>
+                        <button type="button" class="cinema-btn" id="theater-flow-center" style="padding:5px 10px;font-size:12px;">🎯 定位当前</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="theater-flow-milestones" class="cinema-flow-milestones hidden" aria-label="快捷跳转锚点"></div>
+                  <div id="theater-flowchart-outline" class="cinema-flow-outline hidden"></div>
+                  <div id="theater-flowchart-canvas" class="cinema-flowchart-canvas">
+                    <div id="theater-flowchart-zoom-wrap" class="cinema-flow-zoom-wrap">
+                      <div id="theater-flowchart-stage" class="cinema-flowchart-stage"></div>
+                    </div>
                   </div>
                 </div>
               </div>
