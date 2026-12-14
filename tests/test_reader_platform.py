@@ -123,19 +123,48 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert len(hl_tree["nodes"]) == 44
     assert "node_hl_ch120" in hl_tree["nodes"]
     assert hl_tree["nodes"]["node_hl_ch120"]["ending"]["tier"] == "true"
+    assert len(hl_tree["visual_bible"]["character_anchors"]) == 6
     for asset_name in (
         "scene-honglou-xiaoxiang.jpg",
         "scene-honglou-ziling.jpg",
         "scene-honglou-yihong.jpg",
         "scene-honglou-taixu.jpg",
         "scene-honglou-snow.jpg",
+        "scene-honglou-furong.jpg",
+        "scene-honglou-yaolu.jpg",
+        "scene-honglou-ledger.jpg",
+        "scene-honglou-sunhouse.jpg",
+        "scene-honglou-midautumn.jpg",
+        "scene-honglou-palace.jpg",
+        "scene-honglou-mourning.jpg",
+        "scene-honglou-raid.jpg",
+        "scene-honglou-harbor.jpg",
+        "scene-honglou-wedding.jpg",
+        "scene-honglou-nunnery.jpg",
+        "scene-honglou-ruins.jpg",
         "portrait-baoyu.jpg",
         "portrait-daiyu.jpg",
         "portrait-baochai.jpg",
+        "portrait-wangxifeng.jpg",
+        "portrait-tanchun.jpg",
+        "portrait-yingchun.jpg",
     ):
         asset_resp = client.get(f"/api/reader/works/honglou_dream/media/{asset_name}")
         assert asset_resp.status_code == 200
         assert len(asset_resp.content) > 10000
+
+    # Verify all 40 chapters use rich varied scenes with zero consecutive duplicate backdrops
+    main_scene_urls = []
+    for ch in range(81, 121):
+        nid = "root" if ch == 81 else f"node_hl_ch{ch}"
+        url = hl_tree["nodes"][nid]["media"]["image_url"]
+        assert url
+        main_scene_urls.append(url)
+    assert len(set(main_scene_urls)) == 17
+    for idx in range(1, len(main_scene_urls)):
+        assert main_scene_urls[idx] != main_scene_urls[idx - 1], (
+            f"Consecutive chapters {80 + idx} and {81 + idx} share backdrop {main_scene_urls[idx]}"
+        )
 
     hl_export_resp = client.get("/api/reader/works/honglou_dream/export-html")
     assert hl_export_resp.status_code == 200

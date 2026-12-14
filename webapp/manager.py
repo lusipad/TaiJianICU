@@ -2236,7 +2236,10 @@ class WebRunManager:
             if existing is not None:
                 if run_id == "example-preview-sample_novel" and "node_ch6_grand_truth" not in existing.nodes:
                     existing = None
-                elif run_id == "example-preview-honglou_dream" and "node_hl_ch120" not in existing.nodes:
+                elif run_id == "example-preview-honglou_dream" and (
+                    "node_hl_ch120" not in existing.nodes
+                    or len(existing.visual_bible.character_anchors) < 6
+                ):
                     existing = None
                 else:
                     return existing

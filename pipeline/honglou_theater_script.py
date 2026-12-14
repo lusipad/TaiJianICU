@@ -77,18 +77,62 @@ def _media(url: str) -> StoryNodeMedia:
     )
 
 
+_CHAPTER_VISUAL_MAP: dict[int, tuple[str, str, list[str], tuple[str, str] | None]] = {
+    # ch: (primary_scene_url, ambience_preset, focus_characters, optional_mid_chapter_beat(scene_url, label))
+    81: ("/static/theater/scene-honglou-furong.jpg", "rain_night", ["贾宝玉", "林黛玉"], ("/static/theater/scene-honglou-ziling.jpg", "下段 · 紫菱洲迎春重离")),
+    82: ("/static/theater/scene-honglou-yaolu.jpg", "rain_night", ["林黛玉", "贾宝玉"], ("/static/theater/scene-honglou-yihong.jpg", "下段 · 空庭院一令裁人")),
+    83: ("/static/theater/scene-honglou-ledger.jpg", "teahouse_ember", ["王熙凤", "贾探春"], ("/static/theater/scene-honglou-xiaoxiang.jpg", "下段 · 锁芳园孤客闻秋")),
+    84: ("/static/theater/scene-honglou-sunhouse.jpg", "teahouse_ember", ["贾迎春", "贾宝玉"], ("/static/theater/scene-honglou-ledger.jpg", "下段 · 检旧账强亲索银")),
+    85: ("/static/theater/scene-honglou-midautumn.jpg", "river_fog", ["贾宝玉", "林黛玉"], ("/static/theater/scene-honglou-ziling.jpg", "下段 · 封绣户画苑收春")),
+    86: ("/static/theater/scene-honglou-ziling.jpg", "river_fog", ["薛宝钗", "贾宝玉"], ("/static/theater/scene-honglou-yaolu.jpg", "下段 · 护病姝冷阁调养")),
+    87: ("/static/theater/scene-honglou-xiaoxiang.jpg", "rain_night", ["林黛玉", "薛宝钗"], None),
+    88: ("/static/theater/scene-honglou-sunhouse.jpg", "teahouse_ember", ["薛宝钗", "贾迎春"], ("/static/theater/scene-honglou-ziling.jpg", "下段 · 返莲邦诗魂辞尘")),
+    89: ("/static/theater/scene-honglou-yihong.jpg", "teahouse_ember", ["贾宝玉", "林黛玉"], ("/static/theater/scene-honglou-yaolu.jpg", "下段 · 闻暗许病客惊心")),
+    90: ("/static/theater/scene-honglou-taixu.jpg", "river_fog", ["贾宝玉", "林黛玉"], None),
+    91: ("/static/theater/scene-honglou-palace.jpg", "dawn_tension", ["贾探春", "王熙凤"], None),
+    92: ("/static/theater/scene-honglou-ledger.jpg", "teahouse_ember", ["王熙凤", "贾探春"], None),
+    93: ("/static/theater/scene-honglou-yihong.jpg", "teahouse_ember", ["王熙凤", "贾宝玉"], None),
+    94: ("/static/theater/scene-honglou-nunnery.jpg", "river_fog", ["贾探春", "贾宝玉"], None),
+    95: ("/static/theater/scene-honglou-mourning.jpg", "dawn_tension", ["贾宝玉", "王熙凤"], None),
+    96: ("/static/theater/scene-honglou-ledger.jpg", "teahouse_ember", ["王熙凤", "贾探春"], None),
+    97: ("/static/theater/scene-honglou-raid.jpg", "rain_night", ["王熙凤", "贾宝玉"], None),
+    98: ("/static/theater/scene-honglou-sunhouse.jpg", "rain_night", ["王熙凤", "薛宝钗"], None),
+    99: ("/static/theater/scene-honglou-ruins.jpg", "river_fog", ["王熙凤", "贾探春"], None),
+    100: ("/static/theater/scene-honglou-harbor.jpg", "river_fog", ["贾探春", "贾宝玉"], None),
+    101: ("/static/theater/scene-honglou-yaolu.jpg", "rain_night", ["林黛玉", "贾宝玉"], None),
+    102: ("/static/theater/scene-honglou-xiaoxiang.jpg", "rain_night", ["林黛玉", "贾宝玉"], None),
+    103: ("/static/theater/scene-honglou-furong.jpg", "rain_night", ["贾宝玉", "林黛玉"], None),
+    104: ("/static/theater/scene-honglou-wedding.jpg", "teahouse_ember", ["薛宝钗", "贾宝玉"], None),
+    105: ("/static/theater/scene-honglou-yihong.jpg", "teahouse_ember", ["薛宝钗", "贾宝玉"], None),
+    106: ("/static/theater/scene-honglou-mourning.jpg", "river_fog", ["王熙凤", "薛宝钗"], None),
+    107: ("/static/theater/scene-honglou-nunnery.jpg", "rain_night", ["贾宝玉", "薛宝钗"], None),
+    108: ("/static/theater/scene-honglou-midautumn.jpg", "river_fog", ["贾宝玉", "薛宝钗"], None),
+    109: ("/static/theater/scene-honglou-nunnery.jpg", "river_fog", ["贾宝玉", "贾探春"], None),
+    110: ("/static/theater/scene-honglou-ziling.jpg", "teahouse_ember", ["贾宝玉", "薛宝钗"], None),
+    111: ("/static/theater/scene-honglou-harbor.jpg", "river_fog", ["贾探春", "贾宝玉"], None),
+    112: ("/static/theater/scene-honglou-wedding.jpg", "teahouse_ember", ["薛宝钗", "贾宝玉"], None),
+    113: ("/static/theater/scene-honglou-palace.jpg", "dawn_tension", ["薛宝钗", "贾宝玉"], None),
+    114: ("/static/theater/scene-honglou-taixu.jpg", "river_fog", ["贾宝玉", "林黛玉"], None),
+    115: ("/static/theater/scene-honglou-raid.jpg", "dawn_tension", ["贾宝玉", "薛宝钗"], None),
+    116: ("/static/theater/scene-honglou-ruins.jpg", "river_fog", ["贾宝玉", "林黛玉"], ("/static/theater/scene-honglou-furong.jpg", "下段 · 临沁芳顽石辞花")),
+    117: ("/static/theater/scene-honglou-taixu.jpg", "river_fog", ["贾宝玉", "林黛玉"], None),
+    118: ("/static/theater/scene-honglou-yihong.jpg", "teahouse_ember", ["贾宝玉", "薛宝钗"], None),
+    119: ("/static/theater/scene-honglou-mourning.jpg", "dawn_tension", ["贾宝玉", "薛宝钗"], None),
+    120: ("/static/theater/scene-honglou-snow.jpg", "dawn_tension", ["贾宝玉", "林黛玉"], None),
+}
+
+
 def _pick_scene_visual(chapter_num: int, title: str, text_head: str) -> tuple[str, str]:
+    mapped = _CHAPTER_VISUAL_MAP.get(chapter_num)
+    if mapped is not None:
+        return mapped[0], mapped[1]
     blob = f"{title} {text_head[:260]}"
     if chapter_num >= 117 or any(k in blob for k in ("太虚", "幻门", "情榜", "警幻", "朱册", "入魇", "残册")):
         if chapter_num >= 119 or any(k in blob for k in ("青埂", "出户", "返青埂", "雪")):
             return "/static/theater/scene-honglou-snow.jpg", "dawn_tension"
         return "/static/theater/scene-honglou-taixu.jpg", "river_fog"
-    if any(k in blob for k in ("出户", "雪", "送终", "还乡", "离居", "远姻", "辞族", "披缁", "废苑", "完劫")):
-        return "/static/theater/scene-honglou-snow.jpg", "dawn_tension"
     if any(k in blob for k in ("芙蓉", "潇湘", "黛玉", "绛珠", "旧帕", "疏竹", "诗匣", "绝笔", "药炉", "莲乡", "莲邦", "沁芳")):
         return "/static/theater/scene-honglou-xiaoxiang.jpg", "rain_night"
-    if any(k in blob for k in ("紫菱", "迎春", "血书", "枯菱", "探春", "海书", "画苑", "收春", "芳园", "卖契")):
-        return "/static/theater/scene-honglou-ziling.jpg", "river_fog"
     return "/static/theater/scene-honglou-yihong.jpg", "teahouse_ember"
 
 
@@ -198,6 +242,30 @@ def _build_visual_bible() -> VisualBible:
                 color_accent="藕荷白与暗香金",
                 portrait_prompt="薛宝钗，端庄古典世家闺秀，淡藕荷素缎褙子微露金锁，执团扇立于夜灯回廊下，电影半身剧照",
                 portrait_url="/static/theater/portrait-baochai.jpg",
+            ),
+            CharacterVisualAnchor(
+                name="王熙凤",
+                appearance="一双丹凤三角眼、两弯柳叶吊梢眉，机敏明艳下藏着强撑家计的倦色",
+                costume="大红织金暗纹缎褂配玄色貂领，翠玉步摇微晃",
+                color_accent="绯红织金与玄墨",
+                portrait_prompt="王熙凤，丹凤眼柳叶眉，大红织金缎褂配貂领，立于烛火账房屏风前，电影半身剧照",
+                portrait_url="/static/theater/portrait-wangxifeng.jpg",
+            ),
+            CharacterVisualAnchor(
+                name="贾探春",
+                appearance="削肩细腰、顾盼神飞的三姑娘，眉目清明果敢，自带世家巾帼气度",
+                costume="海棠红配暖象牙白绣纹比甲，腰悬青玉佩，手执卷轴",
+                color_accent="海棠红与竹青",
+                portrait_prompt="贾探春，俊眼修眉神采明决，海棠红象牙白绣缎袄立于秋竹回廊下，电影半身剧照",
+                portrait_url="/static/theater/portrait-tanchun.jpg",
+            ),
+            CharacterVisualAnchor(
+                name="贾迎春",
+                appearance="肌肤微丰、温柔沉默的二姑娘，垂眸含愁，柔弱温婉令人怜惜",
+                costume="淡青琥珀暗花素绫袄裙，发间簪累丝金凤钗",
+                color_accent="淡青与秋叶金",
+                portrait_prompt="贾迎春，温婉哀愁的古典世家闺秀，淡青琥珀素绫衣裙，立于秋风木廊下，电影半身剧照",
+                portrait_url="/static/theater/portrait-yingchun.jpg",
             ),
         ],
     )
@@ -588,17 +656,32 @@ def build_honglou_complete_tree(
                 ),
             )
 
-        prev_title = _format_couplet(chapters[idx - 1][1])[0] if idx > 0 else ""
+        mapped = _CHAPTER_VISUAL_MAP.get(ch_num)
+        focus_chars = mapped[2] if mapped else ["贾宝玉", "林黛玉" if "xiaoxiang" in scene_url else "薛宝钗"]
         beats = [
             StoryVisualBeat(
                 beat_id=f"hl_ch{ch_num}_b1",
                 label=f"上段 · {couplet.split(' · ')[0]}",
                 start_paragraph=0,
                 camera_note=couplet,
-                focus_characters=["贾宝玉", "林黛玉" if "xiaoxiang" in scene_url else "薛宝钗"],
+                focus_characters=list(focus_chars),
                 media=_media(scene_url),
             )
         ]
+        if mapped and mapped[3]:
+            mid_scene_url, mid_label = mapped[3]
+            para_count = len([p for p in re.split(r"\r?\n\s*\r?\n|\r?\n", body) if p.strip()])
+            mid_start = max(4, para_count // 2)
+            beats.append(
+                StoryVisualBeat(
+                    beat_id=f"hl_ch{ch_num}_b2",
+                    label=mid_label,
+                    start_paragraph=mid_start,
+                    camera_note=mid_label,
+                    focus_characters=list(reversed(focus_chars)),
+                    media=_media(mid_scene_url),
+                )
+            )
 
         nodes[node_id] = StoryBranchNode(
             node_id=node_id,

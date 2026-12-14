@@ -351,11 +351,16 @@
   }
 
   function detectPageSpeaker(pageParagraphs, anchors) {
+    let speaker = null;
+    const mentioned = [];
     for (const para of pageParagraphs || []) {
       const hit = detectSpeaker(para, anchors);
-      if (hit.speaker) return hit;
+      if (!speaker && hit.speaker) speaker = hit.speaker;
+      for (const name of hit.mentioned || []) {
+        if (!mentioned.includes(name)) mentioned.push(name);
+      }
     }
-    return { speaker: "", anchor: null };
+    return { speaker, mentioned };
   }
 
   function computeExplorationStats(tree) {
@@ -414,18 +419,54 @@
     );
   }
 
+  const CHARACTER_ALIAS_MAP = {
+    贾宝玉: ["贾宝玉", "宝玉", "宝二爷"],
+    林黛玉: ["林黛玉", "黛玉", "林姑娘", "林妹妹"],
+    薛宝钗: ["薛宝钗", "宝钗", "宝姑娘", "宝姐姐"],
+    王熙凤: ["王熙凤", "凤姐", "凤姐儿", "熙凤", "凤奶奶", "凤丫头"],
+    贾探春: ["贾探春", "探春", "三姑娘"],
+    贾迎春: ["贾迎春", "迎春", "二姑娘"],
+  };
+
+  function getAnchorAliases(name) {
+    if (!name) return [];
+    const list = [name];
+    const preset = CHARACTER_ALIAS_MAP[name];
+    if (preset) {
+      for (const alias of preset) {
+        if (!list.includes(alias)) list.push(alias);
+      }
+    } else if (/^[\u4e00-\u9fff]{3}$/.test(name)) {
+      list.push(name.slice(1));
+    }
+    return list;
+  }
+
+  function findEarliestAliasIndex(text, name) {
+    let best = -1;
+    for (const alias of getAnchorAliases(name)) {
+      const idx = text.indexOf(alias);
+      if (idx >= 0 && (best < 0 || idx < best)) best = idx;
+    }
+    return best;
+  }
+
   function detectSpeaker(paragraph, anchors) {
     const names = (anchors || []).map((a) => a.name).filter(Boolean);
     if (!paragraph || !names.length) return { speaker: null, mentioned: [] };
-    const mentioned = names.filter((name) => paragraph.includes(name));
+    const hits = [];
+    for (const name of names) {
+      const idx = findEarliestAliasIndex(paragraph, name);
+      if (idx >= 0) hits.push({ name, idx });
+    }
+    hits.sort((a, b) => a.idx - b.idx);
+    const mentioned = hits.map((h) => h.name);
     const hasQuote = /[“「『"]/.test(paragraph);
-    if (hasQuote && mentioned.length) {
+    if (hasQuote && hits.length) {
       const quoteIdx = paragraph.search(/[“「『"]/);
-      const before = mentioned.find((name) => {
-        const idx = paragraph.indexOf(name);
-        return idx >= 0 && idx < quoteIdx;
-      });
-      return { speaker: before || mentioned[0], mentioned };
+      const before = hits.filter((h) => h.idx < quoteIdx);
+      const chosen = before.length ? before[before.length - 1].name : mentioned[0];
+      return { speaker: chosen, mentioned };
     }
     return { speaker: mentioned[0] || null, mentioned };
   }
@@ -719,11 +760,12 @@
     if (castStage) {
       const anchors = tree.visual_bible?.character_anchors || [];
       const { speaker, mentioned } = detectSpeaker(currentParagraph, anchors);
-      const focusNames = activeBeat?.focus_characters?.length
-        ? activeBeat.focus_characters
-        : mentioned.length
-        ? mentioned
-        : anchors.slice(0, 2).map((a) => a.name);
+      const focusNames = [
+        ...(speaker ? [speaker] : []),
+        ...mentioned,
+        ...(activeBeat?.focus_characters || []),
+        ...anchors.slice(0, 2).map((a) => a.name),
+      ];
 
       const visibleAnchors = [];
       for (const name of focusNames) {

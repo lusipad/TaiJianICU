@@ -736,14 +736,43 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     return pages;
   }}
 
+  const CHAR_ALIAS_MAP = {{
+    "贾宝玉": ["贾宝玉", "宝玉", "宝二爷"],
+    "林黛玉": ["林黛玉", "黛玉", "林姑娘", "林妹妹"],
+    "薛宝钗": ["薛宝钗", "宝钗", "宝姑娘", "宝姐姐"],
+    "王熙凤": ["王熙凤", "凤姐", "凤姐儿", "熙凤", "凤奶奶", "凤丫头"],
+    "贾探春": ["贾探春", "探春", "三姑娘"],
+    "贾迎春": ["贾迎春", "迎春", "二姑娘"]
+  }};
+
+  function getCharAliases(name) {{
+    if (!name) return [];
+    const list = [name];
+    const preset = CHAR_ALIAS_MAP[name];
+    if (preset) {{
+      for (const a of preset) {{
+        if (list.indexOf(a) === -1) list.push(a);
+      }}
+    }} else if (/^[\\u4e00-\\u9fff]{{3}}$/.test(name)) {{
+      list.push(name.slice(1));
+    }}
+    return list;
+  }}
+
   function detectSpeaker(line) {{
+    let bestName = null;
+    let bestIdx = -1;
     for (const anchor of ANCHORS) {{
       if (!anchor || !anchor.name) continue;
-      if (line.indexOf(anchor.name) !== -1) {{
-        return anchor.name;
+      for (const alias of getCharAliases(anchor.name)) {{
+        const idx = line.indexOf(alias);
+        if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) {{
+          bestIdx = idx;
+          bestName = anchor.name;
+        }}
       }}
     }}
-    return "旁白";
+    return bestName || "旁白";
   }}
 
   function setBackground(dataUri) {{
