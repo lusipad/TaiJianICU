@@ -207,11 +207,11 @@
 
   function buildReadingPages(
     paragraphs,
-    { targetChars = 360, maxChars = 500, minTailChars = 150, maxParas = 10 } = {}
+    { targetChars = 215, maxChars = 275, minTailChars = 85, maxParas = 5 } = {}
   ) {
     if (!Array.isArray(paragraphs) || !paragraphs.length) return [];
     const totalChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
-    if (totalChars <= 560) {
+    if (totalChars <= 295) {
       return [{ startIdx: 0, endIdx: paragraphs.length - 1, paragraphs: paragraphs.slice(), chars: totalChars }];
     }
     const pages = [];
@@ -223,14 +223,14 @@
         const nextLen = paragraphs[end + 1].length;
         const nextCount = end - start + 2;
         if (chars >= targetChars && (chars + nextLen > maxChars || nextCount > maxParas)) break;
-        if (chars + nextLen > maxChars + 80 && end > start) break;
+        if (chars + nextLen > maxChars + 60 && end > start) break;
         end += 1;
         chars += nextLen;
       }
       if (end + 1 < paragraphs.length) {
         let remaining = 0;
         for (let i = end + 1; i < paragraphs.length; i += 1) remaining += paragraphs[i].length;
-        if (remaining <= minTailChars && chars + remaining <= maxChars + 180) {
+        if (remaining <= minTailChars && chars + remaining <= maxChars + 130) {
           end = paragraphs.length - 1;
           chars += remaining;
         }
@@ -258,12 +258,28 @@
     return `<p${cls ? ` class="${cls}"` : ""}>${esc(paragraph)}</p>`;
   }
 
+  function detectSpeaker(paragraph, anchors) {
+    const names = (anchors || []).map((a) => a.name).filter(Boolean);
+    if (!paragraph || !names.length) return { speaker: null, mentioned: [] };
+    const mentioned = names.filter((name) => paragraph.includes(name));
+    const hasQuote = /[“「『"]/.test(paragraph);
+    if (hasQuote && mentioned.length) {
+      const quoteIdx = paragraph.search(/[“「『"]/);
+      const before = mentioned.find((name) => {
+        const idx = paragraph.indexOf(name);
+        return idx >= 0 && idx < quoteIdx;
+      });
+      return { speaker: before || mentioned[0], mentioned };
+    }
+    return { speaker: mentioned[0] || null, mentioned };
+  }
+
   function detectPageSpeaker(pageParagraphs, anchors) {
     for (const para of pageParagraphs || []) {
       const hit = detectSpeaker(para, anchors);
       if (hit.speaker) return hit;
     }
-    return { speaker: "", anchor: null };
+    return { speaker: null, mentioned: [] };
   }
 
   const READ_MODE_ORDER = ["page", "full", "step"];
@@ -469,6 +485,12 @@
       if (countBadge) {
         countBadge.textContent = `共 ${list.length} 部可游玩作品`;
       }
+      const filterBar = document.querySelector(".lobby-controls-bar");
+      if (filterBar) {
+        filterBar.classList.toggle("hidden", lobbyState.works.length <= 1);
+      }
+      grid.classList.toggle("is-single-showcase", list.length === 1);
+      grid.classList.toggle("is-dual-showcase", list.length === 2);
 
       if (!lobbyState.works.length) {
         grid.innerHTML = `
@@ -778,22 +800,6 @@
           (b) => paragraphIndex >= Number(b.start_paragraph || 0) && paragraphIndex <= Number(b.end_paragraph ?? 9999)
         ) || beats[0]
       );
-    }
-
-    function detectSpeaker(paragraph, anchors) {
-      const names = (anchors || []).map((a) => a.name).filter(Boolean);
-      if (!paragraph || !names.length) return { speaker: null, mentioned: [] };
-      const mentioned = names.filter((name) => paragraph.includes(name));
-      const hasQuote = /[“「『"]/.test(paragraph);
-      if (hasQuote && mentioned.length) {
-        const quoteIdx = paragraph.search(/[“「『"]/);
-        const before = mentioned.find((name) => {
-          const idx = paragraph.indexOf(name);
-          return idx >= 0 && idx < quoteIdx;
-        });
-        return { speaker: before || mentioned[0], mentioned };
-      }
-      return { speaker: mentioned[0] || null, mentioned };
     }
 
     function computeStats() {

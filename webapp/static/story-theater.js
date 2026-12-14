@@ -272,11 +272,11 @@
 
   function buildReadingPages(
     paragraphs,
-    { targetChars = 360, maxChars = 500, minTailChars = 150, maxParas = 10 } = {}
+    { targetChars = 195, maxChars = 250, minTailChars = 75, maxParas = 4 } = {}
   ) {
     if (!Array.isArray(paragraphs) || !paragraphs.length) return [];
     const totalChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
-    if (totalChars <= 560) {
+    if (totalChars <= 270) {
       return [{ startIdx: 0, endIdx: paragraphs.length - 1, paragraphs: paragraphs.slice(), chars: totalChars }];
     }
     const pages = [];
@@ -750,12 +750,14 @@
 
     const soundBtn = el("theater-toggle-sound");
     if (soundBtn) {
-      soundBtn.textContent = theaterState.soundEnabled ? "🔊 声场：开" : "🔇 声场：关";
+      soundBtn.textContent = theaterState.soundEnabled ? "🔊" : "🔇";
+      soundBtn.title = theaterState.soundEnabled ? "环境声场：开（点击静音）" : "环境声场：关（点击开启）";
       soundBtn.classList.toggle("is-active", theaterState.soundEnabled);
     }
     const ttsBtn = el("theater-toggle-tts");
     if (ttsBtn) {
-      ttsBtn.textContent = theaterState.ttsEnabled ? "🗣 朗读：开" : "🗣 朗读：关";
+      ttsBtn.textContent = theaterState.ttsEnabled ? "🗣 开" : "🗣";
+      ttsBtn.title = theaterState.ttsEnabled ? "语音朗读：开（点击关闭）" : "语音朗读：关（点击开启）";
       ttsBtn.classList.toggle("is-active", theaterState.ttsEnabled);
     }
     const motionBtn = el("theater-toggle-motion");
@@ -1770,7 +1772,8 @@
     const cached = theaterState.runId ? theaterState.publishStatusByRun[theaterState.runId] : null;
     const isPublished = sample || Boolean(cached?.published && cached?.work);
     btn.classList.toggle("is-published", isPublished);
-    label.textContent = isPublished ? "已上线 · 分享" : "发布给阅读者";
+    label.textContent = isPublished ? "已上线" : "发布";
+    btn.title = isPublished ? "已上线阅读者大厅 · 点击分享链接或导出离线版" : "发布给阅读者或导出离线单文件 HTML";
   }
 
   function setPublishFeedback(message = "", tone = "") {
@@ -2874,10 +2877,24 @@
       await loadBookshelf();
     });
 
+    function syncSidebarToggleButtons(docked) {
+      const btn = el("theater-toggle-sidebar");
+      const wBtn = el("writer-toggle-sidebar");
+      if (btn) {
+        btn.textContent = docked ? "✕" : "☰";
+        btn.title = docked ? "收起 Studio 左侧工作台导航栏" : "展开 Studio 左侧工作台导航栏";
+        btn.classList.toggle("is-active", docked);
+      }
+      if (wBtn) {
+        wBtn.textContent = docked ? "✕" : "☰";
+        wBtn.title = docked ? "收起 Studio 左侧工作台导航栏" : "展开 Studio 左侧工作台导航栏";
+        wBtn.classList.toggle("is-active", docked);
+      }
+    }
+
     el("theater-toggle-sidebar")?.addEventListener("click", () => {
       const docked = document.body.classList.toggle("theater-sidebar-docked");
-      const btn = el("theater-toggle-sidebar");
-      if (btn) btn.textContent = docked ? "✕ 收起侧栏" : "☰ 工作台栏";
+      syncSidebarToggleButtons(docked);
     });
     el("theater-close-lobby")?.addEventListener("click", () => {
       theaterState.lobbyOpen = false;
@@ -2978,9 +2995,28 @@
     el("theater-save-vb")?.addEventListener("click", saveVisualBible);
     el("theater-export-txt")?.addEventListener("click", () => exportActiveLineTxt("txt"));
     el("theater-export-txt-flow")?.addEventListener("click", () => exportActiveLineTxt("txt"));
-    el("writer-export-txt")?.addEventListener("click", () => exportActiveLineTxt("txt"));
-    el("writer-export-md")?.addEventListener("click", () => exportActiveLineTxt("md"));
-    el("writer-send-manuscript")?.addEventListener("click", sendActiveCanonToManuscript);
+    const closeExportMenu = () => {
+      const menu = el("writer-export-menu");
+      if (menu) menu.open = false;
+    };
+    el("writer-export-txt")?.addEventListener("click", () => {
+      closeExportMenu();
+      exportActiveLineTxt("txt");
+    });
+    el("writer-export-md")?.addEventListener("click", () => {
+      closeExportMenu();
+      exportActiveLineTxt("md");
+    });
+    el("writer-send-manuscript")?.addEventListener("click", () => {
+      closeExportMenu();
+      sendActiveCanonToManuscript();
+    });
+    document.addEventListener("click", (event) => {
+      const menu = el("writer-export-menu");
+      if (menu && menu.open && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    });
     el("writer-open-flowchart")?.addEventListener("click", () => {
       closeAllModals();
       theaterState.flowchartOpen = true;
@@ -2995,10 +3031,7 @@
     el("writer-open-publish")?.addEventListener("click", () => openPublishModal(theaterState.runId));
     el("writer-toggle-sidebar")?.addEventListener("click", () => {
       const docked = document.body.classList.toggle("theater-sidebar-docked");
-      const btn = el("theater-toggle-sidebar");
-      const wBtn = el("writer-toggle-sidebar");
-      if (btn) btn.textContent = docked ? "✕ 收起侧栏" : "☰ 工作台栏";
-      if (wBtn) wBtn.textContent = docked ? "✕ 收起侧栏" : "☰ 侧栏";
+      syncSidebarToggleButtons(docked);
     });
     el("writer-toggle-focus-chapter")?.addEventListener("click", () => {
       theaterState.writerFocusCurrentOnly = !theaterState.writerFocusCurrentOnly;
@@ -3084,7 +3117,15 @@
         document.body.classList.remove("theater-immersive-active");
         document.body.classList.remove("theater-sidebar-docked");
         const sidebarBtn = el("theater-toggle-sidebar");
-        if (sidebarBtn) sidebarBtn.textContent = "☰ 工作台栏";
+        if (sidebarBtn) {
+          sidebarBtn.textContent = "☰";
+          sidebarBtn.classList.remove("is-active");
+        }
+        const writerSidebarBtn = el("writer-toggle-sidebar");
+        if (writerSidebarBtn) {
+          writerSidebarBtn.textContent = "☰";
+          writerSidebarBtn.classList.remove("is-active");
+        }
         theaterState.publishOpen = false;
         el("theater-publish-overlay")?.classList.add("hidden");
         window.theaterAudio?.setEnabled(false);

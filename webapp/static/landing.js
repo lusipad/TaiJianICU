@@ -115,6 +115,8 @@ async function renderReaderWorks() {
     const payload = await fetchJson("/api/reader/works");
     const works = normalizeWorksPayload(payload);
     const list = works.length > 0 ? works.slice(0, 6) : FALLBACK_WORKS;
+    worksGridContainer.classList.toggle("is-single-showcase", list.length === 1);
+    worksGridContainer.classList.toggle("is-dual-showcase", list.length === 2);
     worksGridContainer.innerHTML = list.map(renderWorkCard).join("");
     if (worksStatusHint) {
       worksStatusHint.textContent =
@@ -123,6 +125,8 @@ async function renderReaderWorks() {
           : "已加载内置官方示范剧目 · 零配置即刻试玩";
     }
   } catch (_error) {
+    worksGridContainer.classList.toggle("is-single-showcase", FALLBACK_WORKS.length === 1);
+    worksGridContainer.classList.toggle("is-dual-showcase", FALLBACK_WORKS.length === 2);
     worksGridContainer.innerHTML = FALLBACK_WORKS.map(renderWorkCard).join("");
     if (worksStatusHint) {
       worksStatusHint.textContent = "已展示内置官方示范剧目《雨夜追魂》 · 可直接点击入场试玩";

@@ -424,36 +424,35 @@
               <!-- Layer 4: Minimal Floating Glass HUD Stack -->
               <div class="cinema-hud-stack">
                 <header class="cinema-hud-top">
-                  <div class="cinema-hud-group">
+                  <div class="cinema-hud-group cinema-hud-left">
                     <div class="cinema-mode-dock" role="navigation" aria-label="同一工作台双模式切换">
-                      <a class="cinema-mode-tab" href="/studio" title="切回同一部作品的普通自动续写工作台">✍ 自动续写</a>
-                      <span class="cinema-mode-tab is-active" aria-current="page">❖ 互动影游</span>
+                      <a class="cinema-mode-tab" href="/studio" title="切回同一部作品的普通自动续写工作台">✍ 自动</a>
+                      <span class="cinema-mode-tab is-active" aria-current="page">❖ 剧场</span>
                     </div>
                     <div class="cinema-mode-dock cinema-view-switch" role="group" aria-label="影游舞台与沉浸流写视图切换">
-                      <button id="theater-view-cinema" type="button" class="cinema-mode-tab is-active" data-theater-view="cinema">🎬 影游舞台</button>
-                      <button id="theater-view-writer" type="button" class="cinema-mode-tab" data-theater-view="writer">✍ 沉浸流写</button>
+                      <button id="theater-view-cinema" type="button" class="cinema-mode-tab is-active" data-theater-view="cinema">🎬 舞台</button>
+                      <button id="theater-view-writer" type="button" class="cinema-mode-tab" data-theater-view="writer">✍ 流写</button>
                     </div>
-                    <button id="theater-toggle-sidebar" type="button" class="cinema-pill" title="展开或收起 Studio 左侧工作台导航栏">☰ 工作台栏</button>
-                    <button id="theater-open-lobby" type="button" class="cinema-pill">📚 书架</button>
+                    <button id="theater-toggle-sidebar" type="button" class="cinema-pill is-icon-pill" title="展开或收起 Studio 左侧工作台导航栏" aria-label="展开或收起工作台侧栏">☰</button>
+                    <button id="theater-open-lobby" type="button" class="cinema-pill is-icon-pill" title="打开作品书架" aria-label="打开作品书架">📚</button>
                     <div class="cinema-title-capsule">
                       <span id="theater-work-mark" class="cinema-work-mark">雨夜追魂</span>
                       <span class="cinema-dot-sep" aria-hidden="true"></span>
                       <span id="theater-stage-title" class="cinema-chapter-crumb">正在载入剧场…</span>
                     </div>
-                    <div id="theater-hud-badges" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+                    <div id="theater-hud-badges" class="cinema-hud-badges-slot hidden" aria-hidden="true"></div>
                   </div>
-                  <div class="cinema-hud-group">
-                    <button id="theater-open-dossier" type="button" class="cinema-pill">🎭 羁绊与线索</button>
-                    <button id="theater-open-choices" type="button" class="cinema-pill is-gold">✦ 命运抉择</button>
+                  <div class="cinema-hud-group cinema-hud-right">
+                    <button id="theater-open-choices" type="button" class="cinema-pill is-gold">✦ 抉择</button>
                     <button id="theater-open-flowchart" type="button" class="cinema-pill">❖ 星图</button>
-                    <button id="theater-open-publish" type="button" class="cinema-pill is-publish-cta">
+                    <button id="theater-open-dossier" type="button" class="cinema-pill">🎭 档案</button>
+                    <button id="theater-open-publish" type="button" class="cinema-pill is-publish-cta" title="发布到阅读者大厅或导出离线单文件">
                       <span class="cinema-publish-dot" aria-hidden="true"></span>
-                      <span id="theater-publish-btn-label">发布给阅读者</span>
+                      <span id="theater-publish-btn-label">发布</span>
                     </button>
-                    <button id="theater-toggle-sound" type="button" class="cinema-pill">🔇 声场：关</button>
-                    <button id="theater-toggle-tts" type="button" class="cinema-pill">🗣 朗读：关</button>
+                    <button id="theater-toggle-sound" type="button" class="cinema-pill is-icon-pill" title="环境声场：关" aria-label="切换环境声场">🔇</button>
+                    <button id="theater-toggle-tts" type="button" class="cinema-pill is-icon-pill" title="语音朗读：关" aria-label="切换语音朗读">🗣</button>
                     <button id="theater-open-drawer" type="button" class="cinema-pill">⚙ 制片</button>
-                    <a class="cinema-pill" href="/studio/review">评审 ↗</a>
                   </div>
                 </header>
 
@@ -475,15 +474,15 @@
                 <header class="writer-flow-topbar">
                   <div class="writer-flow-topbar-left">
                     <div class="cinema-mode-dock" role="navigation" aria-label="同一工作台双模式切换">
-                      <a class="cinema-mode-tab" href="/studio" title="切回普通自动续写工作台">✍ 自动续写</a>
-                      <span class="cinema-mode-tab is-active">❖ 互动流写</span>
+                      <a class="cinema-mode-tab" href="/studio" title="切回普通自动续写工作台">✍ 自动</a>
+                      <span class="cinema-mode-tab is-active">❖ 剧场</span>
                     </div>
                     <div class="cinema-mode-dock cinema-view-switch" role="group" aria-label="视图切换">
-                      <button type="button" class="cinema-mode-tab" data-theater-view="cinema">🎬 影游舞台</button>
-                      <button type="button" class="cinema-mode-tab is-active" data-theater-view="writer">✍ 沉浸流写</button>
+                      <button type="button" class="cinema-mode-tab" data-theater-view="cinema">🎬 舞台</button>
+                      <button type="button" class="cinema-mode-tab is-active" data-theater-view="writer">✍ 流写</button>
                     </div>
-                    <button id="writer-toggle-sidebar" type="button" class="cinema-pill">☰ 侧栏</button>
-                    <button id="writer-open-lobby" type="button" class="cinema-pill">📚 书架</button>
+                    <button id="writer-toggle-sidebar" type="button" class="cinema-pill is-icon-pill" title="展开或收起 Studio 左侧工作台导航栏" aria-label="展开或收起工作台侧栏">☰</button>
+                    <button id="writer-open-lobby" type="button" class="cinema-pill is-icon-pill" title="打开作品书架" aria-label="打开作品书架">📚</button>
                     <div class="writer-flow-title-meta">
                       <strong id="writer-flow-work-title">雨夜追魂</strong>
                       <span id="writer-flow-stats" class="writer-flow-stats-pill">加载成文进度…</span>
@@ -492,10 +491,24 @@
                   <div class="writer-flow-topbar-right">
                     <button id="writer-toggle-focus-chapter" type="button" class="cinema-pill" title="在全书连贯成文与聚焦当前章之间切换">📜 全书连读</button>
                     <button id="writer-open-flowchart" type="button" class="cinema-pill">❖ 星图</button>
-                    <button id="writer-export-txt" type="button" class="cinema-pill is-gold">📥 导出成文 TXT</button>
-                    <button id="writer-export-md" type="button" class="cinema-pill">📝 Markdown</button>
-                    <button id="writer-send-manuscript" type="button" class="cinema-pill">✎ 带入本机稿本</button>
-                    <button id="writer-open-publish" type="button" class="cinema-pill is-publish-cta">✦ 发布给阅读者</button>
+                    <details id="writer-export-menu" class="writer-export-menu">
+                      <summary class="cinema-pill is-gold">📥 导出成文 ▾</summary>
+                      <div class="writer-export-popover" role="menu">
+                        <button id="writer-export-txt" type="button" class="writer-export-item" role="menuitem">
+                          <strong>📥 导出整书纯文本 (.txt)</strong>
+                          <small>按当前正史主线自动拼接章节</small>
+                        </button>
+                        <button id="writer-export-md" type="button" class="writer-export-item" role="menuitem">
+                          <strong>📝 导出 Markdown 书稿 (.md)</strong>
+                          <small>含完整标题层级与章节分隔</small>
+                        </button>
+                        <button id="writer-send-manuscript" type="button" class="writer-export-item" role="menuitem">
+                          <strong>✎ 带入本机稿本继续精修</strong>
+                          <small>跳转离线编辑器，保留全书正文</small>
+                        </button>
+                      </div>
+                    </details>
+                    <button id="writer-open-publish" type="button" class="cinema-pill is-publish-cta">✦ 发布</button>
                   </div>
                 </header>
 
@@ -720,7 +733,10 @@
               <aside id="theater-producer-drawer" class="cinema-drawer hidden" aria-label="制片与三平台工坊">
                 <div class="cinema-drawer-head">
                   <h3>制片工坊 · 多平台视觉</h3>
-                  <button id="theater-close-drawer" type="button" class="cinema-btn" style="height:30px;padding:0 10px;">关闭</button>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <a class="cinema-btn" href="/studio/review" style="height:30px;padding:0 10px;text-decoration:none;">单章评审 ↗</a>
+                    <button id="theater-close-drawer" type="button" class="cinema-btn" style="height:30px;padding:0 10px;">关闭</button>
+                  </div>
                 </div>
                 <div class="cinema-drawer-tabs" role="tablist">
                   <button type="button" class="cinema-drawer-tab is-active" data-drawer-tab="render">三平台渲染</button>

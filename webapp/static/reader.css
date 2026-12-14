@@ -1137,10 +1137,10 @@ body.reader-play-body {
 /* Layer 3: Character 3:4 Portrait Stage */
 .stage-cast {
   position: absolute;
-  top: 96px;
-  left: clamp(18px, 4vw, 52px);
-  right: clamp(18px, 4vw, 52px);
-  bottom: 248px;
+  top: 82px;
+  left: clamp(14px, 2vw, 28px);
+  right: clamp(14px, 2vw, 28px);
+  bottom: 20px;
   z-index: 4;
   display: flex;
   align-items: flex-end;
@@ -1156,15 +1156,15 @@ body.reader-play-body {
 
 .stage-portrait {
   position: relative;
-  width: clamp(148px, 14.5vw, 228px);
+  width: clamp(132px, 12.2vw, 192px);
   aspect-ratio: 3 / 4;
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid rgba(221, 168, 114, 0.24);
   background: rgba(8, 11, 17, 0.78);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.66);
-  opacity: 0.44;
-  transform: translateY(6px) scale(0.94);
+  opacity: 0.68;
+  transform: translateY(6px) scale(0.95);
   filter: saturate(0.72) brightness(0.76);
   transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease, border-color 0.35s ease, filter 0.45s ease, box-shadow 0.4s ease;
 }
@@ -1415,24 +1415,41 @@ body.reader-play-body {
 }
 
 .stage-dialogue-card {
-  width: min(1040px, 100%);
+  width: min(820px, calc(100vw - 420px));
+  min-width: min(560px, 100%);
   pointer-events: auto;
   display: grid;
   gap: 12px;
   padding: 20px 28px 18px;
   border-radius: 20px;
   border: 1px solid rgba(221, 168, 114, 0.28);
-  background: linear-gradient(180deg, rgba(8, 11, 18, 0.84), rgba(5, 7, 12, 0.95));
+  background: linear-gradient(180deg, rgba(8, 11, 18, 0.86), rgba(5, 7, 12, 0.96));
   backdrop-filter: blur(22px) saturate(140%);
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78);
 }
 
 .stage-dialogue-card.is-page-mode {
-  max-height: 60vh;
+  max-height: 66vh;
 }
 
 .stage-dialogue-card.is-full-mode {
   max-height: 70vh;
+}
+
+@media (max-width: 1180px) {
+  .stage-hud-badges {
+    display: none;
+  }
+}
+
+@media (max-width: 959px) {
+  .stage-dialogue-card {
+    width: min(820px, 100%);
+    min-width: 0;
+  }
+  .stage-cast {
+    display: none;
+  }
 }
 
 .stage-speaker-row {
@@ -1514,10 +1531,12 @@ body.reader-play-body {
 }
 
 .stage-dialogue-card.is-page-mode .stage-dialogue-body {
-  min-height: 184px;
-  max-height: 44vh;
-  font-size: 17.5px;
-  line-height: 1.94;
+  min-height: 170px;
+  max-height: 48vh;
+  font-size: 16.5px;
+  line-height: 1.88;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(221, 168, 114, 0.3) transparent;
 }
 
 .stage-dialogue-card.is-full-mode .stage-dialogue-body {
@@ -1554,6 +1573,43 @@ body.reader-play-body {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* Adaptive single & dual-work showcase layout in /play Lobby (eliminates empty right void) */
+.lobby-grid.is-single-showcase {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lobby-grid.is-dual-showcase {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lobby-grid.is-single-showcase .work-card {
+  display: grid;
+  grid-template-columns: minmax(320px, 46%) minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.lobby-grid.is-single-showcase .work-card-poster {
+  height: 100%;
+  min-height: 360px;
+  aspect-ratio: auto;
+}
+
+.lobby-grid.is-single-showcase .work-card-body {
+  padding: 28px 32px;
+  justify-content: center;
+}
+
+@media (max-width: 900px) {
+  .lobby-grid.is-single-showcase .work-card,
+  .lobby-grid.is-dual-showcase {
+    grid-template-columns: 1fr;
+  }
+  .lobby-grid.is-single-showcase .work-card-poster {
+    min-height: 220px;
+    aspect-ratio: 16 / 9;
   }
 }
 

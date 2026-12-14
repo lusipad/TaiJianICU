@@ -6,8 +6,8 @@
     <title>让故事活成可玩的互动影游 · TaiJianICU</title>
     <script src="/static/offline-entry.js" defer></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-    <link rel="stylesheet" href="/static/base.css">
-    <link rel="stylesheet" href="/static/landing.css">
+    <link rel="stylesheet" href="/static/base.css?v=ui-polish-v1">
+    <link rel="stylesheet" href="/static/landing.css?v=ui-polish-v1">
   </head>
   <body class="landing-body">
     <a class="skip-link" href="#main">跳到正文</a>
@@ -53,14 +53,14 @@
               <a class="button primary" href="/play/sample_novel">
                 立即试玩《雨夜追魂》互动剧 <span aria-hidden="true">→</span>
               </a>
-              <a class="button secondary" href="/play">逛互动大厅</a>
               <a class="button ghost-gold" href="/studio">进入创作工作台</a>
             </div>
-            <div class="hero-sub-links" aria-label="创作者快捷入口">
-              <span>创作者直达：</span>
+            <div class="hero-sub-links" aria-label="快捷入口">
+              <span>快捷直达：</span>
+              <a href="/play">逛互动大厅 <span aria-hidden="true">↗</span></a>
               <a href="/studio/start#quickstart-sample">试跑原创样例 <span aria-hidden="true">↗</span></a>
-              <a href="/static/manuscript.html">打开本机稿本（离线可写）<span aria-hidden="true">↗</span></a>
-              <a href="#standalone-download">桌面单文件版下载 <span aria-hidden="true">↓</span></a>
+              <a href="/static/manuscript.html">本机稿本（离线可写）<span aria-hidden="true">↗</span></a>
+              <a href="#standalone-download">桌面单文件版 <span aria-hidden="true">↓</span></a>
             </div>
           </div>
 
@@ -83,7 +83,7 @@
               <div class="screening-stats">
                 <span class="meta-chip">16 幕 6 章剧情</span>
                 <span class="meta-chip">6 重结局</span>
-                <span class="meta-chip">4 枚关键线索</span>
+                <span class="meta-chip">9 枚关键线索</span>
                 <span class="meta-chip sky">雨夜声景 + 立绘</span>
               </div>
               <div class="screening-card-footer">
@@ -107,7 +107,7 @@
           <a class="button secondary small" href="/play">逛全部互动大厅 <span aria-hidden="true">→</span></a>
         </div>
 
-        <div id="landing-works-grid" class="works-grid" aria-live="polite">
+        <div id="landing-works-grid" class="works-grid is-single-showcase" aria-live="polite">
           <article class="work-poster-card">
             <a class="work-poster-media" href="/play/sample_novel" aria-label="试玩 雨夜追魂">
               <img src="/static/theater/scene-yizhuan.jpg" alt="雨夜追魂封面">
@@ -125,7 +125,7 @@
               <div class="work-poster-meta">
                 <span class="meta-chip">16 幕 6 章</span>
                 <span class="meta-chip">6 重结局</span>
-                <span class="meta-chip">4 枚线索</span>
+                <span class="meta-chip">9 枚线索</span>
                 <span class="meta-chip sky">支持支线探索</span>
               </div>
               <div class="work-poster-actions">
@@ -313,6 +313,6 @@
       </div>
     </footer>
 
-    <script src="/static/landing.js" defer></script>
+    <script src="/static/landing.js?v=ui-polish-v1" defer></script>
   </body>
 </html>
