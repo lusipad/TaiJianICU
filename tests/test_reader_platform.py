@@ -104,9 +104,9 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     honglou = works[1]
     assert honglou["work_id"] == "honglou_dream"
     assert honglou["is_builtin"] is True
-    assert honglou["title"] == "红楼梦·八十回后"
-    assert honglou["total_nodes"] == 15
-    assert honglou["completed_nodes"] == 15
+    assert honglou["title"] == "红楼梦·后四十回全本"
+    assert honglou["total_nodes"] == 44
+    assert honglou["completed_nodes"] == 44
     assert honglou["total_endings"] == 5
     assert honglou["total_clues"] >= 8
     assert honglou["play_url"] == "/play/honglou_dream"
@@ -120,9 +120,9 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert hl_detail_resp.status_code == 200
     hl_tree = hl_detail_resp.json()["tree"]
     assert hl_tree["tree_id"] == "honglou_dream"
-    assert len(hl_tree["nodes"]) == 15
-    assert "node_hl_85_true_snow" in hl_tree["nodes"]
-    assert hl_tree["nodes"]["node_hl_85_true_snow"]["ending"]["tier"] == "true"
+    assert len(hl_tree["nodes"]) == 44
+    assert "node_hl_ch120" in hl_tree["nodes"]
+    assert hl_tree["nodes"]["node_hl_ch120"]["ending"]["tier"] == "true"
     for asset_name in (
         "scene-honglou-xiaoxiang.jpg",
         "scene-honglou-ziling.jpg",
@@ -139,8 +139,8 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
 
     hl_export_resp = client.get("/api/reader/works/honglou_dream/export-html")
     assert hl_export_resp.status_code == 200
-    assert "红楼梦·八十回后" in hl_export_resp.text
-    assert "白茫茫大地真干净" in hl_export_resp.text
+    assert "红楼梦·后四十回全本" in hl_export_resp.text
+    assert "返青埂顽石完劫" in hl_export_resp.text
 
     # Sanitized work detail
     detail_resp = client.get("/api/reader/works/sample_novel")

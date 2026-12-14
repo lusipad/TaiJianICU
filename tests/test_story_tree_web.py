@@ -388,13 +388,20 @@ def test_builtin_honglou_dream_studio_bookshelf_preview_and_manuscript_export(tm
     assert run_id == "example-preview-honglou_dream"
 
     tree = client.get(f"/api/runs/{run_id}/story-tree").json()
-    assert tree["work_title"] == "红楼梦·八十回后"
-    assert len(tree["nodes"]) == 15
-    assert tree["nodes"]["node_hl_85_true_snow"]["ending"]["tier"] == "true"
+    assert tree["work_title"] == "红楼梦·后四十回全本"
+    assert len(tree["nodes"]) == 44
+    assert tree["nodes"]["node_hl_ch120"]["ending"]["tier"] == "true"
 
-    # Walk down wood-and-stone branch & export compiled manuscript
-    client.post(f"/api/runs/{run_id}/story-tree/activate", json={"node_id": "node_hl_85_good_south"})
+    # Walk to Chapter 120 full canon spine & export compiled 40-chapter manuscript (~286k chars)
+    client.post(f"/api/runs/{run_id}/story-tree/activate", json={"node_id": "node_hl_ch120"})
     exp = client.get(f"/api/runs/{run_id}/story-tree/export?format=md").json()
-    assert exp["chapter_count"] == 5
-    assert "泛扁舟烟雨归姑苏" in exp["text_content"]
-    assert "紫菱洲秋风乍起" in exp["text_content"]
+    assert exp["chapter_count"] == 40
+    assert exp["total_chars"] > 280000
+    assert "悼芙蓉痴情再病" in exp["text_content"]
+    assert "返青埂顽石完劫" in exp["text_content"]
+
+    # Also test alternate-history branch ending off Chapter 89
+    client.post(f"/api/runs/{run_id}/story-tree/activate", json={"node_id": "node_hl_alt_south_escape"})
+    exp_alt = client.get(f"/api/runs/{run_id}/story-tree/export?format=txt").json()
+    assert exp_alt["chapter_count"] == 10
+    assert "泛扁舟烟雨归姑苏" in exp_alt["text_content"]

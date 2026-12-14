@@ -33,7 +33,7 @@ HONGLOU_WORK_ID = "honglou_dream"
 BUILTIN_WORK_IDS: tuple[str, ...] = (BUILTIN_WORK_ID, HONGLOU_WORK_ID)
 _BUILTIN_REQUIRED_NODES: dict[str, str] = {
     BUILTIN_WORK_ID: "node_ch6_grand_truth",
-    HONGLOU_WORK_ID: "node_hl_85_true_snow",
+    HONGLOU_WORK_ID: "node_hl_ch120",
 }
 _WORK_ID_SAFE_RE = re.compile(r"[^a-zA-Z0-9_-]+")
 _BUILTIN_PUBLISHED_AT = datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
@@ -301,15 +301,14 @@ def build_builtin_honglou_record() -> PublishedWorkRecord:
     return PublishedWorkRecord(
         work_id=HONGLOU_WORK_ID,
         run_id="",
-        title="红楼梦·八十回后",
-        subtitle="大观园秋深变局 · 15 幕 5 重结局 · 承接前八十回真断点 · 免 Key 畅玩",
-        author_label="TaiJianICU 古典续写示范剧场",
+        title="红楼梦·后四十回全本",
+        subtitle="第81–120回全本独立续写（28.6万字）· 44 幕 5 重结局 · 免 Key 畅玩",
+        author_label="TaiJianICU 长篇续写全本示范",
         genre="古典文学",
-        tags=["红楼续写", "多结局", "木石前盟", "官方精选"],
+        tags=["红楼全本", "后四十回", "多结局", "官方精选"],
         synopsis=(
-            "承接《红楼梦》第八十回末原著断点：迎春哭辞荣府再入狼穴，晴雯已夭，大观园秋风萧瑟。"
-            "你在紫菱洲面临三条分岔——踏雨访潇湘阻黛玉焚稿、拾金凤钗查孙家伪契，或窥破荣府亏空暗册。"
-            "从枯棠夜发、掉包奇谋到重游太虚，亲手改写大观园众芳命运或步入雪夜真结局。"
+            "收录完整 40 回、28.6 万字《红楼梦》第 81 至 120 回独立长篇续写全本：从第八十一回芙蓉花前改诔、迎春血书、元妃归梦、抄家封库、还帕泪尽到第一百二十回顽石返青埂。"
+            "支持星图目录直达任意一回，并在第 84 / 89 / 102 / 105 回埋设 4 条可玩改写支线结局，亦可于任意回目自由分岔重塑命运。"
         ),
         cover_url=_HONGLOU_COVER_URL,
         allow_reader_branching=True,

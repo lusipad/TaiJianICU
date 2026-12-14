@@ -1625,6 +1625,7 @@
         edgesSvg.push(`<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" class="starmap-edge is-fog" />`);
       }
 
+      const isLongCatalog = Object.keys(nodes).length >= 25;
       const nodesHtml = Object.values(nodes)
         .map((n) => {
           const pos = positions.get(n.node_id);
@@ -1633,7 +1634,7 @@
           const isVisited = state.visitedNodeIds.has(n.node_id);
           const isEndingUnlocked = Boolean(n.ending && state.unlockedEndingIds.has(n.node_id));
 
-          if (!isVisited) {
+          if (!isVisited && !(isLongCatalog && !n.ending)) {
             const parentVisited = Boolean(n.parent_id && state.visitedNodeIds.has(n.parent_id));
             return `
               <button type="button" class="starmap-node is-fog" style="left:${pos.x}px; top:${pos.y}px;" data-fog-parent="${esc(
@@ -1642,7 +1643,7 @@
                 <div class="starmap-thumb-fog">${n.ending ? "★ 未知终局" : "❖ 迷雾分支"}</div>
                 <div class="starmap-node-body">
                   <span class="r-badge is-sky">${n.ending ? "未解锁结局" : "未探索支线"}</span>
-                  <strong>第 ${n.chapter_number} 章 · 迷雾之中</strong>
+                  <strong>第 ${n.chapter_number} 回 · 迷雾之中</strong>
                   <p>${parentVisited ? "点击跳回上一岔路口尝试此路线 →" : "沿着前置分支深入探索即可揭开此幕。"}</p>
                 </div>
               </button>
@@ -1654,20 +1655,24 @@
             ? `<span class="r-badge ${n.ending.tier === "bad" ? "is-fail" : "is-pass"}">★ ${esc(
                 n.ending.ending_code || "结局"
               )}</span>`
-            : `<span class="r-badge is-gold">${n.parent_id ? `第 ${n.chapter_number} 章` : "序幕起点"}</span>`;
+            : `<span class="r-badge ${isVisited ? "is-gold" : "is-sky"}">${
+                n.parent_id ? `第 ${n.chapter_number} 章` : "开篇起点"
+              }${!isVisited && isLongCatalog ? " · 目录直达" : ""}</span>`;
 
           return `
-            <button type="button" class="starmap-node is-visited${isActive ? " is-active" : ""}${
-              isEndingUnlocked ? " is-ending-unlocked" : ""
-            }" style="left:${pos.x}px; top:${pos.y}px;" data-jump-node="${esc(n.node_id)}">
-              <img class="starmap-thumb" src="${esc(thumb)}" alt="${esc(n.title)}" />
+            <button type="button" class="starmap-node ${isVisited ? "is-visited" : "is-catalog-open"}${
+              isActive ? " is-active" : ""
+            }${isEndingUnlocked ? " is-ending-unlocked" : ""}" style="left:${pos.x}px; top:${pos.y}px;" data-jump-node="${esc(
+              n.node_id
+            )}">
+              <img class="starmap-thumb" src="${esc(thumb)}" alt="${esc(n.title)}" loading="lazy" />
               <div class="starmap-node-body">
                 <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                   ${endBadge}
                   ${isActive ? '<span class="r-badge is-gold">当前位置</span>' : ""}
                 </div>
                 <strong>${esc(n.title)}</strong>
-                <p>${esc(n.summary || n.chapter_subtitle || "点击立即回溯此节点")}</p>
+                <p>${esc(n.summary || n.chapter_subtitle || "点击立即前往此节点")}</p>
               </div>
             </button>
           `;
@@ -1693,6 +1698,12 @@
       stage.innerHTML = `<svg class="starmap-svg" viewBox="0 0 ${totalW} ${totalH}">${edgesSvg.join(
         ""
       )}</svg>${nodesHtml}${ghostsHtml}`;
+
+      const canvas = stage.parentElement;
+      if (canvas && activePos) {
+        const targetLeft = Math.max(0, activePos.x - Math.floor(canvas.clientWidth / 3));
+        canvas.scrollLeft = targetLeft;
+      }
     }
 
     function renderDossierOverlay(node) {

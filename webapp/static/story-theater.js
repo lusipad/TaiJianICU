@@ -112,10 +112,10 @@
     if (raw.includes("honglou_dream")) {
       return {
         workId: "honglou_dream",
-        title: "红楼梦·八十回后",
+        title: "红楼梦·后四十回全本",
         playUrl: "/play/honglou_dream",
         exportUrl: "/api/reader/works/honglou_dream/export-html",
-        downloadName: "红楼梦-八十回后-互动影游.html",
+        downloadName: "红楼梦-后四十回全本-互动影游.html",
       };
     }
     return {

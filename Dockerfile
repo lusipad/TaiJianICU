@@ -13,6 +13,7 @@ COPY config /app/config
 COPY core /app/core
 COPY pipeline /app/pipeline
 COPY webapp /app/webapp
+COPY examples/hongloumeng_81_120_gpt56_sol_medium /app/examples/hongloumeng_81_120_gpt56_sol_medium
 COPY intervention.py orchestrator.py /app/
 
 RUN python -m pip install --upgrade pip \

@@ -2236,7 +2236,7 @@ class WebRunManager:
             if existing is not None:
                 if run_id == "example-preview-sample_novel" and "node_ch6_grand_truth" not in existing.nodes:
                     existing = None
-                elif run_id == "example-preview-honglou_dream" and "node_hl_85_true_snow" not in existing.nodes:
+                elif run_id == "example-preview-honglou_dream" and "node_hl_ch120" not in existing.nodes:
                     existing = None
                 else:
                     return existing
@@ -3035,12 +3035,12 @@ class WebRunManager:
                 WebTheaterBookshelfItem(
                     run_id=None,
                     example_id="honglou_dream",
-                    work_title="红楼梦·八十回后 · 古典互动影游",
-                    subtitle="大观园秋深变局 · 15幕5重结局 · 承接前八十回真断点 · 免 Key 开演",
+                    work_title="红楼梦·后四十回全本 · 互动影游",
+                    subtitle="第81–120回全本（28.6万字）· 44幕5重结局 · 任意回目自由分岔",
                     cover_url="/static/theater/scene-honglou-xiaoxiang.jpg",
                     is_builtin_sample=True,
                     status="ready",
-                    node_count=15,
+                    node_count=44,
                     exploration_percent=100,
                     unlocked_endings=5,
                     active_clues=8,
@@ -3101,7 +3101,7 @@ class WebRunManager:
                         cover_url=default_cover,
                         is_builtin_sample=is_builtin,
                         status=run.status,
-                        node_count=15 if run.id == honglou_run_id else 8 if run.id == sample_run_id else 1,
+                        node_count=44 if run.id == honglou_run_id else 8 if run.id == sample_run_id else 1,
                         exploration_percent=100 if is_builtin else 0,
                         unlocked_endings=5 if run.id == honglou_run_id else 4 if run.id == sample_run_id else 0,
                         active_clues=8 if run.id == honglou_run_id else 4 if run.id == sample_run_id else 0,

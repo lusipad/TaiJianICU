@@ -15,7 +15,8 @@ __pycache__
 build
 dist
 output
-examples
+examples/*
+!examples/hongloumeng_81_120_gpt56_sol_medium
 taijianicu.egg-info
 debug.log
 data/input
