@@ -297,11 +297,11 @@
 
   function buildReadingPages(
     paragraphs,
-    { targetChars = 195, maxChars = 250, minTailChars = 75, maxParas = 4 } = {}
+    { targetChars = 185, maxChars = 240, minTailChars = 65, maxParas = 4 } = {}
   ) {
     if (!Array.isArray(paragraphs) || !paragraphs.length) return [];
     const totalChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
-    if (totalChars <= 270) {
+    if (totalChars <= 245 && paragraphs.length <= maxParas) {
       return [{ startIdx: 0, endIdx: paragraphs.length - 1, paragraphs: paragraphs.slice(), chars: totalChars }];
     }
     const pages = [];
@@ -312,15 +312,17 @@
       while (end + 1 < paragraphs.length) {
         const nextLen = paragraphs[end + 1].length;
         const nextCount = end - start + 2;
-        if (chars >= targetChars && (chars + nextLen > maxChars || nextCount > maxParas)) break;
-        if (chars + nextLen > maxChars + 80 && end > start) break;
+        if (nextCount > maxParas) break;
+        if (chars >= targetChars && chars + nextLen > maxChars) break;
+        if (chars + nextLen > maxChars && end > start) break;
         end += 1;
         chars += nextLen;
       }
       if (end + 1 < paragraphs.length) {
         let remaining = 0;
         for (let i = end + 1; i < paragraphs.length; i += 1) remaining += paragraphs[i].length;
-        if (remaining <= minTailChars && chars + remaining <= maxChars + 180) {
+        const tailCount = paragraphs.length - start;
+        if (remaining <= minTailChars && chars + remaining <= maxChars + 25 && tailCount <= maxParas) {
           end = paragraphs.length - 1;
           chars += remaining;
         }
@@ -907,7 +909,57 @@
         .join("");
     }
 
-    const isEnding = Boolean(activeNode.ending);
+    function analyzeTheaterEnd(treeObj, nodeObj) {
+      if (!nodeObj) {
+        return { kind: "choices", buttonLabel: "进入命运抉择 ✦", captionSuffix: "点击进入命运抉择" };
+      }
+      if (nodeObj.ending) {
+        return {
+          kind: "ending",
+          buttonLabel: "查看结局结算 ✦",
+          captionSuffix: "终章已落幕，点击查看结局结算",
+        };
+      }
+      const choices = nodeObj.choices || [];
+      const owned = new Set((nodeObj.clues || []).map((c) => c.clue_id));
+      const readyChoices = choices
+        .map((c) => ({
+          choice: c,
+          targets: (c.child_node_ids || []).map((id) => treeObj.nodes?.[id]).filter(Boolean),
+          locked: (c.required_clue_ids || []).some((id) => !owned.has(id)),
+        }))
+        .filter((item) => item.targets.length > 0);
+      const unlockedReady = readyChoices.filter((item) => !item.locked);
+
+      if (readyChoices.length >= 2) {
+        return {
+          kind: "choices",
+          buttonLabel: `进入命运抉择 ✦（${readyChoices.length} 条路线）`,
+          captionSuffix: `本幕读毕 · 前方出现 ${readyChoices.length} 条可玩分支，点击进入命运抉择`,
+        };
+      }
+      if (unlockedReady.length === 1) {
+        const nextNode = unlockedReady[0].targets[0];
+        const isHonglou = String(treeObj.work_title || "").includes("红楼");
+        const unit = isHonglou ? "回" : "章";
+        const btnLabel = nextNode?.chapter_number
+          ? `下一${unit}：第 ${nextNode.chapter_number} ${unit} →`
+          : "继续下一幕 →";
+        return {
+          kind: "direct_next",
+          targetNode: nextNode,
+          buttonLabel: btnLabel,
+          captionSuffix: `本幕读毕 · 点击直入「${nextNode?.title || "下一幕"}」（点顶栏「✦ 抉择」可改写分岔）`,
+        };
+      }
+      return {
+        kind: "choices",
+        buttonLabel: "✦ 构思并续写下一章",
+        captionSuffix: "本幕读毕 · 点击打开分岔面板生成下一章（需模型凭据）",
+      };
+    }
+
+    const endAction = analyzeTheaterEnd(tree, activeNode);
     if (theaterState.readMode === "page") {
       stopTyping();
       const percent = pages.length > 1 ? ((pageIdx + 1) / pages.length) * 100 : 100;
@@ -922,9 +974,7 @@
       }
       if (progressEl) {
         progressEl.textContent = atLastPage
-          ? isEnding
-            ? `第 ${pageIdx + 1} / ${pages.length} 页（全幕 ${totalChars} 字）· 终章已落幕`
-            : `第 ${pageIdx + 1} / ${pages.length} 页（全幕 ${totalChars} 字）· 本幕读毕，点击进入命运抉择`
+          ? `第 ${pageIdx + 1} / ${pages.length} 页（全幕 ${totalChars} 字）· ${endAction.captionSuffix}`
           : `第 ${pageIdx + 1} / ${pages.length} 页 · 本页 ${currentPage.chars} 字（全幕 ${totalChars} 字）· 空格或点击翻页`;
       }
       if (prevBtn) {
@@ -933,8 +983,8 @@
       }
       if (nextBtn) {
         nextBtn.disabled = false;
-        nextBtn.textContent = atLastPage ? (isEnding ? "查看结局结算 ✦" : "进入命运抉择 ✦") : "下一页 →";
-        nextBtn.classList.toggle("is-pulse", atLastPage);
+        nextBtn.textContent = atLastPage ? endAction.buttonLabel : "下一页 →";
+        nextBtn.classList.toggle("is-pulse", atLastPage && endAction.kind !== "direct_next");
       }
     } else if (theaterState.readMode === "step") {
       const percent = paragraphs.length > 1 ? ((clamped + 1) / paragraphs.length) * 100 : 100;
@@ -952,9 +1002,7 @@
       const atEnd = clamped >= paragraphs.length - 1;
       if (progressEl) {
         progressEl.textContent = atEnd
-          ? isEnding
-            ? `终章已落幕（${paragraphs.length}/${paragraphs.length}）· 点击查看结局结算`
-            : `本章终幕（${paragraphs.length}/${paragraphs.length}）· 点击进入命运抉择`
+          ? `本章终幕（${paragraphs.length}/${paragraphs.length}）· ${endAction.captionSuffix}`
           : `第 ${clamped + 1} / ${paragraphs.length} 段 · 空格或点击推进`;
       }
       if (prevBtn) {
@@ -963,15 +1011,15 @@
       }
       if (nextBtn) {
         nextBtn.disabled = false;
-        nextBtn.textContent = atEnd ? (isEnding ? "查看结局结算 ✦" : "进入命运抉择 ✦") : "下一段 →";
-        nextBtn.classList.toggle("is-pulse", atEnd);
+        nextBtn.textContent = atEnd ? endAction.buttonLabel : "下一段 →";
+        nextBtn.classList.toggle("is-pulse", atEnd && endAction.kind !== "direct_next");
       }
     } else {
       stopTyping();
       if (fillEl) fillEl.style.width = "100%";
       bodyEl.innerHTML = paragraphs.map((p) => formatParagraphHtml(p)).join("");
       if (progressEl) {
-        progressEl.textContent = `整章通读 · 共 ${totalChars} 字（${paragraphs.length} 段） ${activeNode.quality_summary || activeNode.blind_summary || ""}`;
+        progressEl.textContent = `整章通读 · 共 ${totalChars} 字（${paragraphs.length} 段）· ${endAction.captionSuffix}`;
       }
       if (prevBtn) {
         prevBtn.disabled = true;
@@ -979,8 +1027,8 @@
       }
       if (nextBtn) {
         nextBtn.disabled = false;
-        nextBtn.textContent = isEnding ? "查看结局结算 ✦" : "进入命运抉择 ✦";
-        nextBtn.classList.add("is-pulse");
+        nextBtn.textContent = endAction.buttonLabel;
+        nextBtn.classList.toggle("is-pulse", endAction.kind !== "direct_next");
       }
     }
 
@@ -1033,10 +1081,10 @@
                 <span class="cinema-badge">${esc(choice.tone_tag || "命运分岔")}</span>
                 ${
                   explored.length
-                    ? `<span class="cinema-badge is-pass">✦ 已解锁 (${explored.length})</span>`
+                    ? `<span class="cinema-badge is-pass">✦ 已就绪 · 免 Key 直入</span>`
                     : `<label class="cinema-badge" style="cursor:pointer;"><input type="checkbox" data-theater-check-choice="${esc(
                         choice.id
-                      )}" ${checked ? "checked" : ""} style="margin-right:4px;" />多线并行</label>`
+                      )}" ${checked ? "checked" : ""} style="margin-right:4px;" />AI 多线并行</label>`
                 }
               </div>
             </div>
@@ -1056,13 +1104,13 @@
                     : explored.length
                     ? `<button type="button" class="cinema-btn is-primary" data-theater-activate="${esc(
                         explored[0].node_id
-                      )}">踏入已解锁世界线 →</button>
+                      )}">直接进入此幕 →</button>
                        <button type="button" class="cinema-btn" data-theater-branch-one="${esc(choice.id)}" ${
                          theaterState.busy ? "disabled" : ""
-                       }>再抽一版候选</button>`
-                    : `<button type="button" class="cinema-btn is-primary" data-theater-branch-one="${esc(choice.id)}" ${
+                       }>AI 再抽一版</button>`
+                    : `<button type="button" class="cinema-btn" data-theater-branch-one="${esc(choice.id)}" ${
                         theaterState.busy ? "disabled" : ""
-                      }>沿此分支写下一章 →</button>`
+                      }>✦ AI 沿此线续写（需 Key）</button>`
                 }
               </div>
             </div>
@@ -2557,10 +2605,24 @@
       if (node?.ending) {
         theaterState.endingOpen = true;
         window.theaterAudio?.playEnding(node.ending.tier);
-      } else {
-        theaterState.choicesOpen = true;
-        window.theaterAudio?.playChoiceOpen();
+        renderTheater();
+        return;
       }
+      const owned = new Set((node?.clues || []).map((c) => c.clue_id));
+      const readyChoices = (node?.choices || [])
+        .map((c) => ({
+          choice: c,
+          targets: (c.child_node_ids || []).map((id) => theaterState.tree.nodes?.[id]).filter(Boolean),
+          locked: (c.required_clue_ids || []).some((id) => !owned.has(id)),
+        }))
+        .filter((item) => item.targets.length > 0);
+      const unlockedReady = readyChoices.filter((item) => !item.locked);
+      if (readyChoices.length === 1 && unlockedReady.length === 1) {
+        activateNode(unlockedReady[0].targets[0].node_id);
+        return;
+      }
+      theaterState.choicesOpen = true;
+      window.theaterAudio?.playChoiceOpen();
       renderTheater();
     };
     if (theaterState.readMode === "full") {

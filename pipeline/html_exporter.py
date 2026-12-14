@@ -806,19 +806,26 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     tc._hideTimer = setTimeout(() => tc.classList.remove("show"), 1650);
   }}
 
+  function getReadyOfflineChoices(node) {{
+    return (node.choices || [])
+      .map(choice => {{
+        const targetId = (choice.child_node_ids || []).find(id => Boolean(NODES[id]));
+        const missing = (choice.required_clue_ids || []).filter(id => !state.collectedClues.has(id));
+        return {{ choice, targetId, locked: missing.length > 0 }};
+      }})
+      .filter(item => Boolean(item.targetId));
+  }}
+
   function renderChoices(node) {{
     const panel = document.getElementById("choices-panel");
     panel.innerHTML = "";
-    const choices = node.choices || [];
-    if (!choices.length) {{
+    const ready = getReadyOfflineChoices(node);
+    if (!ready.length) {{
       panel.classList.add("hidden");
       return;
     }}
-    for (const choice of choices) {{
-      const reqs = choice.required_clue_ids || [];
-      const missing = reqs.filter(id => !state.collectedClues.has(id));
-      const locked = missing.length > 0;
-      const targetId = (choice.child_node_ids || []).find(id => Boolean(NODES[id]));
+    for (const item of ready) {{
+      const {{ choice, targetId, locked }} = item;
 
       const btn = document.createElement("button");
       btn.type = "button";
@@ -833,7 +840,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
       btn.querySelector(".choice-tone").textContent = choice.tone_tag || "剧情抉择";
       btn.querySelector(".choice-meta").textContent = locked
         ? "🔒 需收集关键线索解锁"
-        : (targetId ? "可直接进入 ▸" : "未预生成分支");
+        : "可直接进入 ▸";
       btn.querySelector(".choice-title").textContent = choice.title || "";
       btn.querySelector(".choice-hook").textContent = choice.hook_excerpt || "";
 
@@ -841,10 +848,6 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
         ev.stopPropagation();
         if (locked) {{
           showToast("线索不足：请先在其他支线搜集关键铁证以解锁此选项。");
-          return;
-        }}
-        if (!targetId) {{
-          showToast("该分支在离线导出包中尚未生成，可前往在线互动大厅使用模型探索。");
           return;
         }}
         enterNode(targetId, 0, true);
@@ -880,9 +883,13 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     const node = NODES[state.nodeId];
     const atLast = state.lineIndex >= state.lines.length - 1;
     if (atLast && node) {{
+      const ready = getReadyOfflineChoices(node);
       if (node.ending) {{
         document.getElementById("advance-hint").textContent = "抵达终章 · 点击查看结局谢幕 ✦";
-      }} else if ((node.choices || []).length) {{
+      }} else if (ready.length === 1 && !ready[0].locked) {{
+        const nextNode = NODES[ready[0].targetId];
+        document.getElementById("advance-hint").textContent = "点击进入下一章：" + (nextNode?.title || "下一幕") + " ▸";
+      }} else if (ready.length > 1) {{
         document.getElementById("advance-hint").textContent = "请在上方做出你的抉择";
         renderChoices(node);
       }}
@@ -945,8 +952,13 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     }}
     if (node.ending) {{
       renderEndingCurtain(node);
-    }} else if ((node.choices || []).length) {{
-      renderChoices(node);
+    }} else {{
+      const ready = getReadyOfflineChoices(node);
+      if (ready.length === 1 && !ready[0].locked) {{
+        enterNode(ready[0].targetId, 0, true);
+      }} else if (ready.length > 0) {{
+        renderChoices(node);
+      }}
     }}
   }}
 

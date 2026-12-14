@@ -207,11 +207,11 @@
 
   function buildReadingPages(
     paragraphs,
-    { targetChars = 215, maxChars = 275, minTailChars = 85, maxParas = 5 } = {}
+    { targetChars = 185, maxChars = 240, minTailChars = 65, maxParas = 4 } = {}
   ) {
     if (!Array.isArray(paragraphs) || !paragraphs.length) return [];
     const totalChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
-    if (totalChars <= 295) {
+    if (totalChars <= 245 && paragraphs.length <= maxParas) {
       return [{ startIdx: 0, endIdx: paragraphs.length - 1, paragraphs: paragraphs.slice(), chars: totalChars }];
     }
     const pages = [];
@@ -222,15 +222,17 @@
       while (end + 1 < paragraphs.length) {
         const nextLen = paragraphs[end + 1].length;
         const nextCount = end - start + 2;
-        if (chars >= targetChars && (chars + nextLen > maxChars || nextCount > maxParas)) break;
-        if (chars + nextLen > maxChars + 60 && end > start) break;
+        if (nextCount > maxParas) break;
+        if (chars >= targetChars && chars + nextLen > maxChars) break;
+        if (chars + nextLen > maxChars && end > start) break;
         end += 1;
         chars += nextLen;
       }
       if (end + 1 < paragraphs.length) {
         let remaining = 0;
         for (let i = end + 1; i < paragraphs.length; i += 1) remaining += paragraphs[i].length;
-        if (remaining <= minTailChars && chars + remaining <= maxChars + 130) {
+        const tailCount = paragraphs.length - start;
+        if (remaining <= minTailChars && chars + remaining <= maxChars + 25 && tailCount <= maxParas) {
           end = paragraphs.length - 1;
           chars += remaining;
         }
@@ -1270,6 +1272,13 @@
       }
 
       const isEnding = Boolean(node.ending);
+      const endAction = analyzeChapterEnd(node);
+      const openChoicesBtn = el("reader-btn-open-choices");
+      if (openChoicesBtn) {
+        const showInlineBranchBtn =
+          endAction.kind === "direct_next" && canReaderBranch() && (node.choices || []).length > 0;
+        openChoicesBtn.classList.toggle("hidden", !showInlineBranchBtn);
+      }
 
       if (state.readMode === "page") {
         stopTyping();
@@ -1287,9 +1296,7 @@
         }
         if (captionEl) {
           captionEl.textContent = atLastPage
-            ? isEnding
-              ? `第 ${pageIdx + 1} / ${pages.length} 页（全幕 ${totalChars} 字）· 终章已落幕，点击查看结局谢幕`
-              : `第 ${pageIdx + 1} / ${pages.length} 页（全幕 ${totalChars} 字）· 本幕读毕，点击进入命运抉择`
+            ? `第 ${pageIdx + 1} / ${pages.length} 页（全幕 ${totalChars} 字）· ${endAction.captionSuffix}`
             : `第 ${pageIdx + 1} / ${pages.length} 页 · 本页 ${currentPage.chars} 字（全幕 ${totalChars} 字）· 点击或按 Space 翻页`;
         }
         if (prevBtn) {
@@ -1298,8 +1305,8 @@
         }
         if (nextBtn) {
           nextBtn.disabled = false;
-          nextBtn.textContent = atLastPage ? (isEnding ? "查看终章谢幕 ✦" : "进入命运抉择 ✦") : "下一页 →";
-          nextBtn.classList.toggle("is-pulse", atLastPage);
+          nextBtn.textContent = atLastPage ? endAction.buttonLabel : "下一页 →";
+          nextBtn.classList.toggle("is-pulse", atLastPage && endAction.kind !== "direct_next");
         }
       } else if (state.readMode === "step") {
         const pct = paragraphs.length > 1 ? ((clamped + 1) / paragraphs.length) * 100 : 100;
@@ -1320,9 +1327,7 @@
         }
         if (captionEl) {
           captionEl.textContent = atEnd
-            ? isEnding
-              ? `终章已落幕（${paragraphs.length}/${paragraphs.length}）· 点击查看结局谢幕`
-              : `本章终幕（${paragraphs.length}/${paragraphs.length}）· 点击进入命运抉择`
+            ? `本章终幕（${paragraphs.length}/${paragraphs.length}）· ${endAction.captionSuffix}`
             : `第 ${clamped + 1} / ${paragraphs.length} 句 · 点击画面或按 Space / Enter 推进`;
         }
         if (prevBtn) {
@@ -1331,8 +1336,8 @@
         }
         if (nextBtn) {
           nextBtn.disabled = false;
-          nextBtn.textContent = atEnd ? (isEnding ? "查看终章谢幕 ✦" : "进入命运抉择 ✦") : "下一句 →";
-          nextBtn.classList.toggle("is-pulse", atEnd);
+          nextBtn.textContent = atEnd ? endAction.buttonLabel : "下一句 →";
+          nextBtn.classList.toggle("is-pulse", atEnd && endAction.kind !== "direct_next");
         }
       } else {
         stopTyping();
@@ -1341,7 +1346,7 @@
           bodyEl.innerHTML = paragraphs.map((p) => formatParagraphHtml(p)).join("");
         }
         if (captionEl) {
-          captionEl.textContent = `整章通读 · 共 ${totalChars} 字（${paragraphs.length} 段）· 读完后点击右侧按钮推进剧情`;
+          captionEl.textContent = `整章通读 · 共 ${totalChars} 字（${paragraphs.length} 段）· ${endAction.captionSuffix}`;
         }
         if (prevBtn) {
           prevBtn.disabled = true;
@@ -1349,8 +1354,8 @@
         }
         if (nextBtn) {
           nextBtn.disabled = false;
-          nextBtn.textContent = isEnding ? "查看终章谢幕 ✦" : "进入命运抉择 ✦";
-          nextBtn.classList.add("is-pulse");
+          nextBtn.textContent = endAction.buttonLabel;
+          nextBtn.classList.toggle("is-pulse", endAction.kind !== "direct_next");
         }
       }
 
@@ -1376,13 +1381,16 @@
       if (!open) return;
 
       const nextChapter = (node.chapter_number || 0) + 1;
+      const liveLlmReady = hasServerLlm() || Boolean(loadByoRuntime());
       if (heading) {
         heading.textContent = node.ending
           ? `当前结局「${node.ending.title}」之外 · 继续探索`
           : `第 ${nextChapter} 章 · 命运分岔`;
       }
       if (sub) {
-        sub.textContent = "每一次抉择都会改变人物羁绊、线索收集与终局走向。";
+        sub.textContent = liveLlmReady
+          ? "每一次抉择都会改变人物羁绊、线索收集与终局走向；未编排支线可由 AI 即时续写。"
+          : "当前为免 Key 畅玩模式：标有「免 Key 可玩」的路线可瞬间进入；带 🔑 标记的支线或下方自由行动需先配置临时模型 Key。";
       }
 
       const choices = node.choices || [];
@@ -1416,10 +1424,12 @@
             let statusBadge = "";
             if (targetNode) {
               statusBadge = visited
-                ? '<span class="r-badge is-pass">✓ 已走过</span>'
-                : '<span class="r-badge is-gold">✦ 新分支</span>';
+                ? '<span class="r-badge is-pass">✓ 已走过 · 免 Key</span>'
+                : '<span class="r-badge is-gold">✦ 免 Key 可玩</span>';
             } else if (canReaderBranch()) {
-              statusBadge = '<span class="r-badge is-sky">✦ AI 即时探索</span>';
+              statusBadge = liveLlmReady
+                ? '<span class="r-badge is-sky">✦ AI 即时生成</span>'
+                : '<span class="r-badge">🔑 需配模型 Key</span>';
             } else {
               statusBadge = '<span class="r-badge">未编排</span>';
             }
@@ -1437,12 +1447,16 @@
               actionBtn = `<button type="button" class="r-btn" disabled>🔒 尚未集齐关键线索</button>`;
             } else if (targetNode) {
               actionBtn = `<button type="button" class="r-btn is-primary" data-pick-choice="${esc(choice.id)}">${
-                visited ? "重走此世界线 →" : "踏入此命运分支 →"
+                visited ? "重走此路线 →" : "踏入此命运分支 →"
               }</button>`;
             } else if (canReaderBranch()) {
-              actionBtn = `<button type="button" class="r-btn is-primary" data-pick-choice="${esc(choice.id)}" ${
-                state.busy ? "disabled" : ""
-              }>${state.busy ? "探索编织中…" : "即时探索此未生成支线 ✦"}</button>`;
+              actionBtn = liveLlmReady
+                ? `<button type="button" class="r-btn is-primary" data-pick-choice="${esc(choice.id)}" ${
+                    state.busy ? "disabled" : ""
+                  }>${state.busy ? "探索编织中…" : "AI 即时续写此支线 ✦"}</button>`
+                : `<button type="button" class="r-btn" data-pick-choice="${esc(choice.id)}" ${
+                    state.busy ? "disabled" : ""
+                  }>🔑 配置临时 Key 后生成</button>`;
             } else {
               actionBtn = `<button type="button" class="r-btn" disabled>该分支尚未开放</button>`;
             }
@@ -1997,14 +2011,24 @@
           <span class="r-badge">线索收集 ${stats.collectedClues} / ${stats.totalClues}</span>
         </div>
         <div class="ending-actions">
-          ${
-            (node.choices || []).length
-              ? `<button type="button" class="r-btn is-primary" data-pick-choice="${esc(
-                  node.choices[0].id
-                )}">✦ 继续深入后续章节：${esc(node.choices[0].title)} →</button>`
-              : ""
-          }
-          <button type="button" class="r-btn${(node.choices || []).length ? "" : " is-primary"}" id="reader-ending-starmap">❖ 回溯世界线探索其他结局</button>
+          ${(() => {
+            const firstChoice = (node.choices || [])[0] || null;
+            const firstPrebuilt = firstChoice && getChoiceTargetNodes(firstChoice).length > 0;
+            const liveReady = hasServerLlm() || Boolean(loadByoRuntime());
+            if (firstChoice && (firstPrebuilt || liveReady)) {
+              return `<button type="button" class="r-btn is-primary" data-pick-choice="${esc(
+                firstChoice.id
+              )}">✦ 继续深入后续章节：${esc(firstChoice.title)} →</button>
+              <button type="button" class="r-btn" id="reader-ending-starmap">❖ 回溯世界线探索其他结局</button>`;
+            }
+            const extraByoBtn =
+              firstChoice && canReaderBranch()
+                ? `<button type="button" class="r-btn" data-pick-choice="${esc(
+                    firstChoice.id
+                  )}">🔑 配临时 Key 续写番外</button>`
+                : "";
+            return `<button type="button" class="r-btn is-primary" id="reader-ending-starmap">❖ 回溯世界线探索其他结局</button>${extraByoBtn}`;
+          })()}
           <button type="button" class="r-btn" id="reader-ending-export-txt">📄 导出我的正史 TXT</button>
           <a class="r-btn" href="${esc(exportUrl)}" download>📦 下载离线影游 HTML</a>
           <a class="r-btn" href="/play">← 返回互动大厅</a>
@@ -2050,16 +2074,83 @@
       render();
     }
 
+    function analyzeChapterEnd(node) {
+      if (!node) {
+        return { kind: "choices", buttonLabel: "进入命运抉择 ✦", captionSuffix: "点击进入命运抉择" };
+      }
+      if (node.ending) {
+        return {
+          kind: "ending",
+          buttonLabel: "查看终章谢幕 ✦",
+          captionSuffix: "终章已落幕，点击查看结局谢幕",
+        };
+      }
+      const choices = node.choices || [];
+      const owned = getOwnedClueIds(node);
+      const prebuiltChoices = choices.filter((c) => getChoiceTargetNodes(c).length > 0);
+      const unlockedPrebuilt = prebuiltChoices.filter(
+        (c) => !(c.required_clue_ids || []).some((id) => !owned.has(id))
+      );
+      const liveLlmReady = hasServerLlm() || Boolean(loadByoRuntime());
+
+      if (prebuiltChoices.length >= 2) {
+        return {
+          kind: "choices",
+          buttonLabel: `进入命运抉择 ✦（${prebuiltChoices.length} 条路线）`,
+          captionSuffix: `本幕读毕 · 前方出现 ${prebuiltChoices.length} 条可玩分支，点击进入命运抉择`,
+        };
+      }
+      if (unlockedPrebuilt.length === 1 && !liveLlmReady) {
+        const nextChoice = unlockedPrebuilt[0];
+        const nextNode = getChoiceTargetNodes(nextChoice)[0];
+        const shortNum = nextNode?.chapter_number ? `第 ${nextNode.chapter_number} 章` : "下一幕";
+        const isHonglou = String(state.work?.title || "").includes("红楼");
+        const nextBtnText = nextNode?.chapter_number
+          ? `下一${isHonglou ? "回" : "章"}：第 ${nextNode.chapter_number} ${isHonglou ? "回" : "章"} →`
+          : `继续${shortNum} →`;
+        return {
+          kind: "direct_next",
+          targetNode: nextNode,
+          choice: nextChoice,
+          buttonLabel: nextBtnText,
+          captionSuffix: `本幕读毕 · 点击直入「${nextNode?.title || shortNum}」`,
+        };
+      }
+      if (liveLlmReady && choices.length > 0) {
+        return {
+          kind: "choices",
+          buttonLabel: prebuiltChoices.length === 1 ? "选择续读或 AI 分岔 ✦" : "AI 推演下一章 ✦",
+          captionSuffix: "本幕读毕 · 模型已就绪，点击选择下一章走向",
+        };
+      }
+      return {
+        kind: "starmap_or_byo",
+        buttonLabel: "❖ 回溯星图探索他线",
+        captionSuffix: "当前为免 Key 预设终点 · 可回溯星图探索其他路线，或配临时 Key 续写",
+      };
+    }
+
     function openEndOfChapterModal() {
       const node = getCurrentNode();
       if (!node) return;
-      if (node.ending) {
+      const action = analyzeChapterEnd(node);
+      if (action.kind === "ending") {
         state.activeModal = "ending";
         window.theaterAudio?.playEnding(node.ending.tier);
-      } else {
-        state.activeModal = "choices";
-        window.theaterAudio?.playChoiceOpen();
+        render();
+        return;
       }
+      if (action.kind === "direct_next" && action.targetNode) {
+        enterNode(action.targetNode.node_id, { beatIndex: 0, showCeremony: true, animateType: true });
+        return;
+      }
+      if (action.kind === "starmap_or_byo" && !canReaderBranch()) {
+        state.activeModal = "starmap";
+        render();
+        return;
+      }
+      state.activeModal = "choices";
+      window.theaterAudio?.playChoiceOpen();
       render();
     }
 
@@ -2482,6 +2573,11 @@
 
     el("reader-btn-next")?.addEventListener("click", () => advanceBeat({ allowFinishTyping: true }));
     el("reader-btn-prev")?.addEventListener("click", () => stepPrevious());
+    el("reader-btn-open-choices")?.addEventListener("click", () => {
+      stopAutoPlay();
+      openModal("choices");
+      window.theaterAudio?.playChoiceOpen();
+    });
 
     el("reader-btn-skip-end")?.addEventListener("click", () => {
       stopAutoPlay();
