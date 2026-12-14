@@ -446,3 +446,37 @@ def test_creator_work_server_llm_explore_and_fake_manager_fallback(
     assert fb_client.get("/api/reader/works").status_code == 200
     assert fb_client.get("/api/runs/any/publish-status").json() == {"published": False, "work": None}
 
+
+def test_docker_web_deploy_excludes_pyside6_and_lazy_loads_heavy_stack() -> None:
+    import subprocess
+    import sys
+    import tomllib
+
+    repo_root = Path(__file__).resolve().parents[1]
+    pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
+    core_deps = [d.lower() for d in pyproject["project"]["dependencies"]]
+    desktop_deps = [d.lower() for d in pyproject["project"]["optional-dependencies"]["desktop"]]
+    assert not any(d.startswith("pyside6") for d in core_deps)
+    assert any(d.startswith("pyside6") for d in desktop_deps)
+
+    build_script = (repo_root / "scripts" / "build_standalone.py").read_text(encoding="utf-8")
+    assert ".[desktop]" in build_script
+
+    probe = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys; from webapp.app import create_app; create_app(); "
+                "loaded = [m for m in ('litellm','lightrag','deepeval','langgraph','PySide6','orchestrator') if m in sys.modules]; "
+                "assert not loaded, f'Heavy modules eagerly loaded: {loaded}'"
+            ),
+        ],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert probe.returncode == 0, probe.stderr or probe.stdout
+
+

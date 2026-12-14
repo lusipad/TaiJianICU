@@ -129,7 +129,7 @@ taijianicu benchmark-multi --dataset hongloumeng-111-120-revival-trust --source-
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-当前结果：`223 passed`（已在 `pyproject.toml` 约束 `sentry-sdk<3` 并在 pytest 配置中隔离 `deepeval` 插件，避免依赖升级导致 pytest 启动失败）。
+当前结果：`224 passed`（已在 `pyproject.toml` 约束 `sentry-sdk<3`、将桌面端 `PySide6` 拆分为 `[desktop]` 可选依赖、延迟加载重型推理栈将 Web 启动内存由 444 MB 降至 ~64 MB，并在 pytest 配置中隔离 `deepeval` 插件）。
 
 新增验证覆盖：
 - `tests/test_story_tree.py`：分支树初始化、多候选并行变体、S/L 读档切换、主线导出、无 Key 分岔兜底与 VisualBible 更新。

@@ -4,10 +4,12 @@ import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
-from core.llm.litellm_client import LiteLLMService
+if TYPE_CHECKING:
+    from core.llm.litellm_client import LiteLLMService
 from core.models.revival import (
     DirectorArcOption,
     DirectorArcOptions,

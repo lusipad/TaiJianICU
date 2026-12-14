@@ -1,15 +1,22 @@
 FROM python:3.12-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
-ENV PIP_NO_CACHE_DIR=1
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    DEEPEVAL_TELEMETRY_OPT_OUT=YES
 
 WORKDIR /app
 
-COPY . /app
+COPY pyproject.toml README.md /app/
+COPY cli /app/cli
+COPY config /app/config
+COPY core /app/core
+COPY pipeline /app/pipeline
+COPY webapp /app/webapp
+COPY intervention.py orchestrator.py /app/
 
 RUN python -m pip install --upgrade pip \
-    && python -m pip install -e .
+    && python -m pip install --no-cache-dir .
 
 EXPOSE 7860
 

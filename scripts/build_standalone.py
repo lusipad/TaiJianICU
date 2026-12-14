@@ -19,7 +19,7 @@ def main() -> None:
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
-    subprocess.run([args.python, "-m", "pip", "install", "-e", ".", "pyinstaller"], cwd=repo_root, check=True)
+    subprocess.run([args.python, "-m", "pip", "install", "-e", ".[desktop]", "pyinstaller"], cwd=repo_root, check=True)
 
     tokenizer_dir = repo_root / "build" / "desktop-tokenizers"
     subprocess.run(

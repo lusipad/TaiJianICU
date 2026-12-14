@@ -10,10 +10,6 @@ from pathlib import Path
 import tiktoken
 import typer
 import uvicorn
-from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEngineProfile
-from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
 
 from config.settings import get_settings
 
@@ -116,6 +112,16 @@ def _serve_web(host: str, port: int) -> None:
 
 
 def _run_desktop_window(url: str, health_url: str) -> None:
+    try:
+        from PySide6.QtCore import Qt, QTimer, QUrl
+        from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEngineProfile
+        from PySide6.QtWebEngineWidgets import QWebEngineView
+        from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
+    except ImportError as exc:
+        raise RuntimeError(
+            "桌面窗口模式需要 PySide6 依赖，请执行 `pip install -e .[desktop]` 后重试。"
+        ) from exc
+
     app = QApplication([])
     window = QMainWindow()
     window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)

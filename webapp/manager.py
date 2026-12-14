@@ -10,15 +10,13 @@ import threading
 from concurrent.futures import Future as ConcurrentFuture
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
 from config.settings import AppSettings
-from core.benchmarking.multi_chapter import MultiChapterBenchmarkReport
-from core.benchmarking.runner import BenchmarkReport
-from core.llm.litellm_client import LiteLLMService
 from core.media.visual_engine import (
     DirectorStoryboardPack,
     DirectorStoryboardPackBuilder,
@@ -48,8 +46,45 @@ from core.models.story_state import StoryThread
 from core.models.story_tree import StoryBranchNode, StoryChoiceOption, StoryTree, VisualBible
 from core.models.style_profile import ExtractionSnapshot
 from core.models.world_model import WorldModel
-from orchestrator import PipelineRunResult, RevivalAnalysisResult, TaiJianOrchestrator
 from pipeline.html_exporter import export_playable_theater_html
+
+if TYPE_CHECKING:
+    from core.benchmarking.multi_chapter import MultiChapterBenchmarkReport
+    from core.benchmarking.runner import BenchmarkReport
+    from core.llm.litellm_client import LiteLLMService
+    from orchestrator import PipelineRunResult, RevivalAnalysisResult, TaiJianOrchestrator
+
+
+def __getattr__(name: str) -> Any:
+    if name == "LiteLLMService":
+        from core.llm.litellm_client import LiteLLMService
+
+        globals()["LiteLLMService"] = LiteLLMService
+        return LiteLLMService
+    if name in {"TaiJianOrchestrator", "PipelineRunResult", "RevivalAnalysisResult"}:
+        import orchestrator as _orchestrator
+
+        value = getattr(_orchestrator, name)
+        globals()[name] = value
+        return value
+    if name == "BenchmarkReport":
+        from core.benchmarking.runner import BenchmarkReport
+
+        globals()["BenchmarkReport"] = BenchmarkReport
+        return BenchmarkReport
+    if name == "MultiChapterBenchmarkReport":
+        from core.benchmarking.multi_chapter import MultiChapterBenchmarkReport
+
+        globals()["MultiChapterBenchmarkReport"] = MultiChapterBenchmarkReport
+        return MultiChapterBenchmarkReport
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _lazy(name: str) -> Any:
+    cached = globals().get(name)
+    if cached is not None:
+        return cached
+    return __getattr__(name)
 from pipeline.reader_catalog import (
     BUILTIN_WORK_ID,
     ReaderCatalogService,
@@ -505,7 +540,7 @@ class WebRunManager:
         )
 
         model = (request.model or self.get_runtime_config().quality_model).strip() or self.get_runtime_config().quality_model
-        llm_service = LiteLLMService(run_settings)
+        llm_service = _lazy("LiteLLMService")(run_settings)
         try:
             response = await llm_service.complete_text(
                 model=model,
@@ -573,7 +608,7 @@ class WebRunManager:
         items: list[WebBenchmarkSummary] = []
         for path in self._benchmark_report_files():
             try:
-                report = BenchmarkReport.model_validate_json(path.read_text(encoding="utf-8"))
+                report = _lazy("BenchmarkReport").model_validate_json(path.read_text(encoding="utf-8"))
             except Exception:
                 continue
             items.append(
@@ -590,7 +625,7 @@ class WebRunManager:
             )
         for path in self._multi_benchmark_report_files():
             try:
-                report = MultiChapterBenchmarkReport.model_validate_json(path.read_text(encoding="utf-8"))
+                report = _lazy("MultiChapterBenchmarkReport").model_validate_json(path.read_text(encoding="utf-8"))
             except Exception:
                 continue
             items.append(
@@ -627,7 +662,7 @@ class WebRunManager:
             )
             if not multi_path.exists():
                 raise ApiError("找不到对应的 benchmark 报告。", 404, "Not Found")
-            report = MultiChapterBenchmarkReport.model_validate_json(
+            report = _lazy("MultiChapterBenchmarkReport").model_validate_json(
                 multi_path.read_text(encoding="utf-8")
             )
             issues = [
@@ -658,7 +693,7 @@ class WebRunManager:
                     score.model_dump(mode="json") for score in report.chapter_scores
                 ],
             )
-        report = BenchmarkReport.model_validate_json(path.read_text(encoding="utf-8"))
+        report = _lazy("BenchmarkReport").model_validate_json(path.read_text(encoding="utf-8"))
         return WebBenchmarkDetail(
             dataset_name=report.dataset_name,
             case_name=report.case_name,
@@ -878,9 +913,10 @@ class WebRunManager:
             raise ApiError("当前示例没有可复用的预计算结果。", 404, "Not Found")
 
         manifest_path = self.settings.sessions_dir / example.preview_session_name / "run_manifest.json"
-        manifest = self._load_json_model(manifest_path, PipelineRunResult)
+        pipeline_result_cls = _lazy("PipelineRunResult")
+        manifest = self._load_json_model(manifest_path, pipeline_result_cls)
         run_id = f"example-preview-{example_id}"
-        if not isinstance(manifest, PipelineRunResult):
+        if not isinstance(manifest, pipeline_result_cls):
             showcase = example.showcase
             if not showcase:
                 raise ApiError("当前示例没有随附的续写节选。", 404, "Not Found")
@@ -1382,7 +1418,7 @@ class WebRunManager:
         manifest = None
         if manifest_path.exists():
             try:
-                manifest = PipelineRunResult.model_validate_json(
+                manifest = _lazy("PipelineRunResult").model_validate_json(
                     manifest_path.read_text(encoding="utf-8")
                 )
             except Exception:
@@ -1964,7 +2000,7 @@ class WebRunManager:
         )
         challenge_path.write_text(updated_challenge.model_dump_json(indent=2), encoding="utf-8")
         session_dir = self.settings.sessions_dir / current.session_name
-        manifest = self._load_json_model(session_dir / "run_manifest.json", PipelineRunResult)
+        manifest = self._load_json_model(session_dir / "run_manifest.json", _lazy("PipelineRunResult"))
         trust_report = self._trust_report_builder.build(
             manifest=manifest,
             diagnosis=self._load_json_model(session_dir / "revival_diagnosis.json", RevivalDiagnosis),
@@ -2005,7 +2041,7 @@ class WebRunManager:
         run_settings: AppSettings | None = None,
     ) -> None:
         current = self.get_run(run_id)
-        orchestrator = TaiJianOrchestrator(run_settings or self._settings_for_request(current.request))
+        orchestrator = _lazy("TaiJianOrchestrator")(run_settings or self._settings_for_request(current.request))
 
         try:
             self._append_log(run_id, "任务开始执行")
@@ -2049,7 +2085,7 @@ class WebRunManager:
         run_settings: AppSettings | None = None,
     ) -> None:
         current = self.get_run(run_id)
-        orchestrator = TaiJianOrchestrator(run_settings or self._settings_for_request(current.request))
+        orchestrator = _lazy("TaiJianOrchestrator")(run_settings or self._settings_for_request(current.request))
 
         try:
             self._update_run(
@@ -2096,7 +2132,7 @@ class WebRunManager:
         revision_notes: list[str] | None = None,
     ) -> None:
         current = self.get_run(run_id)
-        orchestrator = TaiJianOrchestrator(run_settings or self._settings_for_request(current.request))
+        orchestrator = _lazy("TaiJianOrchestrator")(run_settings or self._settings_for_request(current.request))
 
         try:
             self._update_run(
@@ -2305,7 +2341,7 @@ class WebRunManager:
                 or run_settings.openai_api_key
             )
             if has_credentials:
-                llm_service = LiteLLMService(run_settings)
+                llm_service = _lazy("LiteLLMService")(run_settings)
                 model_name = run_settings.models.plot_model
         except Exception:
             llm_service = None
@@ -2504,7 +2540,7 @@ class WebRunManager:
                     encoding="utf-8",
                 )
 
-                orchestrator = TaiJianOrchestrator(run_settings)
+                orchestrator = _lazy("TaiJianOrchestrator")(run_settings)
                 result = await orchestrator.run_revival_generation(
                     input_path=prefix_input,
                     session_name=branch_session,
@@ -2545,7 +2581,7 @@ class WebRunManager:
                     or run_settings.deepseek_api_key
                     or run_settings.openai_api_key
                 )
-                llm_service = LiteLLMService(run_settings) if has_llm_credentials else None
+                llm_service = _lazy("LiteLLMService")(run_settings) if has_llm_credentials else None
                 model_name = run_settings.models.plot_model if has_llm_credentials else None
 
                 with self._story_tree_lock:

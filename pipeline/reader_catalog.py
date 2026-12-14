@@ -4,11 +4,13 @@ import re
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 from uuid import uuid4
 
 from config.settings import AppSettings
-from core.llm.litellm_client import LiteLLMService
+
+if TYPE_CHECKING:
+    from core.llm.litellm_client import LiteLLMService
 from core.models.published_work import (
     PublishedWorkCatalogFile,
     PublishedWorkRecord,
@@ -560,6 +562,8 @@ class ReaderCatalogService:
             choice=choice,
             source_run_id=source_run_id,
         )
+
+        from core.llm.litellm_client import LiteLLMService
 
         llm_service = LiteLLMService(run_settings)
         draft_model = run_settings.models.draft_model

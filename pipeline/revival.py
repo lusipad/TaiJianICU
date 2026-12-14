@@ -7,10 +7,12 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from statistics import median
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from config.settings import AppSettings, ModelRoutes, render_prompt
-from core.llm.litellm_client import LiteLLMService
+
+if TYPE_CHECKING:
+    from core.llm.litellm_client import LiteLLMService
 from core.models.arc_outline import ArcOutline
 from core.models.lorebook import LorebookBundle
 from core.models.revival import (
