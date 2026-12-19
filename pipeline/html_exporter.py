@@ -112,6 +112,7 @@ def _collect_asset_urls(work: ReaderWorkDetail) -> list[str]:
         _add(anchor.portrait_url)
     for node in work.tree.nodes.values():
         _add(node.media.image_url)
+        _add(node.media.vertical_image_url)
         _add(node.media.music_url)
         for portrait in node.portrait_overrides.values():
             _add(portrait)
@@ -120,6 +121,7 @@ def _collect_asset_urls(work: ReaderWorkDetail) -> list[str]:
                 _add(ending.image_url)
         for beat in node.beats:
             _add(beat.media.image_url)
+            _add(beat.media.vertical_image_url)
         for choice in node.choices:
             _add(choice.preview_image_url)
     return urls
@@ -162,14 +164,11 @@ def export_playable_theater_html(
         media = node.get("media") or {}
         if media.get("music_url") not in asset_map:
             media["music_url"] = ""
-        if media.get("image_url") not in asset_map:
-            media["image_url"] = ""
-        media["video_url"] = ""
-        for beat in node.get("beats") or []:
-            bmedia = beat.get("media") or {}
-            if bmedia.get("image_url") not in asset_map:
-                bmedia["image_url"] = ""
-            bmedia["video_url"] = ""
+        for shot in [media, *(beat["media"] for beat in node["beats"])]:
+            for key in ("image_url", "vertical_image_url"):
+                if shot.get(key) not in asset_map:
+                    shot[key] = ""
+            shot["video_url"] = ""
         for choice in node.get("choices") or []:
             if choice.get("preview_image_url") not in asset_map:
                 choice["preview_image_url"] = ""
@@ -240,12 +239,15 @@ button:disabled {{ opacity: .42; cursor: default; }}
 button:focus-visible, input:focus-visible {{ outline: 2px solid #c88739; outline-offset: 3px; }}
 button svg {{ height: 19px; width: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }}
 .artwork {{
-  position: relative; isolation: isolate; overflow: hidden; background: #182925;
+  position: relative; isolation: isolate; overflow: hidden; background: #182925; container-type: size;
   display: flex; flex-direction: column; justify-content: space-between;
   padding: clamp(24px, 3vw, 60px); padding-top: clamp(18px, 2.1vw, 38px);
 }}
 .bg-layer, .vignette, #rain-canvas {{ position: absolute; inset: 0; pointer-events: none; }}
-.bg-layer {{ z-index: -3; background: var(--focus, 50%) center / cover no-repeat; opacity: 0; transition: opacity .55s; }}
+.bg-layer {{ z-index: -3; background: var(--scene, none) var(--focus, 50%) center / cover no-repeat; opacity: 0; transition: opacity .55s; }}
+@container (max-aspect-ratio: 4/5) {{
+  .bg-layer.has-vertical {{ background-image: var(--vertical); background-position: center 32%; }}
+}}
 .bg-layer.active {{ opacity: 1; }}
 #rain-canvas {{ z-index: -2; width: 100%; height: 100%; opacity: .65; }}
 .vignette {{
@@ -275,7 +277,7 @@ button svg {{ height: 19px; width: 19px; flex: none; fill: none; stroke: current
 .portrait-slot.visible {{ display: flex; }}
 .portrait-slot img {{ width: clamp(42px, 3.5vw, 58px); aspect-ratio: 1; object-fit: cover; object-position: center 28%; border-radius: 50%; border: 1px solid #fcebc7aa; }}
 .portrait-slot.speaking img {{ outline: 1px solid #ebc687; outline-offset: 3px; }}
-.cast-row {{ gap: 10px; }}
+.cast-row {{ gap: 10px; align-items: flex-end; }}
 #btn-skip-end {{ white-space: nowrap; margin-left: auto; }}
 [hidden] {{ display: none !important; }}
 
@@ -453,12 +455,36 @@ button svg {{ height: 19px; width: 19px; flex: none; fill: none; stroke: current
 .ending-epilogue {{ font-family: var(--serif); font-size: 15.5px; line-height: 1.9; color: #ddd6c9; margin-bottom: 20px; }}
 .ending-actions {{ display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; }}
 
+/* Keep the book's type and portraits off the picture itself. */
+.illustrated .art-caption {{ display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }}
+.illustrated #hud-chapter-sub {{ margin-bottom: 0; }}
+@container (max-width: 410px) and (orientation: portrait) {{
+  .illustrated .art-caption {{ display: grid; }}
+}}
+.hud-top .portraits {{ gap: 12px; }}
+.hud-top .portrait-slot {{ color: var(--quiet); font-size: 14px; gap: 6px; }}
+.hud-top .portrait-slot img {{ width: 32px; border-color: var(--rule); }}
+.hud-top .portrait-slot.speaking {{ color: var(--accent); }}
+.hud-top .portrait-slot.speaking img {{ outline-color: var(--accent); outline-offset: 1px; }}
+@media (max-width: 1220px) {{
+  .hud-top .portrait-slot span {{ display: none; }}
+}}
+@media (max-width: 960px) {{
+  .hud-top .portraits {{ display: none; }}
+}}
+
 /* Viewing the artwork never changes the current reading position. */
 body.ui-hidden .artwork {{ position: absolute; inset: 0; z-index: 20; background: #090e0e; }}
-body.ui-hidden .bg-layer {{ background-size: contain; background-position: center; }}
-body.ui-hidden .vignette, body.ui-hidden .art-caption, body.ui-hidden .art-top, body.ui-hidden .toast-stack {{ visibility: hidden; }}
-.ui-restore-pill {{ display: none; position: fixed; bottom: 22px; right: 22px; z-index: 30; }}
-body.ui-hidden .ui-restore-pill {{ display: flex; }}
+body.ui-hidden .bg-layer {{ transition: none; }}
+body.ui-hidden.art-fit .bg-layer {{ background-image: var(--scene); background-size: contain; background-position: center; }}
+body.ui-hidden :is(.vignette, .art-caption, .art-top, .toast-stack, .dialogue-box, #rain-canvas) {{ visibility: hidden; }}
+.art-controls {{
+  display: none; position: fixed; bottom: max(20px, env(safe-area-inset-bottom)); right: 22px; z-index: 30;
+  gap: 10px; opacity: 0; pointer-events: none; transition: opacity .3s ease;
+}}
+body.ui-hidden .art-controls {{ display: flex; }}
+.art-controls .art-button {{ background: #111914b8; }}
+.art-controls.active, .art-controls:has(:focus-visible) {{ opacity: 1; pointer-events: auto; }}
 @media (max-width: 1100px) {{
   .stage {{ grid-template-columns: minmax(0, 39fr) minmax(0, 61fr); }}
   .artwork {{ padding: 23px; }}
@@ -579,7 +605,10 @@ body.ui-hidden .ui-restore-pill {{ display: flex; }}
   <div class="toast-stack" id="toast-stack"></div>
 </div>
 
-<button class="ui-restore-pill art-button" id="btn-restore-ui" type="button">返回阅读</button>
+<div class="art-controls">
+  <button class="art-button" id="btn-fit" type="button" aria-pressed="false">查看全图</button>
+  <button class="art-button" id="btn-restore-ui" type="button">返回阅读</button>
+</div>
 
 <div class="modal-backdrop" id="choice-dialog" role="dialog" aria-modal="true" aria-label="本幕抉择">
   <div class="modal-card">
@@ -626,6 +655,11 @@ body.ui-hidden .ui-restore-pill {{ display: flex; }}
   const ASSETS = payload.assets || {{}};
   const NODES = TREE.nodes || {{}};
   const ANCHORS = (TREE.visual_bible && TREE.visual_bible.character_anchors) || [];
+  const artwork = document.getElementById("artwork");
+  if (WORK.work_id === "honglou_dream") {{
+    artwork.classList.add("illustrated");
+    document.querySelector(".hud-top").insertBefore(document.querySelector(".portraits"), document.querySelector(".hud-actions:last-child"));
+  }}
   const SAVE_KEY = "taijian_offline_theater_" + (WORK.work_id || "story");
   const state = {{
     nodeId: TREE.root_node_id || Object.keys(NODES)[0] || "",
@@ -912,6 +946,7 @@ body.ui-hidden .ui-restore-pill {{ display: flex; }}
 
   // Preserve subjects near the edges when a wide illustration fills a tall column.
   const sceneFocus = {{
+    "opening-dawn": 53, "opening-manuscript": 52, "opening-corridor": 56, "opening-chess": 44, "opening-sickbed": 57,
     81: 40, 82: 32, 86: 66, 88: 56, 89: 26, 92: 36, 93: 64, 95: 39, 98: 37,
     101: 62, 103: 38, 104: 70, 105: 75, 108: 28, 109: 60, 112: 37, 115: 37, 119: 39,
     "interlude-83": 64, "interlude-98": 33, "interlude-99": 66, "interlude-100": 36,
@@ -920,35 +955,35 @@ body.ui-hidden .ui-restore-pill {{ display: flex; }}
     "tale-105-path": 69, "tale-110-path": 38, "tale-112-a": 76, "tale-117-a": 27,
   }};
 
-  function setBackground(url) {{
+  function setBackground(url, verticalUrl) {{
     if (state.lastImage === url) return;
     state.lastImage = url;
     const dataUri = resolveAsset(url);
     const nextKey = state.activeBg === "a" ? "b" : "a";
     const nextEl = document.getElementById("bg-" + nextKey);
     const prevEl = document.getElementById("bg-" + state.activeBg);
-    const scene = url.split("hl-scene-").pop().split(".")[0];
+    const scene = url.split("/").pop().replace(/^hl-(scene-)?/, "").split(".")[0];
     nextEl.style.setProperty("--focus", (sceneFocus[scene] || 50) + "%");
-    if (dataUri) {{
-      nextEl.style.backgroundImage = "url('" + dataUri + "')";
-    }} else {{
-      nextEl.style.backgroundImage = "radial-gradient(circle at 50% 35%, #1d283f 0%, #0a0f1c 62%, #05070b 100%)";
-    }}
+    nextEl.style.setProperty("--scene", dataUri ? "url('" + dataUri + "')" : "linear-gradient(#1d283f, #05070b)");
+    const vertical = resolveAsset(verticalUrl);
+    nextEl.classList.toggle("has-vertical", Boolean(vertical));
+    nextEl.style.setProperty("--vertical", vertical ? "url('" + vertical + "')" : "none");
     nextEl.classList.add("active");
     prevEl.classList.remove("active");
     state.activeBg = nextKey;
   }}
 
-  function updatePortraits(speaker, node, line) {{
+  function updatePortraits(speaker, node, line, beat) {{
     const leftSlot = document.getElementById("portrait-left");
     const rightSlot = document.getElementById("portrait-right");
     const withPortrait = ANCHORS.filter(a => a && resolveAsset(a.portrait_url));
     let leftAnchor = withPortrait[0] || null;
     let rightAnchor = withPortrait.find(a => a !== leftAnchor && a.name === speaker) || withPortrait[1] || null;
     if (WORK.work_id === "honglou_dream") {{
-      const mainCast = node.beats?.[0]?.focus_characters || [];
+      const mainCast = beat?.focus_characters || [];
       const mentioned = withPortrait.filter(a => getCharAliases(a.name).some(alias => line.includes(alias)));
-      const focus = new Set([...(node.grants_flags?.length ? mainCast : []), speaker, ...mentioned.map(a => a.name), ...mainCast]);
+      const focus = beat?.beat_id?.startsWith("hl_ch81_") ? mainCast
+        : new Set([...(node.grants_flags?.length ? mainCast : []), speaker, ...mentioned.map(a => a.name), ...mainCast]);
       [leftAnchor, rightAnchor] = Array.from(focus).map(name => withPortrait.find(a => a.name === name)).filter(Boolean);
     }}
 
@@ -969,17 +1004,15 @@ body.ui-hidden .ui-restore-pill {{ display: flex; }}
     bind(rightSlot, "portrait-right-img", "portrait-right-name", rightAnchor);
   }}
 
-  function updateBeatBackground(node, lineIdx) {{
-    const beats = node.beats || [];
-    let chosenUrl = (node.media && node.media.image_url) || WORK.cover_url || "";
-    for (const beat of beats) {{
-      if (lineIdx >= (beat.start_paragraph || 0) && lineIdx <= (beat.end_paragraph || 999)) {{
-        if (beat.media && beat.media.image_url) {{
-          chosenUrl = beat.media.image_url;
-        }}
-      }}
+  function renderScene(node, line, paragraph) {{
+    const beat = (node.beats || []).findLast(b => paragraph >= b.start_paragraph && (!b.end_paragraph || paragraph <= b.end_paragraph));
+    const media = beat?.media?.image_url ? beat.media : node.media;
+    setBackground(media?.image_url || WORK.cover_url || "", media?.vertical_image_url);
+    if (window.honglouAtmosphere) {{
+      const ending = resolveOfflineEnding(node);
+      window.honglouAtmosphere(document.getElementById("rain-canvas"), ending ? {{ ...node, ending }} : node, true, media);
     }}
-    setBackground(chosenUrl);
+    updatePortraits(detectSpeaker(line), node, line, beat);
   }}
 
   function getReadyOfflineChoices(node) {{
@@ -1181,8 +1214,7 @@ body.ui-hidden .ui-restore-pill {{ display: flex; }}
     textEl.replaceChildren();
     page.parts.forEach((text, idx) => appendParagraph(text, page.continued && idx === 0));
     const line = page.parts.join(" ");
-    updatePortraits(detectSpeaker(line), node, line);
-    updateBeatBackground(node, Math.max(0, page.paragraph + state.heading - state.echoCount));
+    renderScene(node, line, Math.max(0, page.paragraph + state.heading - state.echoCount));
     const count = state.lines.length;
     const number = state.lineIndex + 1;
     document.getElementById("line-counter").textContent = number + " / " + count;
@@ -1257,7 +1289,6 @@ body.ui-hidden .ui-restore-pill {{ display: flex; }}
       }}
     }});
     const effEnding = resolveOfflineEnding(node);
-    window.honglouAtmosphere?.(document.getElementById("rain-canvas"), effEnding ? {{ ...node, ending: effEnding }} : node);
     if (audioEngine.running) audioEngine.updateScore();
     document.querySelector("#btn-audio span").textContent = node.media?.music_url ? "配乐" : "声景";
     if (effEnding) {{
@@ -1618,11 +1649,37 @@ body.ui-hidden .ui-restore-pill {{ display: flex; }}
   document.getElementById("btn-dossier").addEventListener("click", openDossierModal);
   document.getElementById("btn-worldline").addEventListener("click", openWorldlineModal);
   document.getElementById("btn-saves").addEventListener("click", openSavesModal);
+  const artControls = document.querySelector(".art-controls");
+  let fadeTimer;
+  function showArtControls() {{
+    clearTimeout(fadeTimer);
+    artControls.classList.add("active");
+    fadeTimer = setTimeout(() => artControls.classList.remove("active"), 2100);
+  }}
   function toggleArt() {{
     setAuto(false);
-    document.body.classList.toggle("ui-hidden");
+    toggleSettings(false);
+    const hidden = document.body.classList.toggle("ui-hidden");
+    document.getElementById("dialogue-box").inert = hidden;
+    if (hidden) showArtControls();
+    else reflow();
   }}
-  document.getElementById("btn-hide").addEventListener("click", toggleArt);
+  artwork.addEventListener("pointermove", e => {{
+    if (e.pointerType === "mouse" && document.body.classList.contains("ui-hidden")) showArtControls();
+  }});
+  artwork.addEventListener("click", () => {{
+    if (document.body.classList.contains("ui-hidden")) toggleArt();
+  }});
+  document.getElementById("btn-fit").addEventListener("click", (event) => {{
+    const fit = document.body.classList.toggle("art-fit");
+    event.currentTarget.textContent = fit ? "铺满画面" : "查看全图";
+    event.currentTarget.setAttribute("aria-pressed", String(fit));
+    showArtControls();
+  }});
+  document.getElementById("btn-hide").addEventListener("click", e => {{
+    e.stopPropagation();
+    toggleArt();
+  }});
   document.getElementById("btn-restore-ui").addEventListener("click", toggleArt);
   document.getElementById("modal-close").addEventListener("click", closeModal);
   document.getElementById("modal-backdrop").addEventListener("click", (e) => {{
@@ -1646,7 +1703,7 @@ body.ui-hidden .ui-restore-pill {{ display: flex; }}
     if (ev.key === "Escape") {{
       closeModal();
       toggleSettings(false);
-      document.body.classList.remove("ui-hidden");
+      if (document.body.classList.contains("ui-hidden")) toggleArt();
       choiceDialog.classList.remove("open");
       document.getElementById("ending-curtain").classList.remove("open");
       return;

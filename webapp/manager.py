@@ -2760,6 +2760,7 @@ class WebRunManager:
                         media = beat.media
                 media.image_filename = result.filename
                 media.image_url = self._media_url(run_id, result.filename)
+                media.vertical_image_url = None
                 media.image_prompt = result.prompt
                 media.image_provider = result.provider
                 media.image_is_placeholder = result.is_placeholder
@@ -2933,6 +2934,7 @@ class WebRunManager:
             if ext in image_exts:
                 target_media.image_filename = saved_name
                 target_media.image_url = media_url
+                target_media.vertical_image_url = None
                 target_media.image_provider = "manual_upload"
                 target_media.image_is_placeholder = False
                 target_media.image_status = "ready"

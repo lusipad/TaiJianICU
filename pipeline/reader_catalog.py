@@ -117,6 +117,7 @@ def _sanitize_media_object(work_id: str, media: StoryNodeMedia) -> StoryNodeMedi
         update={
             "image_filename": safe_img_name,
             "image_url": sanitize_reader_media_url(work_id, media.image_url, safe_img_name),
+            "vertical_image_url": sanitize_reader_media_url(work_id, media.vertical_image_url),
             "music_url": sanitize_reader_media_url(work_id, media.music_url),
             "image_error": None,
             "video_filename": safe_vid_name,

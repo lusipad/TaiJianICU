@@ -1182,7 +1182,7 @@
         const coverFallback = state.work?.cover_url || FALLBACK_COVER;
         const imgUrl = media.image_url || node.media?.image_url || coverFallback;
         const videoUrl = media.video_url || "";
-        const key = `${videoUrl}|${imgUrl}|${state.soundEnabled}`;
+        const key = `${videoUrl}|${imgUrl}|${media.vertical_image_url || ""}|${state.soundEnabled}`;
 
         if (key !== state.lastBackdropKey) {
           state.lastBackdropKey = key;
@@ -1191,7 +1191,10 @@
               state.soundEnabled ? "" : "muted"
             } playsinline poster="${esc(imgUrl)}"></video>`;
           } else if (imgUrl) {
-            backdrop.innerHTML = `<img src="${esc(imgUrl)}" alt="${esc(node.title || "")}" />`;
+            const img = `<img src="${esc(imgUrl)}" alt="${esc(node.title || "")}" />`;
+            backdrop.innerHTML = media.vertical_image_url
+              ? `<picture><source media="(max-aspect-ratio: 4/5)" srcset="${esc(media.vertical_image_url)}">${img}</picture>`
+              : img;
           } else {
             backdrop.innerHTML = "";
           }
@@ -1212,7 +1215,7 @@
       const { speaker, mentioned } = detectSpeaker(currentParagraph, anchors);
       const cast = activeBeat?.focus_characters || [];
       const focusNames = [
-        ...(node.grants_flags?.length ? cast : []),
+        ...(node.grants_flags?.length || activeBeat?.beat_id?.startsWith("hl_ch81_") ? cast : []),
         ...(speaker ? [speaker] : []),
         ...mentioned,
         ...cast,
@@ -2655,14 +2658,16 @@
 
       const stage = el("reader-stage");
       stage?.classList.toggle("is-hud-hidden", state.hudHidden);
+      if (state.hudHidden) stopAutoPlay();
 
       window.theaterAudio?.setPreset(node.ambience_preset || "rain_night", node.media?.music_url);
+      const { activeBeat, currentParagraph } = renderDialogue(node, { animateType });
       if (state.workId === "honglou_dream") {
         const ending = resolveEffectiveEnding(node);
-        window.honglouAtmosphere?.(el("reader-atmosphere"), ending ? { ...node, ending } : node, state.motionEnabled);
+        window.honglouAtmosphere?.(el("reader-atmosphere"), ending ? { ...node, ending } : node,
+          state.motionEnabled && !state.hudHidden, activeBeat?.media);
       }
 
-      const { activeBeat, currentParagraph } = renderDialogue(node, { animateType });
       renderBackdropAndCast(node, activeBeat, currentParagraph);
       renderHud(node);
       renderChoicesOverlay(node);
@@ -3153,6 +3158,10 @@
         }
         state.work = detail;
         state.tree = detail.tree;
+        if (workId === "honglou_dream") {
+          el("reader-stage").classList.add("is-honglou");
+          el("reader-speaker-name").before(el("reader-cast-stage"));
+        }
 
         const nodes = getNodesMap();
         const rootId = detail.tree.root_node_id || Object.keys(nodes)[0];

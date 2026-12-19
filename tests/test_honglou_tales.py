@@ -79,6 +79,43 @@ def test_every_chapter_has_a_playable_detour_and_a_way_back() -> None:
         )
 
 
+def test_opening_art_tracks_the_characters_in_each_passage() -> None:
+    tree = build_honglou_complete_tree(tree_id="honglou_dream")
+    root = tree.nodes["root"]
+    paragraphs = [line.strip() for line in root.text.splitlines() if line.strip()]
+    for index, paragraph in enumerate(paragraphs):
+        beats = [b for b in root.beats if b.start_paragraph <= index <= b.end_paragraph]
+        assert len(beats) == 1, paragraph[:30]
+    assert root.beats[0].focus_characters == ["贾宝玉", "花袭人"]
+    assert root.beats[1].focus_characters == ["贾宝玉"]
+    assert root.beats[2].focus_characters == ["贾宝玉", "林黛玉"]
+    assert len({b.media.image_url for b in root.beats}) == 8
+    assert root.media.vertical_image_url == root.beats[0].media.vertical_image_url
+    static = Path(__file__).resolve().parents[1] / "webapp"
+    vertical = {b.media.vertical_image_url for b in root.beats if b.media.vertical_image_url}
+    assert len(vertical) == 6
+    for beat in root.beats:
+        assert beat.media.image_url
+        assert (static / beat.media.image_url.lstrip("/")).is_file()
+        if beat.media.vertical_image_url:
+            assert (static / beat.media.vertical_image_url.lstrip("/")).is_file()
+    assert not expand_honglou_tree(tree)
+
+
+def test_saved_opening_gets_new_scenes_unless_director_changed_a_shot() -> None:
+    with patch("pipeline.honglou_art._illustrate_opening", return_value=False):
+        tree = build_honglou_complete_tree(tree_id="honglou_dream")
+    assert len(tree.nodes["root"].beats) == 2
+    custom = tree.model_copy(deep=True)
+    user_media = custom.nodes["root"].beats[1].media
+    user_media.image_url = "/api/runs/preview/media/mine.jpg"
+    user_media.source_mode = "manual_upload"
+    assert not expand_honglou_tree(custom)
+    assert custom.nodes["root"].beats[1].media.image_url == "/api/runs/preview/media/mine.jpg"
+    assert expand_honglou_tree(tree)
+    assert len(tree.nodes["root"].beats) == 8
+
+
 def test_every_prebuilt_route_reaches_a_distinct_ending_without_a_key() -> None:
     tree = build_honglou_complete_tree(tree_id="honglou", source_run_id="preview")
     static = Path(__file__).resolve().parents[1] / "webapp" / "static"

@@ -73,6 +73,24 @@ test("翻页按钮、方向键和正文点击均逐页往返", async (t) => {
   assert.equal(await counter.innerText(), start);
 });
 
+test("观景只展示当前插画，切换铺满和全图后仍能点画面原页返回", async (t) => {
+  const page = await openReader(t, { width: 1304, height: 1224 });
+  await page.locator("#btn-next").click();
+  const before = await page.locator("#dialogue-text").innerText();
+  await page.keyboard.press("h");
+  const art = page.locator("#artwork");
+  const background = art.locator(".bg-layer.active");
+  assert.equal(await art.locator(".vignette").isVisible(), false);
+  assert.equal(await art.locator(".portraits").isVisible(), false);
+  assert.equal(await page.locator("#dialogue-box").isVisible(), false);
+  assert.equal(await background.evaluate((el) => getComputedStyle(el).backgroundSize), "cover");
+  await page.locator("#btn-fit").click();
+  assert.equal(await background.evaluate((el) => getComputedStyle(el).backgroundSize), "contain");
+  await art.click();
+  assert.equal(await page.locator("#dialogue-text").innerText(), before);
+  assert.ok(await page.locator("#btn-next").isVisible());
+});
+
 test("手机长段落不溢出，逐页读到末尾不丢字、不重复", async (t) => {
   const page = await openReader(t, { width: 390, height: 700 });
   const original = source.replace(/\s/g, "");

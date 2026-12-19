@@ -392,6 +392,16 @@ def test_builtin_honglou_dream_studio_bookshelf_preview_and_manuscript_export(tm
     assert len(tree["nodes"]) == 154
     assert tree["nodes"]["node_hl_ch120"]["ending"]["tier"] == "true"
 
+    first = tree["nodes"]["root"]["beats"][0]
+    assert first["media"]["vertical_image_url"].endswith("hl-opening-dawn-tall.webp")
+    replaced = client.post(
+        f"/api/runs/{run_id}/story-tree/nodes/root/media/upload",
+        data={"beat_id": first["beat_id"]},
+        files={"file": ("opening.jpg", b"\xff\xd8\xff\xe0demojpg", "image/jpeg")},
+    )
+    assert replaced.status_code == 200
+    assert replaced.json()["nodes"]["root"]["beats"][0]["media"]["vertical_image_url"] is None
+
     # Walk to Chapter 120 full canon spine & export compiled 40-chapter manuscript (~286k chars)
     client.post(f"/api/runs/{run_id}/story-tree/activate", json={"node_id": "node_hl_ch120"})
     exp = client.get(f"/api/runs/{run_id}/story-tree/export?format=md").json()

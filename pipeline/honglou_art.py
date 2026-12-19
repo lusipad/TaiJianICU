@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from core.models.story_tree import CharacterVisualAnchor, StoryTree
+from core.models.story_tree import CharacterVisualAnchor, StoryBranchNode, StoryNodeMedia, StoryTree, StoryVisualBeat
 
 _THEATER = Path(__file__).resolve().parents[1] / "webapp" / "static" / "theater"
 _PREFIX = "/static/theater/"
@@ -96,6 +96,57 @@ _VARIANTS = (
 )
 
 
+_OPENING = (
+    ("第八十一回", "怡红梦醒", "hl-opening-dawn.webp", ["贾宝玉", "花袭人"]),
+    ("次日起来，也不梳洗", "独祭芙蓉", "hl-scene-81.webp", ["贾宝玉"]),
+    ("宝玉听说，忙将稿子递给她", "花畔改诔", "hl-opening-manuscript.webp", ["贾宝玉", "林黛玉"]),
+    ("且说宝玉从花畔回来", "空院回廊", "hl-opening-corridor.webp", ["贾宝玉", "花袭人"]),
+    ("正说着，忽有丫头来传道", "迎春归宁", "hl-opening-return.webp", ["贾迎春", "王夫人"]),
+    ("于是迎春略整了妆", "紫菱留子", "hl-opening-chess.webp", ["贾迎春", "贾宝玉"]),
+    ("宝玉一路送到园门", "人去洲空", "scene-honglou-ziling.jpg", ["贾宝玉"]),
+    ("王夫人闻报", "病中探望", "hl-opening-sickbed.webp", ["贾宝玉", "林黛玉"]),
+)
+
+
+def _illustrate_opening(node: StoryBranchNode) -> bool:
+    # Only upgrade the bundled two-shot opening, never a director's custom cut.
+    if node.media.image_url != _PREFIX + "hl-scene-81.webp" or node.media.video_url or node.media.vertical_image_url:
+        return False
+    if [b.beat_id for b in node.beats] != ["hl_ch81_b1", "hl_ch81_b2"] or any(
+        b.media.source_mode != "builtin_asset" or b.media.video_url or b.media.vertical_image_url for b in node.beats
+    ):
+        return False
+    paragraphs = [p.strip() for p in node.text.splitlines() if p.strip()]
+    beats: list[StoryVisualBeat] = []
+    for marker, label, filename, cast in _OPENING:
+        start = next((i for i, text in enumerate(paragraphs) if text.startswith(marker)), None)
+        if start is None or (beats and start <= beats[-1].start_paragraph):
+            return False
+        if beats:
+            beats[-1].end_paragraph = start - 1
+        vertical = filename.replace(".webp", "-tall.webp") if filename.startswith("hl-opening-") else None
+        beats.append(
+            StoryVisualBeat(
+                beat_id=f"hl_ch81_{filename.rsplit('.', 1)[0]}",
+                label=label,
+                start_paragraph=start,
+                end_paragraph=len(paragraphs) - 1,
+                focus_characters=cast,
+                media=StoryNodeMedia(
+                    image_url=_PREFIX + filename,
+                    vertical_image_url=_PREFIX + vertical if vertical else None,
+                    image_status="ready",
+                    source_mode="builtin_asset",
+                    image_provider="builtin:imagegen" if filename.endswith(".webp") else "builtin:nano-banana",
+                ),
+            )
+        )
+    node.media.image_url = beats[0].media.image_url
+    node.media.vertical_image_url = beats[0].media.vertical_image_url
+    node.beats = beats
+    return True
+
+
 def apply_honglou_art(tree: StoryTree) -> bool:
     """Upgrade the artwork in saved editions as well as in new trees."""
     assets = {p.name for p in _THEATER.glob("*.webp")}
@@ -124,6 +175,8 @@ def apply_honglou_art(tree: StoryTree) -> bool:
                     media.image_url = _PREFIX + filename
                     media.image_provider = "builtin:imagegen"
                     changed = True
+        if key == "root" and _illustrate_opening(node):
+            changed = True
         if not node.media.music_url:
             parting = ch in {84, 85, 88, 90, 91, 95, 96, 97, 98, 99, 100, 101, 102, 103, 106, 107, 109, 116, 118, 119}
             track = "finale" if node.ending else "parting" if parting else "garden"

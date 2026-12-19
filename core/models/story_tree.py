@@ -34,6 +34,7 @@ class VisualBible(_StrictTreeModel):
 class StoryNodeMedia(_StrictTreeModel):
     image_filename: str | None = None
     image_url: str | None = None
+    vertical_image_url: str | None = None
     music_url: str | None = None
     image_prompt: str = ""
     image_provider: str | None = None

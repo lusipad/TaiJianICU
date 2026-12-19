@@ -1,0 +1,49 @@
+/* The cast belongs with the dialogue. Leave the painted scene uninterrupted. */
+.is-honglou :is(.stage-cast, .cinema-cast-stage) {
+  position: static;
+  display: flex;
+  gap: 4px;
+  opacity: 1;
+}
+.is-honglou :is(.stage-portrait, .cinema-portrait-card) {
+  width: 32px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  opacity: 1;
+  filter: none;
+  transform: none;
+  box-shadow: none;
+}
+.is-honglou :is(.stage-portrait, .cinema-portrait-card) img {
+  object-position: center 28%;
+}
+.is-honglou :is(.stage-portrait, .cinema-portrait-card)::after,
+.is-honglou :is(.stage-portrait-meta, .cinema-portrait-meta, .stage-speaker-rule, .cinema-speaker-line) {
+  display: none;
+}
+.is-honglou :is(.stage-vignette, .cinema-vignette) {
+  background: linear-gradient(#07110f8a, transparent 17%, transparent 66%, #08100e80);
+}
+.is-honglou :is(.stage-backdrop, .cinema-media-layer) img {
+  animation: none;
+  transform: none;
+}
+.is-honglou.is-hud-hidden :is(
+  .stage-grain, .stage-vignette, .stage-atmosphere, .stage-toast, .stage-title-card,
+  .cinema-film-grain, .cinema-vignette, .cinema-atmosphere-canvas, .cinema-toast, .cinema-title-card
+) {
+  visibility: hidden;
+}
+.is-honglou.is-hud-hidden :is(.stage-restore-hud, .cinema-restore-hud-btn) {
+  animation: honglou-fade 2.5s forwards;
+}
+.is-honglou.is-hud-hidden :is(.stage-restore-hud, .cinema-restore-hud-btn):is(:hover, :focus-visible) {
+  animation: none;
+}
+@keyframes honglou-fade {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (max-width: 720px) {
+  .is-honglou :is(.stage-cast, .cinema-cast-stage) { display: none; }
+}

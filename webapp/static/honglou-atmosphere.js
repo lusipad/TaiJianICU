@@ -113,9 +113,10 @@
     ctx.globalAlpha = 1;
   }
 
-  window.honglouAtmosphere = function (canvas, node, enabled = true) {
+  window.honglouAtmosphere = function (canvas, node, enabled = true, media) {
     if (!canvas) return;
-    const kind = enabled && node && node.ambience_preset !== "silent" ? season(node) : null;
+    const indoors = /hl-opening-(dawn|return|chess|sickbed)\.webp$/.test(media?.image_url || "");
+    const kind = enabled && !indoors && node && node.ambience_preset !== "silent" ? season(node) : null;
     const old = layers.get(canvas);
     if (old?.kind === kind) return;
     old?.stop();

@@ -812,7 +812,7 @@
     if (backdrop) {
       backdrop.classList.toggle("is-motion-on", theaterState.motionEnabled);
       const media = activeBeat?.media?.video_url || activeBeat?.media?.image_url ? activeBeat.media : activeNode.media || {};
-      const key = `${media.video_url || ""}|${media.image_url || ""}|${theaterState.soundEnabled}`;
+      const key = `${media.video_url || ""}|${media.image_url || ""}|${media.vertical_image_url || ""}|${theaterState.soundEnabled}`;
       if (key !== theaterState.lastBackdropKey) {
         theaterState.lastBackdropKey = key;
         if (media.video_url) {
@@ -820,7 +820,10 @@
             theaterState.soundEnabled ? "" : "muted"
           } playsinline poster="${esc(media.image_url || activeNode.media?.image_url || "")}"></video>`;
         } else if (media.image_url) {
-          backdrop.innerHTML = `<img src="${esc(media.image_url)}" alt="${esc(activeNode.title)}" />`;
+          const img = `<img src="${esc(media.image_url)}" alt="${esc(activeNode.title)}" />`;
+          backdrop.innerHTML = media.vertical_image_url
+            ? `<picture><source media="(max-aspect-ratio: 4/5)" srcset="${esc(media.vertical_image_url)}">${img}</picture>`
+            : img;
         } else {
           backdrop.innerHTML = "";
         }
@@ -836,7 +839,7 @@
       const { speaker, mentioned } = detectSpeaker(currentParagraph, anchors);
       const cast = activeBeat?.focus_characters || [];
       const focusNames = [
-        ...(activeNode.grants_flags?.length ? cast : []),
+        ...(activeNode.grants_flags?.length || activeBeat?.beat_id?.startsWith("hl_ch81_") ? cast : []),
         ...(speaker ? [speaker] : []),
         ...mentioned,
         ...cast,
@@ -2111,14 +2114,24 @@
     shell.classList.remove("hidden");
     shell.classList.toggle("is-drawer-open", theaterState.drawerOpen);
     shell.classList.toggle("is-hud-hidden", theaterState.hudHidden);
+    if (theaterState.hudHidden) stopAutoPlay();
     empty?.classList.add("hidden");
     const activeNode = tree.nodes[tree.active_node_id];
     const canvas = el("theater-atmosphere");
-    if (tree.tree_id.includes("honglou_dream")) {
+    const illustrated = tree.tree_id.includes("honglou_dream");
+    if (illustrated !== shell.classList.contains("is-honglou")) {
+      shell.classList.toggle("is-honglou", illustrated);
+      const cast = el("theater-cast-stage");
+      if (illustrated) el("theater-speaker-name").before(cast);
+      else shell.querySelector(".cinema-hud-stack").before(cast);
+    }
+    const { activeBeat, currentParagraph } = renderDialogueStage(tree, activeNode, { animateType });
+    if (illustrated) {
       window.cancelAnimationFrame(theaterState.rainRaf);
       theaterState.rainRaf = null;
       const ending = resolveTheaterEnding(activeNode);
-      window.honglouAtmosphere?.(canvas, ending ? { ...activeNode, ending } : activeNode, onTheaterPage && theaterState.motionEnabled);
+      window.honglouAtmosphere?.(canvas, ending ? { ...activeNode, ending } : activeNode,
+        onTheaterPage && theaterState.motionEnabled && !theaterState.hudHidden, activeBeat?.media);
     } else {
       window.honglouAtmosphere?.(canvas, null, false);
       startAtmosphereCanvas();
@@ -2128,7 +2141,6 @@
     // Sync Web Audio ambient preset to current scene
     window.theaterAudio?.setPreset(activeNode.ambience_preset || "rain_night", activeNode.media?.music_url);
 
-    const { activeBeat, currentParagraph } = renderDialogueStage(tree, activeNode, { animateType });
     renderBackdropAndCast(tree, activeNode, activeBeat, currentParagraph);
     renderHudAndSiblings(tree, activeNode);
     renderChoicesOverlay(tree, activeNode);
@@ -3898,7 +3910,8 @@
         return;
       }
       if (event.key === "h" || event.key === "H") {
-        if (!anyModalOpen()) {
+        if (!anyModalOpen() && theaterState.viewMode !== "writer") {
+          theaterState.drawerOpen = false;
           theaterState.hudHidden = !theaterState.hudHidden;
           renderTheater();
         }

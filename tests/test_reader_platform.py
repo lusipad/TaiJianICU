@@ -192,6 +192,8 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert "data:image/webp;base64," in hl_export_resp.text
     assert "honglouAtmosphere" in hl_export_resp.text
     assert "hl-ending-book-81.webp" in hl_export_resp.text
+    assert "hl-opening-dawn-tall.webp" in hl_export_resp.text
+    assert "hl-opening-manuscript.webp" in hl_export_resp.text
     assert "portrait-hl-sheyue-thread.webp" in hl_export_resp.text
     assert "portrait-hl-sheyue-pose.webp" not in hl_export_resp.text
 
