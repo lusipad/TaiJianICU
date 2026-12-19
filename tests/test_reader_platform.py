@@ -138,7 +138,7 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
         assert interlude["choices"][0]["child_node_ids"] == [expected_target]
     assert len(hl_tree["nodes"]["node_hl_ch97"]["butterfly_echoes"]) >= 1
     assert len(hl_tree["nodes"]["node_hl_ch116"]["butterfly_echoes"]) >= 4
-    assert len(hl_tree["visual_bible"]["character_anchors"]) == 6
+    assert len(hl_tree["visual_bible"]["character_anchors"]) == 65
     for asset_name in (
         "scene-honglou-xiaoxiang.jpg",
         "scene-honglou-ziling.jpg",
@@ -175,7 +175,7 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
         url = hl_tree["nodes"][nid]["media"]["image_url"]
         assert url
         main_scene_urls.append(url)
-    assert len(set(main_scene_urls)) == 17
+    assert len(set(main_scene_urls)) == 40
     for idx in range(1, len(main_scene_urls)):
         assert main_scene_urls[idx] != main_scene_urls[idx - 1], (
             f"Consecutive chapters {80 + idx} and {81 + idx} share backdrop {main_scene_urls[idx]}"
@@ -188,6 +188,12 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert "雀裘余线" in hl_export_resp.text
     assert "node_hl_tale_105_c" in hl_export_resp.text
     assert "node_hl_interlude_119" in hl_export_resp.text
+    assert "data:audio/mpeg;base64," in hl_export_resp.text
+    assert "data:image/webp;base64," in hl_export_resp.text
+    assert "honglouAtmosphere" in hl_export_resp.text
+    assert "hl-ending-book-81.webp" in hl_export_resp.text
+    assert "portrait-hl-sheyue-thread.webp" in hl_export_resp.text
+    assert "portrait-hl-sheyue-pose.webp" not in hl_export_resp.text
 
     # Sanitized work detail
     detail_resp = client.get("/api/reader/works/sample_novel")

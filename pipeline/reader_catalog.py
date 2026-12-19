@@ -117,6 +117,7 @@ def _sanitize_media_object(work_id: str, media: StoryNodeMedia) -> StoryNodeMedi
         update={
             "image_filename": safe_img_name,
             "image_url": sanitize_reader_media_url(work_id, media.image_url, safe_img_name),
+            "music_url": sanitize_reader_media_url(work_id, media.music_url),
             "image_error": None,
             "video_filename": safe_vid_name,
             "video_url": sanitize_reader_media_url(work_id, media.video_url, safe_vid_name),
@@ -156,6 +157,14 @@ def sanitize_story_tree_for_reader(work_id: str, tree: StoryTree) -> StoryTree:
 
     clean_nodes: dict[str, StoryBranchNode] = {}
     for node_id, node in sanitized.nodes.items():
+        for ending in [node.ending, *node.ending_variants]:
+            if ending:
+                ending.image_url = sanitize_reader_media_url(work_id, ending.image_url)
+        node.portrait_overrides = {
+            name: url
+            for name, raw in node.portrait_overrides.items()
+            if (url := sanitize_reader_media_url(work_id, raw))
+        }
         clean_beats = [
             beat.model_copy(update={"media": _sanitize_media_object(work_id, beat.media)})
             for beat in node.beats

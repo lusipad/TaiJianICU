@@ -4,6 +4,56 @@ from unittest.mock import patch
 from pipeline.honglou_theater_script import build_honglou_complete_tree, expand_honglou_tree
 
 
+def test_illustrated_edition_has_unique_art_and_matching_cast() -> None:
+    tree = build_honglou_complete_tree(tree_id="honglou_dream")
+    static = Path(__file__).resolve().parents[1] / "webapp" / "static"
+    cast = {anchor.name: anchor.portrait_url for anchor in tree.visual_bible.character_anchors}
+    assert {
+        "林黛玉",
+        "薛宝钗",
+        "贾元春",
+        "贾迎春",
+        "贾探春",
+        "贾惜春",
+        "史湘云",
+        "妙玉",
+        "王熙凤",
+        "贾巧姐",
+        "李纨",
+        "秦可卿",
+    } <= cast.keys()
+    assert len(cast) == len(set(cast.values())) == 65
+    opening = tree.nodes["node_hl_interlude_81"]
+    assert opening.portrait_overrides["麝月"].endswith("/portrait-hl-sheyue-thread.webp")
+    assert opening.beats[0].focus_characters == ["麝月", "花袭人"]
+    scenes = set()
+    endings = set()
+    portraits = set(cast.values())
+    music = set()
+    for node in tree.nodes.values():
+        scenes.add(node.media.image_url)
+        music.add(node.media.music_url)
+        assert node.beats[0].media.image_url == node.media.image_url
+        for beat in node.beats:
+            assert set(beat.focus_characters) <= cast.keys()
+        assert node.portrait_overrides.keys() <= cast.keys()
+        portraits.update(node.portrait_overrides.values())
+        for ending in [node.ending, *node.ending_variants]:
+            if ending:
+                endings.add(ending.image_url)
+        for choice in node.choices:
+            if choice.child_node_ids:
+                assert choice.preview_image_url == tree.nodes[choice.child_node_ids[0]].media.image_url
+    assert len(scenes) == 154
+    assert len(endings) == 70
+    assert scenes.isdisjoint(endings)
+    assert len(portraits) == 89
+    assert len(music) == 3
+    for url in scenes | endings | portraits | music:
+        assert url and url.startswith("/static/theater/")
+        assert 10_000 < (static / url.removeprefix("/static/")).stat().st_size <= 1.2 * 1024 * 1024
+
+
 def test_every_chapter_has_a_playable_detour_and_a_way_back() -> None:
     tree = build_honglou_complete_tree(tree_id="honglou", source_run_id="preview")
     spine = tree.path_to("node_hl_ch120")
@@ -119,6 +169,7 @@ def test_upgrade_preserves_saved_edits_and_reader_branches() -> None:
     assert len(tree.nodes) == 44
     root = tree.nodes["root"]
     root.text = "保留读者校订"
+    root.media.image_url = "/api/runs/preview/media/custom.png"
     root.choices[-1].child_node_ids.append("custom")
     tree.nodes["custom"] = root.model_copy(update={"node_id": "custom", "parent_id": "root"})
     tree.active_node_id = "custom"
@@ -126,6 +177,8 @@ def test_upgrade_preserves_saved_edits_and_reader_branches() -> None:
     assert not expand_honglou_tree(tree)
     assert tree.active_node_id == "custom"
     assert tree.nodes["root"].text == "保留读者校订"
+    assert tree.nodes["root"].media.image_url == "/api/runs/preview/media/custom.png"
+    assert tree.nodes["node_hl_ch82"].media.image_url == "/static/theater/hl-scene-82.webp"
     assert tree.nodes["root"].choices[-1].child_node_ids == ["custom"]
     assert len(tree.nodes) == 155
     assert len(tree.fate_flags) == 39

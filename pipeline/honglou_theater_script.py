@@ -20,6 +20,7 @@ from core.models.story_tree import (
     StoryVisualBeat,
     VisualBible,
 )
+from pipeline.honglou_art import apply_honglou_art
 from pipeline.honglou_fall import TALES as FALL
 from pipeline.honglou_farewell import TALES as FAREWELL
 from pipeline.honglou_garden import TALES as GARDEN
@@ -93,41 +94,41 @@ _CHAPTER_VISUAL_MAP: dict[int, tuple[str, str, list[str], tuple[str, str] | None
     82: ("/static/theater/scene-honglou-yaolu.jpg", "rain_night", ["林黛玉", "贾宝玉"], ("/static/theater/scene-honglou-yihong.jpg", "下段 · 空庭院一令裁人")),
     83: ("/static/theater/scene-honglou-ledger.jpg", "teahouse_ember", ["王熙凤", "贾探春"], ("/static/theater/scene-honglou-xiaoxiang.jpg", "下段 · 锁芳园孤客闻秋")),
     84: ("/static/theater/scene-honglou-sunhouse.jpg", "teahouse_ember", ["贾迎春", "贾宝玉"], ("/static/theater/scene-honglou-ledger.jpg", "下段 · 检旧账强亲索银")),
-    85: ("/static/theater/scene-honglou-midautumn.jpg", "river_fog", ["贾宝玉", "林黛玉"], ("/static/theater/scene-honglou-ziling.jpg", "下段 · 封绣户画苑收春")),
-    86: ("/static/theater/scene-honglou-ziling.jpg", "river_fog", ["薛宝钗", "贾宝玉"], ("/static/theater/scene-honglou-yaolu.jpg", "下段 · 护病姝冷阁调养")),
-    87: ("/static/theater/scene-honglou-xiaoxiang.jpg", "rain_night", ["林黛玉", "薛宝钗"], None),
-    88: ("/static/theater/scene-honglou-sunhouse.jpg", "teahouse_ember", ["薛宝钗", "贾迎春"], ("/static/theater/scene-honglou-ziling.jpg", "下段 · 返莲邦诗魂辞尘")),
-    89: ("/static/theater/scene-honglou-yihong.jpg", "teahouse_ember", ["贾宝玉", "林黛玉"], ("/static/theater/scene-honglou-yaolu.jpg", "下段 · 闻暗许病客惊心")),
+    85: ("/static/theater/scene-honglou-midautumn.jpg", "river_fog", ["贾迎春", "贾惜春"], ("/static/theater/scene-honglou-ziling.jpg", "下段 · 封绣户画苑收春")),
+    86: ("/static/theater/scene-honglou-ziling.jpg", "river_fog", ["薛宝钗", "香菱"], ("/static/theater/scene-honglou-yaolu.jpg", "下段 · 护病姝冷阁调养")),
+    87: ("/static/theater/scene-honglou-xiaoxiang.jpg", "rain_night", ["香菱", "臻儿"], None),
+    88: ("/static/theater/scene-honglou-sunhouse.jpg", "teahouse_ember", ["薛宝钗", "香菱"], ("/static/theater/scene-honglou-ziling.jpg", "下段 · 返莲邦诗魂辞尘")),
+    89: ("/static/theater/scene-honglou-yihong.jpg", "teahouse_ember", ["贾母", "林黛玉"], ("/static/theater/scene-honglou-yaolu.jpg", "下段 · 闻暗许病客惊心")),
     90: ("/static/theater/scene-honglou-taixu.jpg", "river_fog", ["贾宝玉", "林黛玉"], None),
-    91: ("/static/theater/scene-honglou-palace.jpg", "dawn_tension", ["贾探春", "王熙凤"], None),
+    91: ("/static/theater/scene-honglou-palace.jpg", "dawn_tension", ["贾元春", "贾政"], None),
     92: ("/static/theater/scene-honglou-ledger.jpg", "teahouse_ember", ["王熙凤", "贾探春"], None),
-    93: ("/static/theater/scene-honglou-yihong.jpg", "teahouse_ember", ["王熙凤", "贾宝玉"], None),
-    94: ("/static/theater/scene-honglou-nunnery.jpg", "river_fog", ["贾探春", "贾宝玉"], None),
-    95: ("/static/theater/scene-honglou-mourning.jpg", "dawn_tension", ["贾宝玉", "王熙凤"], None),
+    93: ("/static/theater/scene-honglou-yihong.jpg", "teahouse_ember", ["贾政", "贾琏"], None),
+    94: ("/static/theater/scene-honglou-nunnery.jpg", "river_fog", ["贾惜春", "贾母"], None),
+    95: ("/static/theater/scene-honglou-mourning.jpg", "dawn_tension", ["贾母", "金鸳鸯"], None),
     96: ("/static/theater/scene-honglou-ledger.jpg", "teahouse_ember", ["王熙凤", "贾探春"], None),
     97: ("/static/theater/scene-honglou-raid.jpg", "rain_night", ["王熙凤", "贾宝玉"], None),
-    98: ("/static/theater/scene-honglou-sunhouse.jpg", "rain_night", ["王熙凤", "薛宝钗"], None),
-    99: ("/static/theater/scene-honglou-ruins.jpg", "river_fog", ["王熙凤", "贾探春"], None),
-    100: ("/static/theater/scene-honglou-harbor.jpg", "river_fog", ["贾探春", "贾宝玉"], None),
-    101: ("/static/theater/scene-honglou-yaolu.jpg", "rain_night", ["林黛玉", "贾宝玉"], None),
+    98: ("/static/theater/scene-honglou-sunhouse.jpg", "rain_night", ["王熙凤", "贾琏"], None),
+    99: ("/static/theater/scene-honglou-ruins.jpg", "river_fog", ["贾巧姐", "刘姥姥"], None),
+    100: ("/static/theater/scene-honglou-harbor.jpg", "river_fog", ["贾探春", "侍书"], None),
+    101: ("/static/theater/scene-honglou-yaolu.jpg", "rain_night", ["贾政", "林黛玉"], None),
     102: ("/static/theater/scene-honglou-xiaoxiang.jpg", "rain_night", ["林黛玉", "贾宝玉"], None),
     103: ("/static/theater/scene-honglou-furong.jpg", "rain_night", ["贾宝玉", "林黛玉"], None),
     104: ("/static/theater/scene-honglou-wedding.jpg", "teahouse_ember", ["薛宝钗", "贾宝玉"], None),
     105: ("/static/theater/scene-honglou-yihong.jpg", "teahouse_ember", ["薛宝钗", "贾宝玉"], None),
-    106: ("/static/theater/scene-honglou-mourning.jpg", "river_fog", ["王熙凤", "薛宝钗"], None),
-    107: ("/static/theater/scene-honglou-nunnery.jpg", "rain_night", ["贾宝玉", "薛宝钗"], None),
-    108: ("/static/theater/scene-honglou-midautumn.jpg", "river_fog", ["贾宝玉", "薛宝钗"], None),
-    109: ("/static/theater/scene-honglou-nunnery.jpg", "river_fog", ["贾宝玉", "贾探春"], None),
-    110: ("/static/theater/scene-honglou-ziling.jpg", "teahouse_ember", ["贾宝玉", "薛宝钗"], None),
+    106: ("/static/theater/scene-honglou-mourning.jpg", "river_fog", ["王熙凤", "贾巧姐"], None),
+    107: ("/static/theater/scene-honglou-nunnery.jpg", "rain_night", ["妙玉", "刘姥姥"], None),
+    108: ("/static/theater/scene-honglou-midautumn.jpg", "river_fog", ["史湘云", "贾宝玉"], None),
+    109: ("/static/theater/scene-honglou-nunnery.jpg", "river_fog", ["贾惜春", "慧忍"], None),
+    110: ("/static/theater/scene-honglou-ziling.jpg", "teahouse_ember", ["花袭人", "蒋玉菡"], None),
     111: ("/static/theater/scene-honglou-harbor.jpg", "river_fog", ["贾探春", "贾宝玉"], None),
-    112: ("/static/theater/scene-honglou-wedding.jpg", "teahouse_ember", ["薛宝钗", "贾宝玉"], None),
-    113: ("/static/theater/scene-honglou-palace.jpg", "dawn_tension", ["薛宝钗", "贾宝玉"], None),
+    112: ("/static/theater/scene-honglou-wedding.jpg", "teahouse_ember", ["薛宝钗", "薛姨妈"], None),
+    113: ("/static/theater/scene-honglou-palace.jpg", "dawn_tension", ["贾兰", "李纨"], None),
     114: ("/static/theater/scene-honglou-taixu.jpg", "river_fog", ["贾宝玉", "林黛玉"], None),
     115: ("/static/theater/scene-honglou-raid.jpg", "dawn_tension", ["贾宝玉", "薛宝钗"], None),
     116: ("/static/theater/scene-honglou-ruins.jpg", "river_fog", ["贾宝玉", "林黛玉"], ("/static/theater/scene-honglou-furong.jpg", "下段 · 临沁芳顽石辞花")),
     117: ("/static/theater/scene-honglou-taixu.jpg", "river_fog", ["贾宝玉", "林黛玉"], None),
     118: ("/static/theater/scene-honglou-yihong.jpg", "teahouse_ember", ["贾宝玉", "薛宝钗"], None),
-    119: ("/static/theater/scene-honglou-mourning.jpg", "dawn_tension", ["贾宝玉", "薛宝钗"], None),
+    119: ("/static/theater/scene-honglou-mourning.jpg", "dawn_tension", ["贾政", "贾宝玉"], None),
     120: ("/static/theater/scene-honglou-snow.jpg", "dawn_tension", ["贾宝玉", "林黛玉"], None),
 }
 
@@ -373,7 +374,7 @@ def _tale_endings() -> list[StoryEndingVariant]:
 def expand_honglou_tree(tree: StoryTree) -> bool:
     """Add the side stories to a new or saved 44-scene edition, retaining custom nodes and edits."""
     if "node_hl_interlude_81" in tree.nodes:
-        return False
+        return apply_honglou_art(tree)
     tales = {**GARDEN, **FALL, **FAREWELL, **SURVIVORS, **STONE}
     finale = tree.nodes["node_hl_ch120"]
     for variant in finale.ending_variants:
@@ -448,6 +449,7 @@ def expand_honglou_tree(tree: StoryTree) -> bool:
     finale.branch_label = f"返青埂顽石完劫 · {1 + len(finale.ending_variants)} 重动态结局"
     if finale.ending:
         finale.ending.unlock_summary = "读到第一百二十回，未触发另册结局"
+    apply_honglou_art(tree)
     return True
 
 

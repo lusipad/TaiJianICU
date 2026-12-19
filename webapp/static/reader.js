@@ -268,6 +268,17 @@
     王熙凤: ["王熙凤", "凤姐", "凤姐儿", "熙凤", "凤奶奶", "凤丫头"],
     贾探春: ["贾探春", "探春", "三姑娘"],
     贾迎春: ["贾迎春", "迎春", "二姑娘"],
+    贾母: ["贾母", "老太太", "老祖宗"],
+    贾元春: ["贾元春", "元春", "元妃", "大姐姐"],
+    贾惜春: ["贾惜春", "惜春", "四姑娘"],
+    贾巧姐: ["贾巧姐", "巧姐", "巧儿"],
+    贾环: ["贾环", "环儿", "环三爷"],
+    贾琏: ["贾琏", "琏二爷"],
+    史湘云: ["史湘云", "湘云", "云妹妹", "云丫头"],
+    王夫人: ["王夫人", "二太太"],
+    王嬷嬷: ["王嬷嬷"],
+    刘姥姥: ["刘姥姥", "姥姥"],
+    香菱: ["香菱", "英莲", "甄英莲"],
   };
 
   function getAnchorAliases(name) {
@@ -1199,10 +1210,12 @@
       }
 
       const { speaker, mentioned } = detectSpeaker(currentParagraph, anchors);
+      const cast = activeBeat?.focus_characters || [];
       const focusNames = [
+        ...(node.grants_flags?.length ? cast : []),
         ...(speaker ? [speaker] : []),
         ...mentioned,
-        ...(activeBeat?.focus_characters || []),
+        ...cast,
       ];
 
       const visibleAnchors = [];
@@ -1223,14 +1236,15 @@
       const relMap = new Map((node.relationships || []).map((r) => [r.character_name, r]));
       castStage.innerHTML = visibleAnchors
         .map((anchor) => {
-          const isSpeaking = speaker ? anchor.name === speaker : visibleAnchors.length === 1;
+          const isSpeaking = visibleAnchors.some((a) => a.name === speaker) ? anchor.name === speaker : visibleAnchors[0] === anchor;
           const rel = relMap.get(anchor.name);
           const trustVal = rel ? Number(rel.trust || 0) + Number(state.trustOffsets[anchor.name] || 0) : null;
           const sub = rel
             ? `${rel.mood} · 信任 ${trustVal >= 0 ? "+" : ""}${trustVal}`
             : (anchor.color_accent || "").slice(0, 18);
-          const visual = anchor.portrait_url
-            ? `<img src="${esc(anchor.portrait_url)}" alt="${esc(anchor.name)}" />`
+          const portrait = node.portrait_overrides?.[anchor.name] || anchor.portrait_url;
+          const visual = portrait
+            ? `<img src="${esc(portrait)}" alt="${esc(anchor.name)}" />`
             : `<div class="stage-portrait-fallback">${esc((anchor.name || "角").slice(0, 1))}</div>`;
           return `
             <div class="stage-portrait${isSpeaking ? " is-speaking" : ""}">
@@ -1270,7 +1284,8 @@
       const presetLabel = AMBIENCE_LABELS[preset] || "雨夜";
       const soundBtn = el("reader-btn-sound");
       if (soundBtn) {
-        soundBtn.textContent = state.soundEnabled ? `🔊 ${presetLabel}` : "🔇 氛围音";
+        const soundLabel = node.media?.music_url ? "配乐" : "氛围音";
+        soundBtn.textContent = state.soundEnabled ? `🔊 ${node.media?.music_url ? soundLabel : presetLabel}` : `🔇 ${soundLabel}`;
         soundBtn.classList.toggle("is-active", state.soundEnabled);
       }
 
@@ -2593,9 +2608,10 @@
         : "";
 
       card.innerHTML = `
-        <span class="ending-tier-pill">${esc(ending.ending_code || tierLabel)}</span>
+        <span class="ending-tier-pill">${esc(ending.image_url ? node.chapter_subtitle : ending.ending_code || tierLabel)}</span>
         <div class="stage-title-card-rule" aria-hidden="true"></div>
         <h2>${esc(ending.title)}</h2>
+        ${ending.image_url ? `<img class="ending-illustration" src="${esc(ending.image_url)}" alt="${esc(ending.title)}" />` : ""}
         <p class="ending-epilogue">${esc(ending.epilogue || node.summary || "")}</p>
         ${ending.unlock_summary ? `<p class="stage-overlay-sub" style="margin:0;">达成条件：${esc(ending.unlock_summary)}</p>` : ""}
         ${fateSummaryHtml}
@@ -2640,7 +2656,11 @@
       const stage = el("reader-stage");
       stage?.classList.toggle("is-hud-hidden", state.hudHidden);
 
-      window.theaterAudio?.setPreset(node.ambience_preset || "rain_night");
+      window.theaterAudio?.setPreset(node.ambience_preset || "rain_night", node.media?.music_url);
+      if (state.workId === "honglou_dream") {
+        const ending = resolveEffectiveEnding(node);
+        window.honglouAtmosphere?.(el("reader-atmosphere"), ending ? { ...node, ending } : node, state.motionEnabled);
+      }
 
       const { activeBeat, currentParagraph } = renderDialogue(node, { animateType });
       renderBackdropAndCast(node, activeBeat, currentParagraph);
@@ -3153,7 +3173,7 @@
         const startBeat = !startFresh && saved?.currentNodeId === startNodeId ? saved.beatIndex : 0;
 
         bootScreen?.classList.add("hidden");
-        startAtmosphereCanvas();
+        if (workId !== "honglou_dream") startAtmosphereCanvas();
         enterNode(startNodeId, { beatIndex: startBeat, showCeremony: true, animateType: true });
 
         if (!startFresh && saved && saved.currentNodeId && saved.currentNodeId !== rootId) {
@@ -3250,7 +3270,7 @@
       window.theaterAudio?.setEnabled(state.soundEnabled, preset);
       render();
       if (state.soundEnabled) {
-        showToast(`已开启沉浸环境声景（${AMBIENCE_LABELS[preset] || "雨夜"}）`, "ok", 2800);
+        showToast(getCurrentNode()?.media?.music_url ? "已开启随剧情切换的配乐" : `已开启沉浸环境声景（${AMBIENCE_LABELS[preset] || "雨夜"}）`, "ok", 2800);
       }
     });
 

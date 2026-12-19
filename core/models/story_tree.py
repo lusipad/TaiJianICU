@@ -34,6 +34,7 @@ class VisualBible(_StrictTreeModel):
 class StoryNodeMedia(_StrictTreeModel):
     image_filename: str | None = None
     image_url: str | None = None
+    music_url: str | None = None
     image_prompt: str = ""
     image_provider: str | None = None
     image_is_placeholder: bool = False
@@ -82,17 +83,14 @@ class StoryClueItem(_StrictTreeModel):
 class StoryEndingInfo(_StrictTreeModel):
     ending_code: str
     title: str
+    image_url: str | None = None
     tier: Literal["true", "good", "normal", "bad"] = "normal"
     epilogue: str = ""
     unlock_summary: str = ""
 
 
-class StoryEndingVariant(_StrictTreeModel):
-    ending_code: str
-    title: str
+class StoryEndingVariant(StoryEndingInfo):
     tier: Literal["true", "good", "normal", "bad"] = "good"
-    epilogue: str = ""
-    unlock_summary: str = ""
     required_flags: list[str] = Field(default_factory=list)
     any_flags: list[str] = Field(default_factory=list)
     min_flags: int = 0
@@ -162,6 +160,7 @@ class StoryBranchNode(_StrictTreeModel):
     error_message: str | None = None
     source_run_id: str | None = None
     relationships: list[StoryRelationshipState] = Field(default_factory=list)
+    portrait_overrides: dict[str, str] = Field(default_factory=dict)
     clues: list[StoryClueItem] = Field(default_factory=list)
     consequence_notices: list[str] = Field(default_factory=list)
     grants_flags: list[str] = Field(default_factory=list)

@@ -5,6 +5,10 @@
       this.masterGain = null;
       this.ambienceNodes = [];
       this.musicTimer = null;
+      this.score = new Audio();
+      this.score.loop = true;
+      this.score.volume = 0.27;
+      this.scoreUrl = "";
       this.enabled = false;
       this.preset = "rain_night";
       this.ttsEnabled = false;
@@ -35,15 +39,18 @@
       this.startAmbience(this.preset);
     }
 
-    setPreset(preset) {
-      if (!preset || preset === this.preset) return;
+    setPreset(preset, scoreUrl = "") {
+      if (!preset || (preset === this.preset && scoreUrl === this.scoreUrl)) return;
       this.preset = preset;
+      if (scoreUrl && scoreUrl === this.scoreUrl) return;
+      this.scoreUrl = scoreUrl;
       if (this.enabled) {
         this.startAmbience(preset);
       }
     }
 
     stopAmbience() {
+      this.score.pause();
       if (this.musicTimer) {
         window.clearInterval(this.musicTimer);
         this.musicTimer = null;
@@ -65,6 +72,11 @@
     startAmbience(preset = "rain_night") {
       this.stopAmbience();
       if (!this.enabled || preset === "silent") return;
+      if (this.scoreUrl) {
+        if (this.score.getAttribute("src") !== this.scoreUrl) this.score.src = this.scoreUrl;
+        this.score.play().catch(() => {});
+        return;
+      }
       const ctx = this.ensureContext();
       if (!ctx || !this.masterGain) return;
 

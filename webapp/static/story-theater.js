@@ -489,6 +489,17 @@
     王熙凤: ["王熙凤", "凤姐", "凤姐儿", "熙凤", "凤奶奶", "凤丫头"],
     贾探春: ["贾探春", "探春", "三姑娘"],
     贾迎春: ["贾迎春", "迎春", "二姑娘"],
+    贾母: ["贾母", "老太太", "老祖宗"],
+    贾元春: ["贾元春", "元春", "元妃", "大姐姐"],
+    贾惜春: ["贾惜春", "惜春", "四姑娘"],
+    贾巧姐: ["贾巧姐", "巧姐", "巧儿"],
+    贾环: ["贾环", "环儿", "环三爷"],
+    贾琏: ["贾琏", "琏二爷"],
+    史湘云: ["史湘云", "湘云", "云妹妹", "云丫头"],
+    王夫人: ["王夫人", "二太太"],
+    王嬷嬷: ["王嬷嬷"],
+    刘姥姥: ["刘姥姥", "姥姥"],
+    香菱: ["香菱", "英莲", "甄英莲"],
   };
 
   function getAnchorAliases(name) {
@@ -823,11 +834,13 @@
     if (castStage) {
       const anchors = tree.visual_bible?.character_anchors || [];
       const { speaker, mentioned } = detectSpeaker(currentParagraph, anchors);
+      const cast = activeBeat?.focus_characters || [];
       const focusNames = [
+        ...(activeNode.grants_flags?.length ? cast : []),
         ...(speaker ? [speaker] : []),
         ...mentioned,
-        ...(activeBeat?.focus_characters || []),
-        ...anchors.slice(0, 2).map((a) => a.name),
+        ...cast,
+        ...(!tree.tree_id.includes("honglou_dream") ? anchors.slice(0, 2).map((a) => a.name) : []),
       ];
 
       const visibleAnchors = [];
@@ -836,7 +849,6 @@
         if (found && !visibleAnchors.includes(found)) visibleAnchors.push(found);
         if (visibleAnchors.length === 2) break;
       }
-      if (!visibleAnchors.length && anchors.length) visibleAnchors.push(...anchors.slice(0, 2));
 
       if (theaterState.readMode === "full") {
         castStage.innerHTML = "";
@@ -844,11 +856,12 @@
         const relMap = new Map((activeNode.relationships || []).map((r) => [r.character_name, r]));
         castStage.innerHTML = visibleAnchors
           .map((anchor) => {
-            const isSpeaking = speaker ? anchor.name === speaker : visibleAnchors[0] === anchor;
+            const isSpeaking = visibleAnchors.some((a) => a.name === speaker) ? anchor.name === speaker : visibleAnchors[0] === anchor;
             const rel = relMap.get(anchor.name);
             const sub = rel ? `${rel.mood} · 信任 ${rel.trust >= 0 ? "+" : ""}${rel.trust}` : (anchor.color_accent || "").slice(0, 20);
-            const visual = anchor.portrait_url
-              ? `<img src="${esc(anchor.portrait_url)}" alt="${esc(anchor.name)}" />`
+            const portrait = activeNode.portrait_overrides?.[anchor.name] || anchor.portrait_url;
+            const visual = portrait
+              ? `<img src="${esc(portrait)}" alt="${esc(anchor.name)}" />`
               : `<div class="cinema-portrait-fallback">${esc((anchor.name || "角").slice(0, 1))}</div>`;
             return `
               <div class="cinema-portrait-card${isSpeaking ? " is-speaking" : ""}">
@@ -884,7 +897,8 @@
     const soundBtn = el("theater-toggle-sound");
     if (soundBtn) {
       soundBtn.textContent = theaterState.soundEnabled ? "🔊" : "🔇";
-      soundBtn.title = theaterState.soundEnabled ? "环境声场：开（点击静音）" : "环境声场：关（点击开启）";
+      const label = activeNode.media?.music_url ? "剧情配乐" : "环境声场";
+      soundBtn.title = label + (theaterState.soundEnabled ? "已开启（点击静音）" : "已关闭（点击开启）");
       soundBtn.classList.toggle("is-active", theaterState.soundEnabled);
     }
     const ttsBtn = el("theater-toggle-tts");
@@ -1424,9 +1438,10 @@
       : "";
 
     card.innerHTML = `
-      <p class="cinema-overlay-kicker">${esc(ending.ending_code)}</p>
+      <p class="cinema-overlay-kicker">${esc(ending.image_url ? activeNode.chapter_subtitle : ending.ending_code)}</p>
       <div class="cinema-title-card-rule"></div>
       <h2>${esc(ending.title)}</h2>
+      ${ending.image_url ? `<img class="cinema-ending-illustration" src="${esc(ending.image_url)}" alt="${esc(ending.title)}" />` : ""}
       <p class="cinema-ending-epilogue">${esc(ending.epilogue)}</p>
       ${ending.unlock_summary ? `<p class="hint" style="margin:0;">达成条件：${esc(ending.unlock_summary)}</p>` : ""}
       ${fateLedgerHtml}
@@ -2084,6 +2099,8 @@
     document.body.classList.toggle("theater-immersive-active", onTheaterPage && hasTree);
 
     if (!hasTree) {
+      window.honglouAtmosphere?.(el("theater-atmosphere"), null, false);
+      window.theaterAudio?.setPreset("silent");
       shell.classList.add("hidden");
       empty?.classList.remove("hidden");
       renderPublishModal();
@@ -2095,13 +2112,21 @@
     shell.classList.toggle("is-drawer-open", theaterState.drawerOpen);
     shell.classList.toggle("is-hud-hidden", theaterState.hudHidden);
     empty?.classList.add("hidden");
-    startAtmosphereCanvas();
-
     const activeNode = tree.nodes[tree.active_node_id];
+    const canvas = el("theater-atmosphere");
+    if (tree.tree_id.includes("honglou_dream")) {
+      window.cancelAnimationFrame(theaterState.rainRaf);
+      theaterState.rainRaf = null;
+      const ending = resolveTheaterEnding(activeNode);
+      window.honglouAtmosphere?.(canvas, ending ? { ...activeNode, ending } : activeNode, onTheaterPage && theaterState.motionEnabled);
+    } else {
+      window.honglouAtmosphere?.(canvas, null, false);
+      startAtmosphereCanvas();
+    }
     const path = getActivePath(tree);
 
     // Sync Web Audio ambient preset to current scene
-    window.theaterAudio?.setPreset(activeNode.ambience_preset || "rain_night");
+    window.theaterAudio?.setPreset(activeNode.ambience_preset || "rain_night", activeNode.media?.music_url);
 
     const { activeBeat, currentParagraph } = renderDialogueStage(tree, activeNode, { animateType });
     renderBackdropAndCast(tree, activeNode, activeBeat, currentParagraph);
@@ -3504,7 +3529,10 @@
       const preset = theaterState.tree?.nodes?.[theaterState.tree.active_node_id]?.ambience_preset || "rain_night";
       window.theaterAudio?.setEnabled(theaterState.soundEnabled, preset);
       renderTheater();
-      if (theaterState.soundEnabled) showToast("已开启电影环境声场（雨夜 / 荒茶寮 / 江雾 / 破晓）", "ok");
+      if (theaterState.soundEnabled) {
+        const music = theaterState.tree?.nodes?.[theaterState.tree.active_node_id]?.media?.music_url;
+        showToast(music ? "已开启随剧情切换的配乐" : "已开启电影环境声场（雨夜 / 荒茶寮 / 江雾 / 破晓）", "ok");
+      }
     });
     el("theater-toggle-tts")?.addEventListener("click", () => {
       theaterState.ttsEnabled = !theaterState.ttsEnabled;
@@ -3901,6 +3929,7 @@
     sync(run, page) {
       bindEvents();
       if (page !== "theater") {
+        window.honglouAtmosphere?.(el("theater-atmosphere"), null, false);
         document.body.classList.remove("theater-immersive-active");
         document.body.classList.remove("theater-sidebar-docked");
         const sidebarBtn = el("theater-toggle-sidebar");

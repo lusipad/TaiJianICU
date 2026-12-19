@@ -12,7 +12,8 @@ from pipeline.reader_catalog import is_safe_media_filename
 
 MAX_INLINE_IMAGE_BYTES = int(1.2 * 1024 * 1024)  # 1.2 MB per image cap
 
-_ALLOWED_IMAGE_EXTS: dict[str, str] = {
+_ASSET_MIME_TYPES: dict[str, str] = {
+    ".mp3": "audio/mpeg",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".png": "image/png",
@@ -76,9 +77,9 @@ def _resolve_asset_path(
     return None
 
 
-def _encode_image_data_uri(path: Path) -> str | None:
+def _encode_asset_data_uri(path: Path) -> str | None:
     ext = path.suffix.lower()
-    mime = _ALLOWED_IMAGE_EXTS.get(ext)
+    mime = _ASSET_MIME_TYPES.get(ext)
     if not mime:
         guessed, _ = mimetypes.guess_type(str(path))
         if guessed and guessed.startswith("image/"):
@@ -111,6 +112,12 @@ def _collect_asset_urls(work: ReaderWorkDetail) -> list[str]:
         _add(anchor.portrait_url)
     for node in work.tree.nodes.values():
         _add(node.media.image_url)
+        _add(node.media.music_url)
+        for portrait in node.portrait_overrides.values():
+            _add(portrait)
+        for ending in [node.ending, *node.ending_variants]:
+            if ending:
+                _add(ending.image_url)
         for beat in node.beats:
             _add(beat.media.image_url)
         for choice in node.choices:
@@ -134,7 +141,7 @@ def export_playable_theater_html(
         )
         if path is None:
             continue
-        data_uri = _encode_image_data_uri(path)
+        data_uri = _encode_asset_data_uri(path)
         if data_uri:
             asset_map[url] = data_uri
 
@@ -146,7 +153,15 @@ def export_playable_theater_html(
         if anchor.get("portrait_url") not in asset_map:
             anchor["portrait_url"] = ""
     for node in tree_payload.get("nodes", {}).values():
+        node["portrait_overrides"] = {
+            name: url for name, url in node["portrait_overrides"].items() if url in asset_map
+        }
+        for ending in [node.get("ending"), *node.get("ending_variants", [])]:
+            if ending and ending.get("image_url") not in asset_map:
+                ending["image_url"] = ""
         media = node.get("media") or {}
+        if media.get("music_url") not in asset_map:
+            media["music_url"] = ""
         if media.get("image_url") not in asset_map:
             media["image_url"] = ""
         media["video_url"] = ""
@@ -173,6 +188,8 @@ def export_playable_theater_html(
         work_subtitle=safe_subtitle,
         work_author=safe_author,
         embedded_json=embedded_json,
+        atmosphere=(static_dir / "honglou-atmosphere.js").read_text(encoding="utf-8")
+        if work.work_id == "honglou_dream" else "",
     )
 
 
@@ -438,7 +455,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   display: inline-block; padding: 4px 14px; border-radius: 999px; font-size: 12px;
   letter-spacing: 0.2em; border: 1px solid var(--gold); color: var(--gold); margin-bottom: 14px;
 }}
-.ending-title {{ font-family: var(--serif); font-size: 30px; color: var(--text); margin-bottom: 14px; }}
+.ending-title {{ font-family: var(--serif); font-size: clamp(22px, 6vw, 30px); text-wrap: balance; color: var(--text); margin-bottom: 14px; }}
 .ending-epilogue {{ font-family: var(--serif); font-size: 15.5px; line-height: 1.9; color: #ddd6c9; margin-bottom: 20px; }}
 .ending-actions {{ display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; }}
 
@@ -525,6 +542,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   <div class="ending-box">
     <div class="ending-tier" id="ending-tier">ENDING</div>
     <h2 class="ending-title" id="ending-title">终章</h2>
+    <img id="ending-art" hidden alt="" style="width:100%;max-height:36vh;object-fit:contain;border-radius:12px;margin-bottom:12px;">
     <p class="ending-epilogue" id="ending-epilogue"></p>
     <div class="stats-grid" id="ending-stats"></div>
     <div class="ending-actions">
@@ -538,6 +556,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
 </div>
 
 <script id="theater-data" type="application/json">{embedded_json}</script>
+<script>{atmosphere}</script>
 <script>
 (function () {{
   "use strict";
@@ -629,6 +648,22 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     ctx: null,
     gain: null,
     running: false,
+    score: new Audio(),
+    updateScore() {{
+      const url = NODES[state.nodeId]?.media?.music_url;
+      const src = resolveAsset(url);
+      if (!src) {{
+        this.score.pause();
+        return;
+      }}
+      if (this.score.dataset.track !== url) {{
+        this.score.src = src;
+        this.score.dataset.track = url;
+        this.score.volume = 0.27;
+        this.score.loop = true;
+      }}
+      if (this.running) this.score.play().catch(() => {{}});
+    }},
     toggle() {{
       if (this.running) {{
         this.stop();
@@ -636,10 +671,15 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
         this.start();
       }}
       const btn = document.getElementById("btn-audio");
-      btn.textContent = this.running ? "雨夜氛围音：开" : "雨夜氛围音：关";
+      btn.textContent = (NODES[state.nodeId]?.media?.music_url ? "配乐" : "雨夜氛围音") + (this.running ? "：开" : "：关");
       btn.classList.toggle("active", this.running);
     }},
     start() {{
+      if (NODES[state.nodeId]?.media?.music_url) {{
+        this.running = true;
+        this.updateScore();
+        return;
+      }}
       try {{
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) {{ showToast("当前浏览器不支持 Web Audio 氛围音"); return; }}
@@ -689,6 +729,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
       }}
     }},
     stop() {{
+      this.score.pause();
       if (this.ctx && this.gain) {{
         this.gain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.25);
       }}
@@ -698,6 +739,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
 
   // Ambient rain canvas
   (function initRain() {{
+    if (window.honglouAtmosphere) return;
     const canvas = document.getElementById("rain-canvas");
     const ctx = canvas.getContext("2d");
     let w = 0, h = 0;
@@ -769,7 +811,18 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     "薛宝钗": ["薛宝钗", "宝钗", "宝姑娘", "宝姐姐"],
     "王熙凤": ["王熙凤", "凤姐", "凤姐儿", "熙凤", "凤奶奶", "凤丫头"],
     "贾探春": ["贾探春", "探春", "三姑娘"],
-    "贾迎春": ["贾迎春", "迎春", "二姑娘"]
+    "贾迎春": ["贾迎春", "迎春", "二姑娘"],
+    "贾母": ["贾母", "老太太", "老祖宗"],
+    "贾元春": ["贾元春", "元春", "元妃", "大姐姐"],
+    "贾惜春": ["贾惜春", "惜春", "四姑娘"],
+    "贾巧姐": ["贾巧姐", "巧姐", "巧儿"],
+    "贾环": ["贾环", "环儿", "环三爷"],
+    "贾琏": ["贾琏", "琏二爷"],
+    "史湘云": ["史湘云", "湘云", "云妹妹", "云丫头"],
+    "王夫人": ["王夫人", "二太太"],
+    "王嬷嬷": ["王嬷嬷"],
+    "刘姥姥": ["刘姥姥", "姥姥"],
+    "香菱": ["香菱", "英莲", "甄英莲"]
   }};
 
   function getCharAliases(name) {{
@@ -816,19 +869,25 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     state.activeBg = nextKey;
   }}
 
-  function updatePortraits(speaker) {{
+  function updatePortraits(speaker, node, line) {{
     const leftSlot = document.getElementById("portrait-left");
     const rightSlot = document.getElementById("portrait-right");
     const withPortrait = ANCHORS.filter(a => a && resolveAsset(a.portrait_url));
-    const leftAnchor = withPortrait[0] || null;
-    const rightAnchor = withPortrait.find(a => a !== leftAnchor && a.name === speaker) || withPortrait[1] || null;
+    let leftAnchor = withPortrait[0] || null;
+    let rightAnchor = withPortrait.find(a => a !== leftAnchor && a.name === speaker) || withPortrait[1] || null;
+    if (WORK.work_id === "honglou_dream") {{
+      const mainCast = node.beats?.[0]?.focus_characters || [];
+      const mentioned = withPortrait.filter(a => getCharAliases(a.name).some(alias => line.includes(alias)));
+      const focus = new Set([...(node.grants_flags?.length ? mainCast : []), speaker, ...mentioned.map(a => a.name), ...mainCast]);
+      [leftAnchor, rightAnchor] = Array.from(focus).map(name => withPortrait.find(a => a.name === name)).filter(Boolean);
+    }}
 
     function bind(slot, imgId, tagId, anchor) {{
       if (!anchor) {{
         slot.classList.remove("visible", "speaking");
         return;
       }}
-      const uri = resolveAsset(anchor.portrait_url);
+      const uri = resolveAsset(node.portrait_overrides?.[anchor.name] || anchor.portrait_url);
       if (!uri) {{ slot.classList.remove("visible", "speaking"); return; }}
       document.getElementById(imgId).src = uri;
       document.getElementById(tagId).textContent = anchor.name;
@@ -943,8 +1002,15 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     const allClues = new Set();
     Object.values(NODES).forEach(n => (n.clues || []).forEach(c => allClues.add(c.clue_id)));
 
-    document.getElementById("ending-tier").textContent = eff.ending_code || String(eff.tier || "ENDING").toUpperCase();
+    document.getElementById("ending-tier").textContent = eff.image_url ? node.chapter_subtitle : eff.ending_code || String(eff.tier || "ENDING").toUpperCase();
     document.getElementById("ending-title").textContent = eff.title || node.title;
+    const artwork = document.getElementById("ending-art");
+    const artSrc = resolveAsset(eff.image_url);
+    artwork.hidden = !artSrc;
+    if (artSrc) {{
+      artwork.src = artSrc;
+      artwork.alt = eff.title;
+    }}
     document.getElementById("ending-epilogue").textContent = eff.epilogue || node.summary || "";
     document.getElementById("ending-stats").innerHTML =
       '<div class="stat-box"><div class="stat-num">' + state.visitedNodes.size + '/' + totalNodes + '</div><div class="stat-cap">已探索节点</div></div>' +
@@ -989,7 +1055,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     document.getElementById("clue-counter").textContent = "线索 " + state.collectedClues.size;
     document.getElementById("node-branch-label").textContent = node.branch_label || node.chapter_subtitle || "互动影游";
     document.getElementById("choices-panel").classList.add("hidden");
-    updatePortraits(speaker);
+    updatePortraits(speaker, node, line);
     updateBeatBackground(node, state.lineIndex);
 
     clearInterval(state.typeTimer);
@@ -1054,6 +1120,9 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
       }}
     }});
     const effEnding = resolveOfflineEnding(node);
+    window.honglouAtmosphere?.(document.getElementById("rain-canvas"), effEnding ? {{ ...node, ending: effEnding }} : node);
+    if (audioEngine.running) audioEngine.updateScore();
+    else if (node.media?.music_url) document.getElementById("btn-audio").textContent = "配乐：关";
     if (effEnding) {{
       state.unlockedEndings.add(effEnding.ending_code || nodeId);
     }}
