@@ -32,6 +32,8 @@ TaiJianICU 帮助中文长篇作者接着原稿写下一章。你可以在本机
 
 该文件用于展示长篇续写与章节连续性能力，不是曹雪芹原作，也不是通行本后40回。
 
+[《红楼梦》互动版选路图](docs/honglou-branches.md)收录 39 条外篇、96 处抉择和 70 种结局。启动网站后打开 `/play/honglou_dream`，或从互动大厅下载单文件 HTML。内置路线都能免 Key 阅读。
+
 ## 桌面版下载
 
 最新 Release 提供 Windows 和 macOS 桌面版：

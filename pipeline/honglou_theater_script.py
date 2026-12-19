@@ -20,6 +20,13 @@ from core.models.story_tree import (
     StoryVisualBeat,
     VisualBible,
 )
+from pipeline.honglou_fall import TALES as FALL
+from pipeline.honglou_farewell import TALES as FAREWELL
+from pipeline.honglou_garden import TALES as GARDEN
+from pipeline.honglou_pivots import PIVOTS
+from pipeline.honglou_stone import TALES as STONE
+from pipeline.honglou_survivors import TALES as SURVIVORS
+from pipeline.honglou_tales import FINALES, Scene
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -274,6 +281,176 @@ def _build_visual_bible() -> VisualBible:
     )
 
 
+def _add_scene(
+    tree: StoryTree,
+    parent: StoryBranchNode,
+    scene: Scene,
+    key: str,
+    label: str,
+    flag: str,
+) -> StoryBranchNode:
+    ch = parent.chapter_number
+    node_id = f"node_hl_interlude_{ch}" if key == "entry" else f"node_hl_tale_{ch}_{key}"
+    image = f"/static/theater/scene-honglou-{scene.backdrop}.jpg"
+    cast = scene.cast.split("、")
+    body = scene.text.strip()
+    excerpt = body.splitlines()[0]
+    if len(excerpt) > 76:
+        excerpt = excerpt[:75] + "…"
+    kind = "外篇结局" if scene.tier else "因果插幕" if key == "entry" else "外篇"
+    choice = StoryChoiceOption(
+        id=f"hl_tale_{ch}_{key}",
+        title=scene.action,
+        tone_tag=f"{label} · {kind}",
+        character_focus=cast,
+        hook_excerpt=excerpt,
+        consequences=["读完可回到全本，也可继续外篇"] if key == "entry" else [],
+        preview_image_url=image,
+        grants_flags=[flag] if key == "entry" else [],
+        child_node_ids=[node_id],
+    )
+    if key == "entry":
+        parent.choices.insert(1, choice)
+    else:
+        parent.choices.append(choice)
+    ending = None
+    if scene.tier:
+        ending = StoryEndingInfo(
+            ending_code=f"hl_ending_{ch}_{key}",
+            title=scene.title,
+            tier=scene.tier,
+            epilogue=scene.epilogue,
+            unlock_summary=f"第 {ch} 回 · {label} · {scene.action}",
+        )
+    node = StoryBranchNode(
+        node_id=node_id,
+        parent_id=parent.node_id,
+        choice_id=choice.id,
+        choice_title=choice.title,
+        chapter_number=ch,
+        title=scene.title,
+        chapter_subtitle=f"第 {ch} 回外篇 · {label}",
+        branch_label=choice.tone_tag,
+        text=f"第{ch}回外篇　{scene.title}\n\n{body}",
+        summary=excerpt,
+        media=_media(image),
+        ambience_preset=parent.ambience_preset,
+        beats=[
+            StoryVisualBeat(
+                beat_id=f"{node_id}_b1",
+                label=label,
+                focus_characters=cast,
+                media=_media(image),
+                end_paragraph=len(body.splitlines()),
+            )
+        ],
+        grants_flags=[flag],
+        clues=parent.clues,
+        relationships=[r for r in parent.relationships if r.character_name in cast],
+        ending=ending,
+        source_run_id=parent.source_run_id,
+    )
+    tree.nodes[node_id] = node
+    return node
+
+
+def _tale_endings() -> list[StoryEndingVariant]:
+    return [
+        StoryEndingVariant(
+            ending_code=f"hl_ending_book_{lead}",
+            title=title,
+            tier="good",
+            required_flags=[f"hl_flag_tale_{lead}"],
+            counted_flags=[f"hl_flag_tale_{chapter}" for chapter in others],
+            min_flags=2,
+            unlock_summary=f"读第 {lead} 回外篇，并在第 {'、'.join(map(str, others))} 回中另读至少两篇",
+            epilogue=epilogue,
+        )
+        for (lead, *others), title, epilogue in FINALES
+    ]
+
+
+def expand_honglou_tree(tree: StoryTree) -> bool:
+    """Add the side stories to a new or saved 44-scene edition, retaining custom nodes and edits."""
+    if "node_hl_interlude_81" in tree.nodes:
+        return False
+    tales = {**GARDEN, **FALL, **FAREWELL, **SURVIVORS, **STONE}
+    finale = tree.nodes["node_hl_ch120"]
+    for variant in finale.ending_variants:
+        if variant.ending_code == "hl_ending_grand_harmony":
+            variant.counted_flags = [f.flag_id for f in tree.fate_flags if f.source_chapter in PIVOTS]
+            variant.unlock_summary = "第 84、89、102、105 回的四处关键改命中至少达成三处"
+    for ch, tale in tales.items():
+        parent = tree.nodes["root" if ch == 81 else f"node_hl_ch{ch}"]
+        following = tree.nodes[f"node_hl_ch{ch + 1}"]
+        flag = f"hl_flag_tale_{ch}"
+        tree.fate_flags.append(
+            StoryFateFlagDef(
+                flag_id=flag,
+                label=tale.label,
+                source_node_id=parent.node_id,
+                source_chapter=ch,
+                summary=f"{tale.entry.action}，第 {tale.echo_chapter} 回可见后文。",
+            )
+        )
+        tree.nodes[f"node_hl_ch{tale.echo_chapter}"].butterfly_echoes.append(
+            StoryButterflyEcho(
+                flag_id=flag,
+                title=f"第 {ch} 回 · {tale.label}",
+                note=tale.echo,
+            )
+        )
+        for choice in parent.choices:
+            if following.node_id in choice.child_node_ids:
+                choice.clears_flags.append(flag)
+        entry = _add_scene(tree, parent, tale.entry, "entry", tale.label, flag)
+        entry.converges_to_node_id = following.node_id
+        entry.consequence_notices = [f"记下「{tale.label}」· 第 {tale.echo_chapter} 回有回声"]
+        entry.choices.append(
+            StoryChoiceOption(
+                id=f"hl_rejoin_after_{ch}",
+                title=f"回到全本 · {following.title}",
+                tone_tag=f"留住因果 · {tale.label}",
+                hook_excerpt=following.summary,
+                preview_image_url=following.media.image_url,
+                consequences=[f"第 {tale.echo_chapter} 回再见「{tale.label}」"],
+                child_node_ids=[following.node_id],
+            )
+        )
+        branch = _add_scene(tree, entry, tale.continuation, "path", tale.label, flag)
+        if tale.left and tale.right:
+            _add_scene(tree, branch, tale.left, "a", tale.label, flag)
+            _add_scene(tree, branch, tale.right, "b", tale.label, flag)
+
+    for ch, (start, first, middle, left, right) in PIVOTS.items():
+        entry = tree.nodes[f"node_hl_interlude_{ch}"]
+        flag = entry.grants_flags[0]
+        label = next(f.label.split(" · ")[0] for f in tree.fate_flags if f.flag_id == flag)
+        entry.clues = tree.nodes[f"node_hl_ch{ch}"].clues
+        for choice in entry.choices:
+            if entry.converges_to_node_id in choice.child_node_ids:
+                choice.title = f"翻回全本 · 续读第 {ch + 1} 回"
+                choice.hook_excerpt = (
+                    f"全本仍照原卷叙写。「{label}」另记一册，至第一百二十回再看这一笔如何收场。"
+                )
+        branch = _add_scene(tree, entry, start, "path", label, flag)
+        _add_scene(tree, branch, first, "a", label, flag)
+        fork = _add_scene(tree, branch, middle, "fork", label, flag)
+        _add_scene(tree, fork, left, "b", label, flag)
+        _add_scene(tree, fork, right, "c", label, flag)
+
+    tree.fate_flags.sort(key=lambda f: f.source_chapter)
+    for ending in _tale_endings():
+        finale.ending_variants.append(ending)
+        for definition in tree.fate_flags:
+            if definition.flag_id in ending.required_flags + ending.counted_flags:
+                definition.summary += f"〔{ending.title.split(' · ')[0]}〕{ending.unlock_summary}。"
+    finale.branch_label = f"返青埂顽石完劫 · {1 + len(finale.ending_variants)} 重动态结局"
+    if finale.ending:
+        finale.ending.unlock_summary = "读到第一百二十回，未触发另册结局"
+    return True
+
+
 def build_honglou_complete_tree(
     *,
     tree_id: str,
@@ -281,7 +458,7 @@ def build_honglou_complete_tree(
     source_text: str = "",
     source_run_id: str = "",
 ) -> StoryTree:
-    """Build the full 40-chapter (Ch. 81–120, ~286k chars) + 4 alternate-ending interactive StoryTree."""
+    """Build the independent continuation and its interactive side stories."""
     work_title = "红楼梦·后四十回全本"
     visual_bible = _build_visual_bible()
     chapters = _load_full_back40_chapters()
@@ -469,7 +646,7 @@ def build_honglou_complete_tree(
                 hook_excerpt="若在第八十四回便趁势斩断外债毒瘤、暗请北静王斡旋救回迎春，这道因果将一路改写至第一百二十回大结局……",
                 consequences=[
                     "写入命运因果【迎春脱劫 · 荣府断尾】（影响第 120 回最终结局）",
-                    "读完因果插幕后顺滑回归第八十五回继续全本",
+                    "可接读第八十五回，或随迎春讨回妆奁",
                 ],
                 preview_image_url="/static/theater/scene-honglou-ziling.jpg",
                 grants_flags=["hl_flag_saved_yingchun"],
@@ -490,7 +667,7 @@ def build_honglou_complete_tree(
                     "读罢迎春血书那夜，宝玉没有再躲回怡红院落泪，而是连夜携着那封染泪残笺敲开了秋爽斋的门。探春与宝钗灯下细检库房癸丑年旧档，果然查出孙绍祖当年那张五千两借据原系大同军马草料虚账，且外头放债暗线已有御史台风声。\n\n"
                     "次日五更，宝玉怀揣真契抄本与平儿暗送的亏空明细，孤身叩开北静王府角门。水溶展卷长叹：「荣宁诸君之中，竟是三姑娘与宝玉先见此劫！既如此，本王替你们递一道暗折，先把孙家那张假契按住。」\n\n"
                     "三日后，北静王府长史亲持涂改假契抄本入孙府问话，孙绍祖汗流浃背，不敢再肆意磋磨迎春；探春亦趁势劝动贾政暗中清理几处最险的放债暗账，将荣府原本注定全军覆没的暗火悄然压下三分。\n\n"
-                    "荣宁二府的百年积弊虽非一夜可除，后文风波仍将接踵而至，可紫菱洲头那一缕本该香消玉殒的微命已被你亲手挽住——这道因果种子，将在第一百二十回终局时结出截然不同的果实。"
+                    "凤姐听见孙家肯放人，忙叫套车。宝玉追了出来，摊开手，掌心里还是那颗白棋子。王嬷嬷只当他又犯了痴病，因问道：“这一回叫我带什么话？”宝玉道：“她认得的。”"
                 ),
                 summary="在第八十四回携虚契密访北静王、助探春提前清账并保住迎春生机；写入因果【迎春脱劫】后回归第八十五回。",
                 media=_media("/static/theater/scene-honglou-ziling.jpg"),
@@ -543,7 +720,7 @@ def build_honglou_complete_tree(
                 hook_excerpt="若在第八十九回风声初漏时便把心里话明明白白告诉林妹妹，并为她留好南归姑苏的后路……",
                 consequences=[
                     "写入命运因果【木石明盟 · 暗备归舟】（影响第 120 回最终结局）",
-                    "读完因果插幕后顺滑回归第九十回继续全本",
+                    "可接读第九十回，或让黛玉自己定下归期",
                 ],
                 preview_image_url="/static/theater/scene-honglou-xiaoxiang.jpg",
                 grants_flags=["hl_flag_mushi_vow"],
@@ -564,7 +741,7 @@ def build_honglou_complete_tree(
                     "听见暖阁暗议婚盟那夜，宝玉没有再傻傻瞒着。他冒雨径赴潇湘馆，折下窗瓶青竹一分为二，又捧出那方二尺旧题诗绢帕，当着紫鹃的面郑重对黛玉道：「府里近来风声虽乱，可我心里除了妹妹再无旁人。妹妹千万别胡思乱想伤了身子！」\n\n"
                     "黛玉先是一怔，旋即泪珠滚落，却不是往日的绝望冷泪，低声嗔道：「你只管说得好听，真到长辈发话那日，你又拿什么去争？」\n\n"
                     "宝玉从袖中取出一纸印着姑苏旧宅地界的文契——原是他早托探春借南下商号暗中核清的林家旧产与一艘随时可启航的运河商船凭证。「若真到了容不下咱们的那一天，我便弃了这身富贵浮名，陪妹妹南归姑苏养病。这一遭，绝不叫你孤零零一个人咽泪！」\n\n"
-                    "窗外雨打湘竹依旧凄清，可潇湘馆里的孤灯却破天荒亮得安稳。这份明誓与暗备的江南归舟，已为第一百二十回的最终归宿埋下了改命的伏笔。"
+                    "窗外雨打湘竹，紫鹃见那契纸一角叫雨沾湿了，忙接过来，压在灯罩底下。黛玉只顾同宝玉说话，一双眼睛却时时往灯底下溜。"
                 ),
                 summary="第八十九回宝玉冒雨赴潇湘馆自明木石心志并暗备姑苏退路；写入因果【木石明盟】后回归第九十回。",
                 media=_media("/static/theater/scene-honglou-xiaoxiang.jpg"),
@@ -617,7 +794,7 @@ def build_honglou_complete_tree(
                 hook_excerpt="若那夜宝玉不再被礼法与病魇困住，硬生生撞开潇湘馆的门，接住她递来的那方旧帕……",
                 consequences=[
                     "写入命运因果【绛珠留春 · 潇湘续灯】（影响第 120 回最终结局）",
-                    "读完因果插幕后顺滑回归第一百零三回继续全本",
+                    "可接读第一百零三回，或留下听黛玉说完昨夜的话",
                 ],
                 preview_image_url="/static/theater/scene-honglou-yaolu.jpg",
                 grants_flags=["hl_flag_kept_handkerchief"],
@@ -638,7 +815,7 @@ def build_honglou_complete_tree(
                     "听说紫鹃送还那方旧题诗绢帕，宝玉如大梦初醒，甩开拦在廊下的婆子丫鬟，顶着彻骨寒风直闯潇湘馆。推开雕花木门时，黛玉正靠在孤灯下喘息，面前的青竹诗匣才刚刚合上。\n\n"
                     "「妹妹，这帕子我不要你还！」宝玉扑到榻前，将她冰凉的手紧紧捂在掌心，眼泪滚落在月白衾被上，「什么金玉良缘、什么富贵门第，如今荣府都已抄得干干净净，还有什么礼法能拦着我守在你身边？你若不肯活，我便带着这块顽石一起化作灰尘！」\n\n"
                     "黛玉怔怔望着他，原本已熄了一半的眼神竟缓缓重新聚起微光。紫鹃连忙端来温热的参汤，连声唤人去请城中善治肺疾的老太医；宝钗闻讯赶来，竟也二话不说取出薛家珍藏多年的老山参相助。\n\n"
-                    "那夜潇湘馆的灯火彻夜未灭，诗匣终究没有付之一炬。虽荣府倾颓的大势仍旧如山压顶，可绛珠仙草的一线微命已被稳住，正静待第一百二十回最终的命运结算。"
+                    "一时人散了，紫鹃剪了灯花，才发觉两个人的手还攥在一处。欲待替他两个分开，黛玉却朝她摇了摇头，低声道：“我还有句话没说完呢。”"
                 ),
                 summary="第一百零二回宝玉冲破阻拦守住黛玉、拦下旧帕并延医稳住病势；写入因果【绛珠留春】后回归第一百零三回。",
                 media=_media("/static/theater/scene-honglou-yaolu.jpg"),
@@ -691,7 +868,7 @@ def build_honglou_complete_tree(
                 hook_excerpt="若顽石终究放不下眼前这位素衣守灯的贤妻，收起绝尘归隐之念……",
                 consequences=[
                     "写入命运因果【寒渡归灯 · 白屋守岁】（影响第 120 回最终结局）",
-                    "读完因果插幕后顺滑回归第一百零六回继续全本",
+                    "可接读第一百零六回，或与宝钗商量一笔扇子生意",
                 ],
                 preview_image_url="/static/theater/scene-honglou-wedding.jpg",
                 grants_flags=["hl_flag_return_hearth"],
@@ -712,7 +889,7 @@ def build_honglou_complete_tree(
                     "喜烛将燃尽时，宝玉望着案前正在灯下替自己补缀旧袄的宝钗——往日衡芜苑里那个从容雍容的大家闺秀，如今为了撑持这座抄后空屋，十指已生了细细的冻疮，却从未在他面前吐过半个怨字。\n\n"
                     "宝玉忽然放下手中意欲弃去的玉匣，轻轻替她披上一件半旧棉氅，低声道：「林妹妹的恩情，我一辈子刻在骨头里；可你既陪我熬过这白屋寒冬，我若拍拍袖子躲进大荒，倒真成了薄情负义的顽石。」\n\n"
                     "宝钗手里的针线微微一停，泪珠终于无声滴在素缎上，半晌才轻声笑道：「难得你肯说一句人间的实在话。茶快凉了，趁热喝罢。」\n\n"
-                    "那一夜宝玉将通灵玉重新系回颈间。前路虽仍有风雪流离，可人间寒夜里已点起一盏不肯熄灭的归灯——待到第一百二十回毘陵驿雪夜，顽石将做出与原著截然不同的选择。"
+                    "宝玉将玉重新系在颈上，见她又要拈针，便道：“你吃茶，我来。”宝钗笑道：“方才那一大篇话，我且收着，只先瞧瞧你这两个字。”"
                 ),
                 summary="第一百零五回宝玉感念宝钗白屋承冷之义，放下出尘执念；写入因果【寒渡归灯】后回归第一百零六回。",
                 media=_media("/static/theater/scene-honglou-wedding.jpg"),
@@ -857,8 +1034,7 @@ def build_honglou_complete_tree(
         ending_variants: list[StoryEndingVariant] = []
         branch_label = f"后四十回全本 · 第 {ch_num} 回"
         if idx == len(chapters) - 1:
-            branch_label = "★ 终局结算 · 返青埂顽石完劫（5 重动态结局）"
-            notices.append("★ 已抵达第 120 回大结局：系统将根据你一路改写的命运因果动态结算最终终局")
+            notices.append("读罢全本，卷末另有一页，记着你沿途选下的因果。")
             ending = StoryEndingInfo(
                 ending_code="hl_ending_true_120",
                 title="返青埂顽石完劫 · 白茫茫大地真干净",
@@ -877,9 +1053,11 @@ def build_honglou_complete_tree(
                     min_flags=3,
                     unlock_summary="在后四十回中累计改写至少 3 处关键命运因果",
                     epilogue=(
-                        "你在后四十回的关键命运节点屡次逆转因果：迎春早脱狼穴、荣府断尾存火、潇湘灯影未熄、白屋寒灯长明。"
-                        "待到第一百二十回大雪落尽时，青埂峰下的顽石终究没有离开人间——宁荣旧宅褪尽浮华后以耕读传家，"
-                        "暮冬梅影里，黛玉、宝钗、探春与迎春共围一炉炭火，把原本满纸荒唐的悲剧改写成了一树长春。"
+                        "青埂峰下，道人抖开另册，里头落下一枚白棋子，滚到一只小泥炉底下去了。"
+                        "迎春伸手去拾，探春在旁笑道：“二姐姐一向好性儿，今日输了，竟也要藏子！”"
+                        "黛玉道：“是我教她藏的。你一年回来一趟，这一局完了，明儿又说走。”"
+                        "宝钗不言语，只把船家来催的那张帖子，折成了一双火箸套儿。"
+                        "次早宝玉扫雪，见门外多了好些脚印，进来的深，出去的浅。原来船上的行李，又一件件搬了回来。"
                     ),
                 ),
                 StoryEndingVariant(
@@ -970,7 +1148,7 @@ def build_honglou_complete_tree(
             source_run_id=source_run_id,
         )
 
-    return StoryTree(
+    tree = StoryTree(
         tree_id=tree_id,
         work_title=work_title,
         source_filename=source_filename or "hongloumeng_81_120_full.md",
@@ -980,3 +1158,5 @@ def build_honglou_complete_tree(
         fate_flags=fate_flags,
         nodes=nodes,
     )
+    expand_honglou_tree(tree)
+    return tree

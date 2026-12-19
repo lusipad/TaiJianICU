@@ -412,9 +412,9 @@
   function resolveTheaterEnding(node, flagSet = getRunFateFlags()) {
     if (!node || !node.ending) return null;
     const variants = node.ending_variants || [];
-    const activeCount = flagSet ? flagSet.size : 0;
     for (const v of variants) {
       if (!v) continue;
+      const activeCount = v.counted_flags?.length ? v.counted_flags.filter((f) => flagSet.has(f)).length : flagSet.size;
       const reqOk = !(v.required_flags || []).length || v.required_flags.every((f) => flagSet.has(f));
       const anyOk = !(v.any_flags || []).length || v.any_flags.some((f) => flagSet.has(f));
       const minOk = !Number(v.min_flags || 0) || activeCount >= Number(v.min_flags || 0);
@@ -1106,7 +1106,7 @@
       const percent = paragraphs.length > 1 ? ((clamped + 1) / paragraphs.length) * 100 : 100;
       if (fillEl) fillEl.style.width = `${percent}%`;
       const prevLine = clamped > 0 ? `<p class="is-prev-context">${esc(paragraphs[clamped - 1])}</p>` : "";
-      bodyEl.innerHTML = `${prevLine}<p id="theater-live-line" class="is-reveal">${esc(paragraphs[clamped])}</p>`;
+      bodyEl.innerHTML = `${clamped === 0 ? echoBannerHtml : ""}${prevLine}<p id="theater-live-line" class="is-reveal">${esc(paragraphs[clamped])}</p>`;
       if (animateType) {
         startTypewriter(paragraphs[clamped]);
       } else {
@@ -1162,6 +1162,8 @@
     if (heading) {
       heading.textContent = activeNode.ending
         ? `当前已达结局「${activeNode.ending.title}」· 可继续向第 ${nextChapter} 章开拓新篇`
+        : tree.fate_flags?.length
+        ? `第 ${activeNode.chapter_number} 回 · ${activeNode.converges_to_node_id ? "回到全本或继续外篇" : "命运分岔"}`
         : `第 ${nextChapter} 章 · 命运分岔`;
     }
 
@@ -1323,7 +1325,7 @@
                 return `<div class="cinema-fate-card${active ? " is-active" : ""}">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                     <strong>${active ? "✓ " : "○ "}${esc(f.label)}</strong>
-                    <span class="cinema-badge ${active ? "is-pass" : ""}">${active ? "已改写" : "原著正史"}</span>
+                    <span class="cinema-badge ${active ? "is-pass" : ""}">${active ? "已改写" : "未改写"}</span>
                   </div>
                   <p>${esc(f.summary || "")}</p>
                   ${
@@ -1404,10 +1406,12 @@
           `<span class="cinema-badge">${esc(r.character_name)}：${esc(r.mood)}（信任 ${r.trust >= 0 ? "+" : ""}${r.trust}）</span>`
       )
       .join("");
-    const fateDefs = tree.fate_flags || [];
+    const fateDefs = (tree.fate_flags || []).filter((f) =>
+      activeNode.ending_variants?.length || f.source_chapter === activeNode.chapter_number
+    );
     const fateLedgerHtml = fateDefs.length
-      ? `<div class="cinema-ending-fate-ledger">
-          <div style="font-size:12px;color:#f3cfa3;font-weight:600;">✦ 本周目蝴蝶效应因果结算（点击可直跳对应回次改写其他终局）</div>
+      ? `<details class="cinema-ending-fate-ledger" ${fateDefs.length <= 4 ? "open" : ""}>
+          <summary style="font-size:12px;color:#f3cfa3;font-weight:600;">本周目因果 · 点选回目重新抉择</summary>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">${fateDefs
             .map((f) => {
               const active = fateSet.has(f.flag_id);
@@ -1416,7 +1420,7 @@
               )}">${active ? "✓" : "○"} 第 ${f.source_chapter} 回 · ${esc(f.label)}</button>`;
             })
             .join("")}</div>
-        </div>`
+        </details>`
       : "";
 
     card.innerHTML = `
@@ -1573,17 +1577,20 @@
         if (endDiff !== 0) return endDiff;
         return String(a.created_at || "").localeCompare(String(b.created_at || ""));
       });
-      cursor = kids[0] || null;
+      const rejoin = kids.find((child) => child.converges_to_node_id)?.converges_to_node_id;
+      cursor = kids.find((child) => child.node_id === rejoin) || kids[0] || null;
     }
 
-      const multiChildCrossroads = allNodes.filter((n) => (childrenMap.get(n.node_id) || []).length >= 2);
+      const multiChildCrossroads = allNodes.filter((n) =>
+        (childrenMap.get(n.node_id) || []).length + Number(Boolean(n.converges_to_node_id)) >= 2
+      );
       const crossroadsIds = new Set(
         (multiChildCrossroads.length
           ? multiChildCrossroads
           : allNodes.filter((n) => (n.choices || []).length >= 2)
         ).map((n) => n.node_id)
       );
-    const endingCount = allNodes.filter((n) => Boolean(n.ending)).length;
+    const endingCount = stats.endings;
 
     overlay.querySelectorAll("[data-flow-view]").forEach((btn) => {
       const active = btn.dataset.flowView === activeView;

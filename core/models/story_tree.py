@@ -96,6 +96,7 @@ class StoryEndingVariant(_StrictTreeModel):
     required_flags: list[str] = Field(default_factory=list)
     any_flags: list[str] = Field(default_factory=list)
     min_flags: int = 0
+    counted_flags: list[str] = Field(default_factory=list)
 
 
 class StoryFateFlagDef(_StrictTreeModel):

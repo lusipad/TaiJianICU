@@ -1,0 +1,132 @@
+from pathlib import Path
+from unittest.mock import patch
+
+from pipeline.honglou_theater_script import build_honglou_complete_tree, expand_honglou_tree
+
+
+def test_every_chapter_has_a_playable_detour_and_a_way_back() -> None:
+    tree = build_honglou_complete_tree(tree_id="honglou", source_run_id="preview")
+    spine = tree.path_to("node_hl_ch120")
+    assert [node.chapter_number for node in spine] == list(range(81, 121))
+    assert len(tree.fate_flags) == 39
+    flags = {flag.source_chapter: flag for flag in tree.fate_flags}
+    for chapter, following in zip(spine, spine[1:]):
+        flag = flags[chapter.chapter_number]
+        assert flag.source_node_id == chapter.node_id
+        canon, detour = [c for c in chapter.choices if c.child_node_ids]
+        assert canon.child_node_ids == [following.node_id]
+        assert canon.clears_flags == detour.grants_flags == [flag.flag_id]
+        entry = tree.nodes[detour.child_node_ids[0]]
+        assert entry.grants_flags == [flag.flag_id]
+        assert entry.converges_to_node_id == following.node_id
+        assert entry.choices[0].child_node_ids == [following.node_id]
+        assert not entry.choices[0].clears_flags
+        assert any(
+            e.flag_id == flag.flag_id
+            for later in spine
+            if later.chapter_number > chapter.chapter_number
+            for e in later.butterfly_echoes
+        )
+
+
+def test_every_prebuilt_route_reaches_a_distinct_ending_without_a_key() -> None:
+    tree = build_honglou_complete_tree(tree_id="honglou", source_run_id="preview")
+    static = Path(__file__).resolve().parents[1] / "webapp" / "static"
+    visited = set()
+    endings = set()
+    forks = 0
+
+    def visit(node_id: str) -> None:
+        nonlocal forks
+        if node_id in visited:
+            return
+        node = tree.nodes[node_id]
+        assert node.status in {"root", "completed"}
+        assert node.source_run_id == "preview"
+        assert node.text and node.media.image_url
+        assert (static / node.media.image_url.removeprefix("/static/")).is_file()
+        ready = [c for c in node.choices if c.child_node_ids]
+        if node.ending:
+            assert not ready
+            assert node.ending.epilogue
+            assert all(v.epilogue for v in node.ending_variants)
+            for code in [node.ending.ending_code, *(v.ending_code for v in node.ending_variants)]:
+                assert code not in endings
+                endings.add(code)
+        else:
+            assert len(ready) == 2
+            forks += 1
+        for choice in ready:
+            assert not choice.required_clue_ids
+            (child_id,) = choice.child_node_ids
+            child = tree.nodes[child_id]
+            if child_id != node.converges_to_node_id:
+                assert child.parent_id == node_id
+                assert child.choice_id == choice.id
+            visit(child_id)
+        visited.add(node_id)
+
+    visit(tree.root_node_id)
+    assert visited == set(tree.nodes)
+    assert len(visited) == 154
+    assert forks == 96
+    assert len(endings) == 70
+    stories = [
+        n.text.partition("\n\n")[2]
+        for n in tree.nodes.values()
+        if n.node_id.startswith(("node_hl_tale_", "node_hl_interlude_"))
+    ]
+    assert len(set(stories)) == 114
+    assert min(map(len, stories)) >= 280
+
+
+def test_all_finale_conditions_can_be_met_without_shadowing() -> None:
+    tree = build_honglou_complete_tree(tree_id="honglou")
+    finale = tree.nodes["node_hl_ch120"]
+    flags = {f.source_chapter: f.flag_id for f in tree.fate_flags}
+
+    def resolve(*chapters: int) -> str:
+        active = {flags[ch] for ch in chapters}
+        for variant in finale.ending_variants:
+            if not active.issuperset(variant.required_flags):
+                continue
+            if variant.any_flags and active.isdisjoint(variant.any_flags):
+                continue
+            if len(active.intersection(variant.counted_flags)) >= variant.min_flags:
+                return variant.ending_code
+        assert finale.ending
+        return finale.ending.ending_code
+
+    assert resolve() == resolve(81, 82, 83) == "hl_ending_true_120"
+    assert resolve(84, 89, 105) == "hl_ending_grand_harmony"
+    assert resolve(84, 81, 92, 106) == "hl_ending_alt_reform"
+    assert resolve(89) == resolve(102) == "hl_ending_alt_south"
+    assert resolve(105) == "hl_ending_alt_hearth"
+    assert resolve(81, 92, 106) == "hl_ending_book_81"
+    assert resolve(92, 106, 110) == "hl_ending_true_120"
+    by_id = {v: k for k, v in flags.items()}
+    used = set()
+    for variant in finale.ending_variants:
+        used.update(variant.required_flags + variant.any_flags + variant.counted_flags)
+        selected = variant.required_flags + variant.any_flags[:1] + variant.counted_flags[: variant.min_flags]
+        assert resolve(*(by_id[flag] for flag in selected)) == variant.ending_code
+    assert used == set(by_id)
+
+
+def test_upgrade_preserves_saved_edits_and_reader_branches() -> None:
+    with patch("pipeline.honglou_theater_script.expand_honglou_tree"):
+        tree = build_honglou_complete_tree(tree_id="honglou")
+    assert len(tree.nodes) == 44
+    root = tree.nodes["root"]
+    root.text = "保留读者校订"
+    root.choices[-1].child_node_ids.append("custom")
+    tree.nodes["custom"] = root.model_copy(update={"node_id": "custom", "parent_id": "root"})
+    tree.active_node_id = "custom"
+    assert expand_honglou_tree(tree)
+    assert not expand_honglou_tree(tree)
+    assert tree.active_node_id == "custom"
+    assert tree.nodes["root"].text == "保留读者校订"
+    assert tree.nodes["root"].choices[-1].child_node_ids == ["custom"]
+    assert len(tree.nodes) == 155
+    assert len(tree.fate_flags) == 39
+    assert len(tree.nodes["node_hl_ch120"].ending_variants) == 12

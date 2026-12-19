@@ -314,7 +314,7 @@ html, body {{
 }}
 .choices-panel {{
   width: min(920px, 100%); display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 10px; margin-bottom: 4px;
+  gap: 10px; margin-bottom: 4px; max-height: 32vh; overflow-y: auto;
 }}
 .choices-panel.hidden {{ display: none; }}
 .choice-card {{
@@ -430,6 +430,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
 .ending-curtain.open {{ display: flex; }}
 .ending-box {{
   width: min(640px, 100%); padding: 34px 28px; border-radius: 18px;
+  max-height: 100%; overflow-y: auto;
   border: 1px solid var(--border-strong); background: rgba(10,14,24,0.92);
   box-shadow: 0 30px 90px rgba(0,0,0,0.85);
 }}
@@ -446,6 +447,9 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   .portrait-slot {{ width: 38vw; }}
   .dialogue-wrap {{ padding: 0 10px 12px; }}
   .dialogue-box {{ padding: 14px 16px; min-height: 136px; }}
+}}
+@media (max-width: 720px), (max-height: 680px) {{
+  .choices-panel:not(.hidden) + .dialogue-box .dialogue-text {{ min-height: 0; max-height: 24vh; }}
 }}
 </style>
 </head>
@@ -493,6 +497,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
         <div class="dialogue-meta">
           <span id="line-counter">1 / 1</span>
           <span id="clue-counter">线索 0</span>
+          <button class="hud-btn" id="btn-skip-end" type="button">快进至抉择</button>
         </div>
       </div>
       <div class="dialogue-text" id="dialogue-text"></div>
@@ -523,6 +528,8 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     <p class="ending-epilogue" id="ending-epilogue"></p>
     <div class="stats-grid" id="ending-stats"></div>
     <div class="ending-actions">
+      <button class="hud-btn active" id="ending-continue" type="button" hidden>续读全本</button>
+      <button class="hud-btn" id="ending-choose" type="button" hidden>回到上一处抉择</button>
       <button class="hud-btn active" id="ending-rewind" type="button">回溯世界线探索其他结局</button>
       <button class="hud-btn" id="ending-replay" type="button">从头重玩</button>
       <button class="hud-btn" id="ending-close" type="button">留在当前画面</button>
@@ -573,9 +580,9 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   function resolveOfflineEnding(node) {{
     if (!node || !node.ending) return null;
     const variants = node.ending_variants || [];
-    const activeCount = state.fateFlags.size;
     for (const v of variants) {{
       if (!v) continue;
+      const activeCount = v.counted_flags?.length ? v.counted_flags.filter(f => state.fateFlags.has(f)).length : state.fateFlags.size;
       const reqOk = !(v.required_flags || []).length || v.required_flags.every(f => state.fateFlags.has(f));
       const anyOk = !(v.any_flags || []).length || v.any_flags.some(f => state.fateFlags.has(f));
       const minOk = !Number(v.min_flags || 0) || activeCount >= Number(v.min_flags || 0);
@@ -907,19 +914,32 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     panel.classList.remove("hidden");
   }}
 
-  function renderEndingCurtain(node) {{
-    const eff = resolveOfflineEnding(node);
-    if (!eff) return;
-    state.unlockedEndings.add(eff.ending_code || node.node_id);
-    autoSave();
-    const totalNodes = Object.keys(NODES).length;
+  function countEndings() {{
     const endingCodes = new Set();
     Object.values(NODES).forEach(n => {{
       if (!n) return;
       if (n.ending) endingCodes.add(n.ending.ending_code || n.node_id);
       (n.ending_variants || []).forEach(v => {{ if (v && v.ending_code) endingCodes.add(v.ending_code); }});
     }});
-    const totalEndings = endingCodes.size;
+    return endingCodes.size;
+  }}
+
+  function renderEndingCurtain(node) {{
+    const eff = resolveOfflineEnding(node);
+    if (!eff) return;
+    state.unlockedEndings.add(eff.ending_code || node.node_id);
+    autoSave();
+    const totalNodes = Object.keys(NODES).length;
+    const totalEndings = countEndings();
+    const entry = Object.values(NODES).find(n => n.converges_to_node_id && n.chapter_number === node.chapter_number);
+    const resume = document.getElementById("ending-continue");
+    const choose = document.getElementById("ending-choose");
+    resume.hidden = choose.hidden = !entry;
+    if (entry) {{
+      resume.textContent = "续读全本第 " + (node.chapter_number + 1) + " 回";
+      resume.onclick = () => enterNode(entry.converges_to_node_id, 0, true);
+      choose.onclick = () => enterNode(node.parent_id, Number.MAX_SAFE_INTEGER, false);
+    }}
     const allClues = new Set();
     Object.values(NODES).forEach(n => (n.clues || []).forEach(c => allClues.add(c.clue_id)));
 
@@ -1037,7 +1057,9 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     if (effEnding) {{
       state.unlockedEndings.add(effEnding.ending_code || nodeId);
     }}
-    state.lines = splitParagraphs(node.text);
+    const echoes = (node.butterfly_echoes || []).filter(e => state.fateFlags.has(e.flag_id));
+    state.lines = splitParagraphs([...echoes.map(e => "✦ " + e.title + "　" + e.note), node.text].join("\\n\\n"));
+    document.getElementById("btn-skip-end").hidden = Boolean(node.ending) || state.lines.length <= 1;
     if (!state.lines.length) state.lines = [node.summary || node.title || ""];
     state.lineIndex = Math.max(0, Math.min(lineIndex || 0, state.lines.length - 1));
 
@@ -1099,6 +1121,20 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   function openDossierModal() {{
     const node = NODES[state.nodeId] || {{}};
     openModal("人物羁绊与线索档案", (body) => {{
+      if (TREE.fate_flags?.length) {{
+        const fate = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "查看因果与选路提示（含剧透）";
+        fate.appendChild(summary);
+        for (const flag of TREE.fate_flags) {{
+          const row = document.createElement("div");
+          row.className = "clue-item";
+          const mark = state.fateFlags.has(flag.flag_id) ? "✓" : "○";
+          row.textContent = mark + " 第 " + flag.source_chapter + " 回 · " + flag.label + "　" + flag.summary;
+          fate.appendChild(row);
+        }}
+        body.appendChild(fate);
+      }}
       const relLabel = document.createElement("div");
       relLabel.className = "section-label";
       relLabel.textContent = "人物羁绊状态";
@@ -1157,7 +1193,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   function openWorldlineModal() {{
     openModal("世界线进度与节点回溯", (body) => {{
       const allNodes = Object.values(NODES);
-      const totalEndings = allNodes.filter(n => n && n.ending).length;
+      const totalEndings = countEndings();
       const pct = Math.round((state.visitedNodes.size / Math.max(1, allNodes.length)) * 100);
       const grid = document.createElement("div");
       grid.className = "stats-grid";
@@ -1172,6 +1208,8 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
       label.textContent = "点击任意节点瞬间回溯";
       body.appendChild(label);
 
+      allNodes.sort((a, b) => a.chapter_number - b.chapter_number ||
+        Number(Boolean(a.grants_flags?.length)) - Number(Boolean(b.grants_flags?.length)));
       allNodes.forEach(n => {{
         const visited = state.visitedNodes.has(n.node_id);
         const row = document.createElement("div");
@@ -1180,8 +1218,8 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
         row.innerHTML =
           '<div><strong></strong><div style="font-size:12px;color:#a6aab7;margin-top:2px;"></div></div>' +
           '<span style="font-size:12px;color:#dda872;"></span>';
-        row.querySelector("strong").textContent = "第 " + (n.chapter_number || 1) + " 章 · " + n.title;
-        row.querySelector("div div").textContent = n.ending ? (n.ending.ending_code + " · " + n.ending.title) : (n.branch_label || n.chapter_subtitle || "");
+        row.querySelector("strong").textContent = /^第.+回/.test(n.title) ? n.title : "第 " + (n.chapter_number || 1) + " " + (TREE.fate_flags?.length ? "回" : "章") + " · " + n.title;
+        row.querySelector("strong + div").textContent = n.branch_label || n.chapter_subtitle || "";
         row.querySelector("span").textContent = n.node_id === state.nodeId ? "当前所在" : (visited ? "回溯到此 ▸" : "未探索");
         row.addEventListener("click", () => {{
           closeModal();
@@ -1247,6 +1285,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
         state.visitedNodes = new Set();
         state.unlockedEndings = new Set();
         state.collectedClues = new Set();
+        state.fateFlags.clear();
         closeModal();
         enterNode(TREE.root_node_id || Object.keys(NODES)[0], 0, true);
         showToast("已重新开始旅途");
@@ -1257,6 +1296,13 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
 
   // Wire controls
   document.getElementById("dialogue-box").addEventListener("click", () => advanceLine());
+  document.getElementById("btn-skip-end").addEventListener("click", (e) => {{
+    e.stopPropagation();
+    state.lineIndex = state.lines.length - 1;
+    autoSave();
+    renderLine();
+    if (state.typing) finishTyping(state.lines[state.lineIndex]);
+  }});
   document.getElementById("title-card").addEventListener("click", (e) => e.currentTarget.classList.remove("show"));
   document.getElementById("btn-audio").addEventListener("click", () => audioEngine.toggle());
   document.getElementById("btn-speed").addEventListener("click", (e) => {{
@@ -1283,6 +1329,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   }});
   document.getElementById("ending-replay").addEventListener("click", () => {{
     document.getElementById("ending-curtain").classList.remove("open");
+    state.fateFlags.clear();
     enterNode(TREE.root_node_id || Object.keys(NODES)[0], 0, true);
   }});
   document.getElementById("ending-close").addEventListener("click", () => {{

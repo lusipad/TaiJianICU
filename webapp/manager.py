@@ -85,7 +85,7 @@ def _lazy(name: str) -> Any:
     if cached is not None:
         return cached
     return __getattr__(name)
-from pipeline.honglou_theater_script import build_honglou_complete_tree
+from pipeline.honglou_theater_script import build_honglou_complete_tree, expand_honglou_tree
 from pipeline.reader_catalog import (
     BUILTIN_WORK_ID,
     BUILTIN_WORK_IDS,
@@ -2243,6 +2243,8 @@ class WebRunManager:
                 ):
                     existing = None
                 else:
+                    if run_id == "example-preview-honglou_dream" and expand_honglou_tree(existing):
+                        self._story_tree_store.save(session_dir, existing)
                     return existing
 
             source_payload = self.get_run_source_text(run_id)
@@ -3040,13 +3042,13 @@ class WebRunManager:
                     run_id=None,
                     example_id="honglou_dream",
                     work_title="红楼梦·后四十回全本 · 互动影游",
-                    subtitle="第81–120回全本（28.6万字）· 4处因果插幕 · 第120回5重动态终局",
+                    subtitle="第 81–120 回全本 · 39 条外篇 · 57 种外篇结局与 13 种全本结局",
                     cover_url="/static/theater/scene-honglou-xiaoxiang.jpg",
                     is_builtin_sample=True,
                     status="ready",
-                    node_count=44,
+                    node_count=154,
                     exploration_percent=100,
-                    unlocked_endings=5,
+                    unlocked_endings=70,
                     active_clues=8,
                 )
             )
@@ -3057,6 +3059,8 @@ class WebRunManager:
             matched_example_id = builtin_run_map.get(run.id)
             is_builtin = matched_example_id is not None
             if tree is not None:
+                if run.id == honglou_run_id and "node_hl_interlude_81" not in tree.nodes:
+                    tree = self.get_story_tree(run.id)
                 stats = tree.exploration_stats()
                 active = tree.nodes.get(tree.active_node_id)
                 cover = (
@@ -3105,9 +3109,9 @@ class WebRunManager:
                         cover_url=default_cover,
                         is_builtin_sample=is_builtin,
                         status=run.status,
-                        node_count=44 if run.id == honglou_run_id else 8 if run.id == sample_run_id else 1,
+                        node_count=154 if run.id == honglou_run_id else 8 if run.id == sample_run_id else 1,
                         exploration_percent=100 if is_builtin else 0,
-                        unlocked_endings=5 if run.id == honglou_run_id else 4 if run.id == sample_run_id else 0,
+                        unlocked_endings=70 if run.id == honglou_run_id else 4 if run.id == sample_run_id else 0,
                         active_clues=8 if run.id == honglou_run_id else 4 if run.id == sample_run_id else 0,
                         updated_at=run.updated_at,
                     )

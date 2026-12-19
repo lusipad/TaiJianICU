@@ -380,7 +380,7 @@ def test_builtin_honglou_dream_studio_bookshelf_preview_and_manuscript_export(tm
     shelf = client.get("/api/theater/bookshelf").json()
     assert [item["example_id"] for item in shelf[:2]] == ["sample_novel", "honglou_dream"]
     assert shelf[1]["is_builtin_sample"] is True
-    assert shelf[1]["unlocked_endings"] == 5
+    assert shelf[1]["unlocked_endings"] == 70
 
     preview = client.post("/api/examples/honglou_dream/preview-run")
     assert preview.status_code == 201
@@ -389,7 +389,7 @@ def test_builtin_honglou_dream_studio_bookshelf_preview_and_manuscript_export(tm
 
     tree = client.get(f"/api/runs/{run_id}/story-tree").json()
     assert tree["work_title"] == "红楼梦·后四十回全本"
-    assert len(tree["nodes"]) == 44
+    assert len(tree["nodes"]) == 154
     assert tree["nodes"]["node_hl_ch120"]["ending"]["tier"] == "true"
 
     # Walk to Chapter 120 full canon spine & export compiled 40-chapter manuscript (~286k chars)
@@ -401,8 +401,8 @@ def test_builtin_honglou_dream_studio_bookshelf_preview_and_manuscript_export(tm
     assert "返青埂顽石完劫" in exp["text_content"]
 
     # Also test Butterfly-Effect convergence interlude off Chapter 89 (grants fate flag & rejoins Ch 90)
-    assert len(tree["fate_flags"]) == 4
-    assert len(tree["nodes"]["node_hl_ch120"]["ending_variants"]) == 4
+    assert len(tree["fate_flags"]) == 39
+    assert len(tree["nodes"]["node_hl_ch120"]["ending_variants"]) == 12
     interlude = tree["nodes"]["node_hl_interlude_89"]
     assert interlude["ending"] is None
     assert interlude["converges_to_node_id"] == "node_hl_ch90"
@@ -411,3 +411,9 @@ def test_builtin_honglou_dream_studio_bookshelf_preview_and_manuscript_export(tm
     exp_alt = client.get(f"/api/runs/{run_id}/story-tree/export?format=txt").json()
     assert exp_alt["chapter_count"] == 10
     assert "潇湘夜誓明木石" in exp_alt["text_content"]
+
+    client.post(f"/api/runs/{run_id}/story-tree/activate", json={"node_id": "node_hl_tale_89_c"})
+    branch = client.get(f"/api/runs/{run_id}/story-tree/export?format=md").json()
+    assert branch["chapter_count"] == 13
+    assert tree["nodes"]["node_hl_tale_89_c"]["title"] in branch["text_content"]
+    assert tree["nodes"]["node_hl_tale_89_b"]["title"] not in branch["text_content"]

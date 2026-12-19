@@ -834,7 +834,16 @@
         path.push(n);
         cursor = n.parent_id;
       }
-      return path.reverse();
+      // Rejoin edges leave the manuscript's parent chain intact. Replay the
+      // selected interludes between chapters in the reader's log and TXT.
+      const route = path.reverse();
+      const detours = new Map();
+      for (const n of Object.values(nodes)) {
+        if (n.converges_to_node_id && n.grants_flags?.some((flag) => state.fateFlags.has(flag))) {
+          detours.set(n.converges_to_node_id, n);
+        }
+      }
+      return route.flatMap((n) => detours.has(n.node_id) ? [detours.get(n.node_id), n] : [n]);
     }
 
     function getSiblings(node) {
@@ -882,9 +891,9 @@
     function resolveEffectiveEnding(node, flagSet = state.fateFlags) {
       if (!node || !node.ending) return null;
       const variants = node.ending_variants || [];
-      const activeCount = flagSet ? flagSet.size : 0;
       for (const v of variants) {
         if (!v) continue;
+        const activeCount = v.counted_flags?.length ? v.counted_flags.filter((f) => flagSet.has(f)).length : flagSet.size;
         const reqOk = !(v.required_flags || []).length || v.required_flags.every((f) => flagSet.has(f));
         const anyOk = !(v.any_flags || []).length || v.any_flags.some((f) => flagSet.has(f));
         const minOk = !Number(v.min_flags || 0) || activeCount >= Number(v.min_flags || 0);
@@ -1432,8 +1441,8 @@
         const atEnd = clamped >= paragraphs.length - 1;
         const prevLine = clamped > 0 ? `<p class="is-prev-context">${esc(paragraphs[clamped - 1])}</p>` : "";
         if (bodyEl) {
-          bodyEl.innerHTML = `${prevLine}<p id="reader-live-line" class="is-reveal">${esc(paragraphs[clamped])}</p>`;
-          bodyEl.scrollTop = bodyEl.scrollHeight;
+          bodyEl.innerHTML = `${clamped === 0 ? echoBannerHtml : ""}${prevLine}<p id="reader-live-line" class="is-reveal">${esc(paragraphs[clamped])}</p>`;
+          bodyEl.scrollTop = clamped === 0 ? 0 : bodyEl.scrollHeight;
         }
         if (animateType) {
           startTypewriter(paragraphs[clamped]);
@@ -1503,6 +1512,8 @@
       if (heading) {
         heading.textContent = node.ending
           ? `当前结局「${node.ending.title}」之外 · 继续探索`
+          : getFateFlagDefs().length
+          ? `第 ${node.chapter_number} 回 · ${node.converges_to_node_id ? "回到全本或继续外篇" : "命运分岔"}`
           : `第 ${nextChapter} 章 · 命运分岔`;
       }
       if (sub) {
@@ -1776,17 +1787,20 @@
           if (endDiff !== 0) return endDiff;
           return String(a.created_at || "").localeCompare(String(b.created_at || ""));
         });
-        cursor = kids[0] || null;
+        const rejoin = kids.find((child) => child.converges_to_node_id)?.converges_to_node_id;
+        cursor = kids.find((child) => child.node_id === rejoin) || kids[0] || null;
       }
 
-      const multiChildCrossroads = allNodes.filter((n) => (childrenMap.get(n.node_id) || []).length >= 2);
+      const multiChildCrossroads = allNodes.filter((n) =>
+        (childrenMap.get(n.node_id) || []).length + Number(Boolean(n.converges_to_node_id)) >= 2
+      );
       const crossroadsIds = new Set(
         (multiChildCrossroads.length
           ? multiChildCrossroads
           : allNodes.filter((n) => (n.choices || []).length >= 2)
         ).map((n) => n.node_id)
       );
-      const endingCount = allNodes.filter((n) => Boolean(n.ending)).length;
+      const endingCount = stats.totalEndings;
 
       // Sync toolbar UI
       overlay.querySelectorAll("[data-starmap-view]").forEach((btn) => {
@@ -1822,7 +1836,7 @@
       const query = (state.starmapSearch || "").trim().toLowerCase();
       const matchesFilter = (n) => {
         const isVisited = state.visitedNodeIds.has(n.node_id);
-        const isFog = !isVisited && !(isLongCatalog && !n.ending);
+        const isFog = !isVisited && !(isLongCatalog && (!n.ending || n.ending_variants?.length));
         if (state.starmapFilter === "branches") {
           const parentIsCrossroad = Boolean(n.parent_id && crossroadsIds.has(n.parent_id));
           if (!crossroadsIds.has(n.node_id) && !parentIsCrossroad) return false;
@@ -2363,7 +2377,7 @@
                   return `<div class="fate-flag-card${active ? " is-active" : ""}">
                     <div class="fate-flag-row">
                       <strong>${active ? "✓ " : "○ "}${esc(f.label)}</strong>
-                      <span class="r-badge ${active ? "is-pass" : ""}">${active ? "已改写" : "原著正史"}</span>
+                      <span class="r-badge ${active ? "is-pass" : ""}">${active ? "已改写" : "未改写"}</span>
                     </div>
                     <p>${esc(f.summary || "")}</p>
                     ${
@@ -2558,10 +2572,13 @@
         })
         .join("");
 
-      const fateDefs = getFateFlagDefs();
+      const entry = getPathToNode(node.node_id).find((n) =>
+        n.chapter_number === node.chapter_number && n.converges_to_node_id
+      );
+      const fateDefs = getFateFlagDefs().filter((f) => !entry || f.source_chapter === node.chapter_number);
       const fateSummaryHtml = fateDefs.length
-        ? `<div class="ending-fate-ledger">
-            <div class="ending-fate-head">✦ 本周目蝴蝶效应因果结算（点击可直跳对应回次改写其他终局）</div>
+        ? `<details class="ending-fate-ledger" ${fateDefs.length <= 4 ? "open" : ""}>
+            <summary class="ending-fate-head">本周目因果 · 点选回目重新抉择</summary>
             <div class="ending-fate-chips">${fateDefs
               .map((f) => {
                 const active = state.fateFlags.has(f.flag_id);
@@ -2572,7 +2589,7 @@
                 } 回 · ${esc(f.label)}</button>`;
               })
               .join("")}</div>
-          </div>`
+          </details>`
         : "";
 
       card.innerHTML = `
@@ -2589,6 +2606,8 @@
           <span class="r-badge">线索收集 ${stats.collectedClues} / ${stats.totalClues}</span>
         </div>
         <div class="ending-actions">
+          ${entry ? `<button type="button" class="r-btn is-primary" data-jump-node="${esc(entry.converges_to_node_id)}">续读全本第 ${node.chapter_number + 1} 回 →</button>
+              <button type="button" class="r-btn" data-jump-node="${esc(node.parent_id)}" data-rechoose>回到上一处抉择</button>` : ""}
           ${(() => {
             const firstChoice = (node.choices || [])[0] || null;
             const firstPrebuilt = firstChoice && getChoiceTargetNodes(firstChoice).length > 0;
@@ -2988,8 +3007,9 @@
       const path = getPathToNode(node.node_id);
       const workTitle = state.work?.title || state.tree?.work_title || "互动影游";
       const author = state.work?.author_label ? `作者：${state.work.author_label}\n` : "";
-      const endingLine = node.ending
-        ? `达成结局：${node.ending.ending_code || ""} ${node.ending.title}\n`
+      const ending = resolveEffectiveEnding(node);
+      const endingLine = ending
+        ? `达成结局：${ending.ending_code || ""} ${ending.title}\n`
         : "";
       const header = `《${workTitle}》· 我的正史世界线\n${author}${endingLine}导出时间：${formatTimestamp(
         new Date().toISOString()
@@ -3003,7 +3023,7 @@
         })
         .join("\n\n" + "-".repeat(28) + "\n\n");
 
-      const content = `${header}${chapters}\n`;
+      const content = `${header}${chapters}\n${ending?.epilogue ? "\n" + ending.epilogue + "\n" : ""}`;
       const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -3125,7 +3145,7 @@
           state.unlockedEndingIds = new Set(saved.unlockedEndingIds.filter((id) => Boolean(nodes[id])));
           state.unlockedEndingCodes = new Set(saved.unlockedEndingCodes);
           state.collectedClueIds = new Set(saved.collectedClueIds);
-          state.fateFlags = new Set(saved.fateFlags || []);
+          state.fateFlags = new Set(startFresh ? [] : saved.fateFlags || []);
           state.trustOffsets = { ...(saved.trustOffsets || {}) };
         }
 
@@ -3508,7 +3528,9 @@
 
       const jumpNode = event.target.closest("[data-jump-node]");
       if (jumpNode) {
-        enterNode(jumpNode.dataset.jumpNode, { beatIndex: 0, showCeremony: true, animateType: true });
+        const rechoose = jumpNode.hasAttribute("data-rechoose");
+        enterNode(jumpNode.dataset.jumpNode, { beatIndex: 0, showCeremony: !rechoose, animateType: !rechoose });
+        if (rechoose) openModal("choices");
         showToast("已回溯至所选世界线节点。", "ok", 2600);
         return;
       }

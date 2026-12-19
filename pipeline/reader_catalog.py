@@ -23,7 +23,7 @@ from core.models.story_tree import (
     StoryNodeMedia,
     StoryTree,
 )
-from pipeline.honglou_theater_script import build_honglou_complete_tree
+from pipeline.honglou_theater_script import build_honglou_complete_tree, expand_honglou_tree
 from pipeline.sample_theater_script import build_rainy_night_complete_tree
 from pipeline.story_tree import StoryTreeService
 from webapp.builtin_examples import BUILT_IN_EXAMPLES
@@ -302,13 +302,14 @@ def build_builtin_honglou_record() -> PublishedWorkRecord:
         work_id=HONGLOU_WORK_ID,
         run_id="",
         title="红楼梦·后四十回全本",
-        subtitle="第81–120回全本独立续写（28.6万字）· 44 幕 5 重结局 · 免 Key 畅玩",
+        subtitle="第 81–120 回独立续写 · 39 条外篇 · 154 幕 70 种结局 · 免 Key 畅玩",
         author_label="TaiJianICU 长篇续写全本示范",
         genre="古典文学",
         tags=["红楼全本", "后四十回", "多结局", "官方精选"],
         synopsis=(
-            "收录完整 40 回、28.6 万字《红楼梦》第 81 至 120 回独立长篇续写全本：从第八十一回芙蓉花前改诔、迎春血书、元妃归梦、抄家封库、还帕泪尽到第一百二十回顽石返青埂。"
-            "支持星图目录直达任意一回，并在第 84 / 89 / 102 / 105 回埋设 4 条可玩改写支线结局，亦可于任意回目自由分岔重塑命运。"
+            "芙蓉花下，宝玉改了一篇诔文。怡红院里，麝月却找出晴雯补雀金裘剩的半截线。"
+            "从第八十一回起，每回都可转入园中人的外篇。带着旧事回到全本，或随她们走到各自的结局。"
+            "星图可直达各回，第一百二十回另有十三种收场。"
         ),
         cover_url=_HONGLOU_COVER_URL,
         allow_reader_branching=True,
@@ -476,6 +477,8 @@ class ReaderCatalogService:
                         else True
                     )
                     if loaded.root_node_id in loaded.nodes and required_node in loaded.nodes and has_expected_anchors:
+                        if safe_id == HONGLOU_WORK_ID:
+                            expand_honglou_tree(loaded)
                         return loaded
                 except Exception:
                     pass

@@ -105,9 +105,9 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert honglou["work_id"] == "honglou_dream"
     assert honglou["is_builtin"] is True
     assert honglou["title"] == "红楼梦·后四十回全本"
-    assert honglou["total_nodes"] == 44
-    assert honglou["completed_nodes"] == 44
-    assert honglou["total_endings"] == 5
+    assert honglou["total_nodes"] == 154
+    assert honglou["completed_nodes"] == 154
+    assert honglou["total_endings"] == 70
     assert honglou["total_clues"] >= 8
     assert honglou["play_url"] == "/play/honglou_dream"
     assert honglou["export_html_url"] == "/api/reader/works/honglou_dream/export-html"
@@ -120,11 +120,11 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert hl_detail_resp.status_code == 200
     hl_tree = hl_detail_resp.json()["tree"]
     assert hl_tree["tree_id"] == "honglou_dream"
-    assert len(hl_tree["nodes"]) == 44
+    assert len(hl_tree["nodes"]) == 154
     assert "node_hl_ch120" in hl_tree["nodes"]
     assert hl_tree["nodes"]["node_hl_ch120"]["ending"]["tier"] == "true"
-    assert len(hl_tree["nodes"]["node_hl_ch120"]["ending_variants"]) == 4
-    assert len(hl_tree["fate_flags"]) == 4
+    assert len(hl_tree["nodes"]["node_hl_ch120"]["ending_variants"]) == 12
+    assert len(hl_tree["fate_flags"]) == 39
     for interlude_id, expected_target, expected_flag in (
         ("node_hl_interlude_84", "node_hl_ch85", "hl_flag_saved_yingchun"),
         ("node_hl_interlude_89", "node_hl_ch90", "hl_flag_mushi_vow"),
@@ -137,7 +137,7 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
         assert expected_flag in interlude["grants_flags"]
         assert interlude["choices"][0]["child_node_ids"] == [expected_target]
     assert len(hl_tree["nodes"]["node_hl_ch97"]["butterfly_echoes"]) >= 1
-    assert len(hl_tree["nodes"]["node_hl_ch116"]["butterfly_echoes"]) == 4
+    assert len(hl_tree["nodes"]["node_hl_ch116"]["butterfly_echoes"]) >= 4
     assert len(hl_tree["visual_bible"]["character_anchors"]) == 6
     for asset_name in (
         "scene-honglou-xiaoxiang.jpg",
@@ -185,6 +185,9 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert hl_export_resp.status_code == 200
     assert "红楼梦·后四十回全本" in hl_export_resp.text
     assert "返青埂顽石完劫" in hl_export_resp.text
+    assert "雀裘余线" in hl_export_resp.text
+    assert "node_hl_tale_105_c" in hl_export_resp.text
+    assert "node_hl_interlude_119" in hl_export_resp.text
 
     # Sanitized work detail
     detail_resp = client.get("/api/reader/works/sample_novel")
