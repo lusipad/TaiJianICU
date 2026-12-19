@@ -223,176 +223,166 @@ html, body {{
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }}
+/* The illustration and the page occupy separate, stable regions. */
 .stage {{
-  position: relative; width: 100vw; height: 100vh; overflow: hidden;
-  background: radial-gradient(circle at 50% 35%, #162033 0%, #090d16 55%, #05070b 100%);
+  --paper: #f7f3e9;
+  --ink: #302b25;
+  --quiet: #776d60;
+  --rule: #dcd3c1;
+  --accent: #963c27;
+  --size: clamp(18px, 1.4vw, 23px);
+  height: 100vh; height: 100dvh; display: grid;
+  grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
+  grid-template-rows: minmax(0, 1fr);
 }}
-.bg-layer {{
-  position: absolute; inset: -4%; background-size: cover; background-position: center;
-  transition: opacity 0.85s ease, transform 14s ease-out;
-  transform: scale(1.04); opacity: 0;
-  filter: brightness(0.76) contrast(1.06) saturate(0.92);
+button {{ font: inherit; color: inherit; cursor: pointer; }}
+button:disabled {{ opacity: .42; cursor: default; }}
+button:focus-visible, input:focus-visible {{ outline: 2px solid #c88739; outline-offset: 3px; }}
+button svg {{ height: 19px; width: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }}
+.artwork {{
+  position: relative; isolation: isolate; overflow: hidden; background: #182925;
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: clamp(24px, 3vw, 60px); padding-top: clamp(18px, 2.1vw, 38px);
 }}
-.bg-layer.active {{ opacity: 1; transform: scale(1.11); }}
+.bg-layer, .vignette, #rain-canvas {{ position: absolute; inset: 0; pointer-events: none; }}
+.bg-layer {{ z-index: -3; background: var(--focus, 50%) center / cover no-repeat; opacity: 0; transition: opacity .55s; }}
+.bg-layer.active {{ opacity: 1; }}
+#rain-canvas {{ z-index: -2; width: 100%; height: 100%; opacity: .65; }}
 .vignette {{
-  position: absolute; inset: 0; pointer-events: none;
-  background:
-    radial-gradient(ellipse at center, rgba(5,7,11,0.08) 25%, rgba(5,7,11,0.78) 100%),
-    linear-gradient(180deg, rgba(5,7,11,0.72) 0%, rgba(5,7,11,0.04) 24%, rgba(5,7,11,0.18) 58%, rgba(5,7,11,0.94) 100%);
+  z-index: -1;
+  background: linear-gradient(to bottom, rgba(15,25,22,.48), transparent 19%),
+    linear-gradient(to top, rgba(8,19,18,.86), rgba(10,23,22,.44) 25%, transparent 53%);
 }}
-#rain-canvas {{
-  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.42;
+.art-top, .cast-row, .portraits, .portrait-slot, .art-button, .hud-top, .hud-actions, .tool, .dialogue-footer, .page-button {{
+  display: flex; align-items: center;
 }}
-.portraits {{
-  position: absolute; inset: 0; pointer-events: none;
-  display: flex; justify-content: space-between; align-items: flex-end;
-  padding: 0 5vw 14vh; z-index: 4;
+.art-top, .cast-row, .hud-top, .dialogue-footer {{ justify-content: space-between; }}
+.brand-title {{ font: clamp(15px, 1.45vw, 21px) var(--serif); letter-spacing: .1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 5px #283128; }}
+.art-button {{
+  flex-shrink: 0; justify-content: center; gap: 7px; border: 1px solid #fff9e661; color: #fff9ed; background: #1a1e1966;
+  border-radius: 30px; padding: 0 15px; min-height: 38px; font-size: 13px;
 }}
-.portrait-slot {{
-  width: min(26vw, 310px); max-height: 70vh; aspect-ratio: 3/4;
-  border-radius: 14px; overflow: hidden; opacity: 0;
-  transform: translateY(18px) scale(0.95);
-  transition: opacity 0.45s ease, transform 0.45s ease, filter 0.35s ease, box-shadow 0.35s ease;
-  border: 1px solid rgba(221,168,114,0.18);
-  box-shadow: 0 24px 60px rgba(0,0,0,0.65);
-  background: rgba(8,10,16,0.5);
+.art-button:hover {{ background: #121b18b3; }}
+.art-caption {{ text-shadow: 0 2px 14px #111a15a8; }}
+.chapter-number {{ color: #ffe6b6; font: 17px var(--serif); letter-spacing: .18em; }}
+.chapter-number::after {{ content: ""; display: inline-block; margin-left: 16px; width: 64px; border-top: 1px solid #ffe6b6a8; vertical-align: middle; }}
+#hud-chapter-sub {{
+  font: 500 clamp(26px, 2.55vw, 48px)/1.44 "STKaiti", "KaiTi", var(--serif); letter-spacing: .07em;
+  color: #fffbee; margin: 14px 0 clamp(18px, 3.4vh, 44px); white-space: pre-line; text-wrap: balance;
 }}
-.portrait-slot.visible {{ opacity: 0.62; filter: brightness(0.62) saturate(0.8); transform: translateY(8px) scale(0.96); }}
-.portrait-slot.speaking {{
-  opacity: 1; filter: brightness(1.04) saturate(1.04); transform: translateY(0) scale(1.01);
-  border-color: var(--border-strong);
-  box-shadow: 0 26px 70px rgba(0,0,0,0.78), 0 0 26px rgba(221,168,114,0.22);
-}}
-.portrait-slot img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
-.portrait-tag {{
-  position: absolute; left: 10px; bottom: 10px;
-  padding: 3px 10px; border-radius: 999px; font-size: 12px;
-  background: rgba(5,7,11,0.78); border: 1px solid var(--border); color: var(--gold);
-}}
+.portraits {{ flex-wrap: wrap; gap: 14px 24px; }}
+.portrait-slot {{ display: none; gap: 9px; font: 16px var(--serif); color: #fff6e8; }}
+.portrait-slot.visible {{ display: flex; }}
+.portrait-slot img {{ width: clamp(42px, 3.5vw, 58px); aspect-ratio: 1; object-fit: cover; object-position: center 28%; border-radius: 50%; border: 1px solid #fcebc7aa; }}
+.portrait-slot.speaking img {{ outline: 1px solid #ebc687; outline-offset: 3px; }}
+.cast-row {{ gap: 10px; }}
+#btn-skip-end {{ white-space: nowrap; margin-left: auto; }}
+[hidden] {{ display: none !important; }}
 
-/* Top HUD */
-.hud-top {{
-  position: absolute; top: 0; left: 0; right: 0; z-index: 20;
-  display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  padding: 14px 20px;
-  background: linear-gradient(180deg, rgba(5,7,11,0.86) 0%, rgba(5,7,11,0) 100%);
-  transition: opacity 0.3s ease, transform 0.3s ease;
+.dialogue-box {{
+  background: linear-gradient(90deg,#5d462610,transparent 16px), var(--paper);
+  color: var(--ink); display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 0 max(4vw, calc((100% - 42em) / 2));
+  font-size: var(--size); min-width: 0; position: relative;
 }}
-.brand-block {{ display: flex; flex-direction: column; gap: 2px; min-width: 0; }}
-.brand-title {{
-  font-family: var(--serif); font-size: 17px; letter-spacing: 0.08em; color: var(--gold);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.hud-top {{ min-height: clamp(62px, 9vh, 94px); border-bottom: 1px solid var(--rule); gap: 8px; }}
+.hud-actions {{ gap: clamp(8px, 1.3vw, 24px); }}
+.tool {{
+  gap: 6px; font: 14px var(--sans); background: none; border: none; padding: 0 3px;
+  min-height: 42px; color: #61594e; white-space: nowrap;
 }}
-.brand-sub {{ font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
-.hud-actions {{ display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }}
+.tool:hover, .tool.active {{ color: var(--accent); }}
+.tool.active svg {{ stroke-width: 2.25; }}
+#btn-settings {{ font: bold 19px Georgia, serif; min-width: 36px; justify-content: center; }}
+#btn-settings small {{ font-size: 14px; }}
+.read-settings {{
+  position: absolute; right: 3vw; top: clamp(58px, 8.6vh, 90px); z-index: 6;
+  background: var(--paper); color: var(--ink); padding: 16px 20px;
+  border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 10px 40px #21170422;
+  font: 14px var(--sans); max-width: 94vw;
+}}
+.size-controls {{ display: flex; align-items: center; gap: 14px; }}
+.size-controls button, #btn-speed {{ border: 1px solid var(--rule); border-radius: 5px; min-width: 44px; height: 38px; background: transparent; }}
+#btn-speed {{ margin-top: 12px; width: 100%; }}
+.read-settings p {{ line-height: 1.8; font-size: 12px; margin-top: 10px; color: var(--quiet); }}
+.dialogue-text {{
+  font-family: var(--serif); line-height: 1.88; letter-spacing: .035em;
+  overflow: hidden; min-height: 0; overflow-wrap: anywhere; text-align: justify; line-break: strict;
+  user-select: text; touch-action: pan-y pinch-zoom; margin: clamp(16px, 3.7vh, 52px) 0 clamp(12px, 2.5vh, 38px);
+  cursor: pointer;
+}}
+.dialogue-text p {{ text-indent: 2em; margin-block-end: .48em; }}
+.dialogue-text p:last-child {{ margin-bottom: 0; }}
+.dialogue-text p.continued {{ text-indent: 0; }}
+.dialogue-footer {{
+  min-height: clamp(72px, 10vh, 98px); gap: clamp(14px, 2vw, 42px);
+  border-top: 1px solid var(--rule); font: 14px var(--sans);
+}}
+.page-button {{
+  background: none; border: 1px solid var(--rule); min-width: 100px; height: 44px; justify-content: center;
+  border-radius: 8px; gap: 7px; color: #594739; white-space: nowrap;
+}}
+.page-button:not(:disabled):hover {{ border-color: var(--accent); color: var(--accent); }}
+#btn-next {{ background: var(--accent); color: #fff9ef; border-color: var(--accent); }}
+#btn-next:not(:disabled):hover {{ background: #7d2e1c; }}
+.page-count {{ flex: 1; display: flex; align-items: center; gap: 16px; min-width: 0; }}
+#line-counter {{ white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--quiet); }}
+#page-progress {{
+  min-width: 0; flex: 1; height: 32px; cursor: pointer; accent-color: var(--accent); width: 100%; -webkit-appearance: none; background: transparent;
+}}
+#page-progress:disabled {{ opacity: .4; cursor: default; }}
+#page-progress::-webkit-slider-runnable-track {{
+  height: 3px; border-radius: 4px;
+  background: linear-gradient(to right, var(--accent) var(--pct), var(--rule) var(--pct));
+}}
+#page-progress::-webkit-slider-thumb {{ -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5.5px; background: var(--accent); border-radius: 50%; box-shadow: 0 0 0 3px var(--paper); }}
 .hud-btn {{
   appearance: none; border: 1px solid var(--border); background: rgba(12,16,26,0.72);
-  color: var(--text); padding: 6px 12px; border-radius: 999px; font-size: 12px;
-  cursor: pointer; backdrop-filter: blur(10px); transition: all 0.2s ease;
+  color: var(--text); padding: 8px 14px; border-radius: 999px; font-size: 13px;
 }}
-.hud-btn:hover {{ border-color: var(--gold); color: var(--gold); background: rgba(221,168,114,0.12); }}
+.hud-btn:hover {{ border-color: var(--gold); color: var(--gold); }}
 .hud-btn.active {{ border-color: var(--gold); background: var(--gold-soft); color: var(--gold); }}
 
 /* Toast Notifications */
 .toast-stack {{
-  position: absolute; top: 68px; right: 20px; z-index: 25;
-  display: flex; flex-direction: column; gap: 8px; pointer-events: none; max-width: 340px;
+  position: absolute; top: clamp(75px, 11vh, 110px); left: 3vw; z-index: 25;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none; max-width: min(34vw, 340px);
 }}
 .toast {{
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   padding: 9px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.45;
   background: rgba(14, 18, 30, 0.92); border: 1px solid var(--border-strong); color: #f6dcb8;
   box-shadow: 0 12px 28px rgba(0,0,0,0.55); animation: toastIn 0.35s ease;
 }}
 @keyframes toastIn {{ from {{ opacity: 0; transform: translateX(18px); }} to {{ opacity: 1; transform: translateX(0); }} }}
 
-/* Title Card */
-.title-card {{
-  position: absolute; inset: 0; z-index: 18;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: rgba(5, 7, 11, 0.82); backdrop-filter: blur(8px);
-  text-align: center; padding: 24px; cursor: pointer;
-  opacity: 0; pointer-events: none; transition: opacity 0.45s ease;
-}}
-.title-card.show {{ opacity: 1; pointer-events: auto; }}
-.title-card-eyebrow {{
-  font-size: 12px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--gold); margin-bottom: 12px;
-}}
-.title-card-main {{
-  font-family: var(--serif); font-size: clamp(26px, 4.2vw, 44px); letter-spacing: 0.14em; color: var(--text);
-  margin-bottom: 10px;
-}}
-.title-card-sub {{ font-size: 14px; color: var(--muted); max-width: 560px; line-height: 1.7; }}
-
-/* Dialogue Box */
-.dialogue-wrap {{
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: 15;
-  padding: 0 24px 22px; display: flex; flex-direction: column; align-items: center; gap: 12px;
-  transition: opacity 0.3s ease, transform 0.3s ease;
-}}
-.choices-panel {{
-  width: min(920px, 100%); display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 10px; margin-bottom: 4px; max-height: 32vh; overflow-y: auto;
-}}
-.choices-panel.hidden {{ display: none; }}
+.choices-panel {{ display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr)); }}
+#choice-dialog .modal-card {{ background: #f7f3e9; color: #302b25; }}
+#choice-dialog h2 {{ color: #673524; }}
+#choice-dialog .hud-btn {{ background: transparent; color: #673524; border-color: #cfc3ae; }}
+.choice-card img {{ width: calc(100% + 30px); margin: -15px -15px 8px; aspect-ratio: 2.4; object-fit: cover; }}
 .choice-card {{
-  text-align: left; padding: 13px 15px; border-radius: 12px;
-  background: rgba(12, 16, 26, 0.88); border: 1px solid var(--border);
-  color: var(--text); cursor: pointer; backdrop-filter: blur(12px);
+  text-align: left; padding: 15px; border-radius: 9px; overflow: hidden;
+  background: #fffdf6; border: 1px solid #d8cebb; color: inherit;
   transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
   display: flex; flex-direction: column; gap: 6px;
 }}
 .choice-card:hover:not(.locked) {{
-  transform: translateY(-2px); border-color: var(--gold); background: rgba(24, 29, 44, 0.94);
+  transform: translateY(-2px); border-color: #963c27; background: #fff;
 }}
 .choice-card.secret {{
   border-color: rgba(221, 168, 114, 0.65);
   box-shadow: 0 0 22px rgba(221, 168, 114, 0.16);
 }}
 .choice-card.locked {{ opacity: 0.52; cursor: not-allowed; border-style: dashed; }}
-.choice-head {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; }}
+.choice-head {{ width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; }}
 .choice-tone {{
   font-size: 11px; padding: 2px 8px; border-radius: 999px;
-  background: var(--gold-soft); color: var(--gold); border: 1px solid var(--border);
+  background: var(--gold-soft); color: #8a492e; border: 1px solid var(--border);
 }}
-.choice-title {{ font-family: var(--serif); font-size: 15px; color: var(--text); font-weight: 600; }}
-.choice-hook {{ font-size: 12.5px; color: var(--muted); line-height: 1.5; }}
-.choice-meta {{ font-size: 11.5px; color: #c7a983; }}
-
-.dialogue-box {{
-  width: min(1020px, 100%); min-height: 196px;
-  padding: 20px 28px 18px; border-radius: 18px;
-  background: rgba(8, 11, 18, 0.88); border: 1px solid var(--border);
-  backdrop-filter: blur(18px); box-shadow: 0 22px 58px rgba(0,0,0,0.74);
-  cursor: pointer; position: relative;
-}}
-.dialogue-header {{
-  display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px;
-}}
-.speaker-badge {{
-  display: inline-flex; align-items: center; gap: 8px;
-  font-family: var(--serif); font-size: 15px; letter-spacing: 0.08em; color: var(--gold);
-}}
-.dialogue-meta {{ font-size: 12px; color: var(--muted); display: flex; gap: 10px; align-items: center; }}
-.dialogue-text {{
-  font-family: var(--serif); font-size: clamp(16px, 1.6vw, 17.5px);
-  line-height: 1.92; color: var(--text); min-height: 140px; max-height: 44vh; overflow-y: auto;
-  padding-right: 8px; white-space: pre-wrap; user-select: text;
-}}
-.dialogue-footer {{
-  margin-top: 12px; display: flex; justify-content: space-between; align-items: center;
-  font-size: 12px; color: var(--muted);
-}}
-.advance-hint {{ color: var(--gold); animation: pulse 1.6s infinite; }}
-@keyframes pulse {{ 0%,100% {{ opacity: 0.45; }} 50% {{ opacity: 1; }} }}
-
-/* Hide UI mode */
-body.ui-hidden .hud-top, body.ui-hidden .dialogue-wrap {{ opacity: 0; pointer-events: none; }}
-.ui-restore-pill {{
-  position: fixed; bottom: 16px; right: 16px; z-index: 30; display: none;
-  padding: 7px 14px; border-radius: 999px; font-size: 12px;
-  background: rgba(5,7,11,0.75); border: 1px solid var(--border); color: var(--gold); cursor: pointer;
-}}
-body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
+.choice-title {{ font-family: var(--serif); font-size: 17px; line-height: 1.55; font-weight: 600; }}
+.choice-hook {{ font-size: 14px; color: #675d50; line-height: 1.65; }}
+.choice-meta {{ font-size: 12px; color: #963c27; }}
 
 /* Drawers / Modals */
 .modal-backdrop {{
@@ -433,7 +423,11 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
 .stat-num {{ font-family: var(--serif); font-size: 24px; color: var(--gold); }}
 .stat-cap {{ font-size: 12px; color: var(--muted); margin-top: 4px; }}
 .node-jump-item {{
-  display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer;
+  width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer;
+}}
+.chapter-search {{
+  position: sticky; top: 0; z-index: 1; width: 100%; font: 15px var(--sans); padding: 11px;
+  color: var(--text); background: #1e232b; border: 1px solid var(--border); border-radius: 8px; margin: 0 0 12px;
 }}
 .node-jump-item:hover {{ border-color: var(--gold); background: rgba(221,168,114,0.08); }}
 .node-jump-item.current {{ border-color: var(--gold); }}
@@ -459,74 +453,140 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
 .ending-epilogue {{ font-family: var(--serif); font-size: 15.5px; line-height: 1.9; color: #ddd6c9; margin-bottom: 20px; }}
 .ending-actions {{ display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; }}
 
-@media (max-width: 720px) {{
-  .portraits {{ padding: 0 12px 26vh; }}
-  .portrait-slot {{ width: 38vw; }}
-  .dialogue-wrap {{ padding: 0 10px 12px; }}
-  .dialogue-box {{ padding: 14px 16px; min-height: 136px; }}
+/* Viewing the artwork never changes the current reading position. */
+body.ui-hidden .artwork {{ position: absolute; inset: 0; z-index: 20; background: #090e0e; }}
+body.ui-hidden .bg-layer {{ background-size: contain; background-position: center; }}
+body.ui-hidden .vignette, body.ui-hidden .art-caption, body.ui-hidden .art-top, body.ui-hidden .toast-stack {{ visibility: hidden; }}
+.ui-restore-pill {{ display: none; position: fixed; bottom: 22px; right: 22px; z-index: 30; }}
+body.ui-hidden .ui-restore-pill {{ display: flex; }}
+@media (max-width: 1100px) {{
+  .stage {{ grid-template-columns: minmax(0, 39fr) minmax(0, 61fr); }}
+  .artwork {{ padding: 23px; }}
+  .portraits {{ gap: 12px; }}
+  .portrait-slot {{ gap: 6px; font-size: 14px; }}
+  .portrait-slot img {{ width: 36px; }}
+  .art-button {{ padding: 0 10px; gap: 4px; }}
+  .dialogue-box {{ padding-inline: 3.2vw; }}
+  .tool {{ font-size: 13px; gap: 4px; }}
+  .page-button {{ min-width: 90px; }}
 }}
-@media (max-width: 720px), (max-height: 680px) {{
-  .choices-panel:not(.hidden) + .dialogue-box .dialogue-text {{ min-height: 0; max-height: 24vh; }}
+@media (max-width: 880px) and (orientation:portrait), (max-width: 720px) {{
+  .stage {{ grid-template-columns: 100%; grid-template-rows: clamp(150px, 32dvh, 55vw) minmax(0, 1fr); --size: 17px; }}
+  .artwork {{ padding: 12px 20px 16px; }}
+  .art-caption {{ display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }}
+  .chapter-number {{ font-size: 13px; }}
+  .chapter-number::after {{ width: 36px; margin-left: 8px; }}
+  #hud-chapter-sub {{ font-size: clamp(19px, 5vw, 26px); margin: 4px 0 0; }}
+  .brand-title {{ font-size: 15px; }}
+  .portraits {{ display: none; }}
+  .art-button {{ font-size: 12px; min-height: 34px; }}
+  .dialogue-box {{ padding-inline: 6vw; padding-bottom: env(safe-area-inset-bottom); }}
+  .hud-top {{ min-height: 52px; }}
+  .hud-actions {{ gap: 8px; }}
+  .tool {{ justify-content: center; min-width: 36px; padding: 0; }}
+  .tool svg {{ width: 18px; height: 18px; }}
+  #btn-audio span, #btn-auto span {{ display: none; }}
+  .read-settings {{ top: 49px; }}
+  .dialogue-text {{ margin-block: 18px 10px; line-height: 1.8; }}
+  .dialogue-footer {{ gap: 12px; min-height: 66px; font-size: 13px; }}
+  .page-count {{ flex-direction: column; gap: 0; font-size: 12px; }}
+  #page-progress {{ flex: auto; height: 24px; }}
+  .page-button {{ min-width: 80px; gap: 3px; }}
+  .toast-stack {{ top: 50px; left: 18px; max-width: 80vw; }}
+  .toast {{ padding: 5px 9px; }}
+  .modal-backdrop {{ padding: 12px; }}
+  .modal-card {{ padding: 14px; max-height: 94dvh; }}
+  .choice-card img {{ aspect-ratio: 3; }}
+  .choice-hook {{ display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }}
+}}
+@media (max-width: 370px), (max-height: 510px) {{
+  .tool span {{ display: none; }}
+  .tool {{ min-width: 32px; }}
+  .hud-actions {{ gap: 6px; }}
+  .page-button {{ min-width: 74px; gap: 1px; }}
+}}
+@media (max-height: 510px) and (orientation: landscape) {{
+  .stage {{ grid-template-columns: minmax(0, 36fr) minmax(0, 64fr); grid-template-rows: 100%; --size: 16px; }}
+  .artwork {{ padding: 14px; }}
+  .art-caption {{ display: block; }}
+  .portraits {{ display: none; }}
+  .brand-title {{ font-size: 14px; }}
+  #hud-chapter-sub {{ font-size: 18px; margin: 5px 0 16px; }}
+  .hud-top, .dialogue-footer {{ min-height: 48px; }}
+  .dialogue-box {{ padding-inline: 3vw; }}
+  .dialogue-text {{ margin-block: 9px; }}
+  .page-button {{ height: 36px; }}
+  .read-settings {{ top: 43px; }}
+}}
+@media (prefers-reduced-motion: reduce) {{
+  .bg-layer {{ transition: none; }}
 }}
 </style>
 </head>
 <body>
 <div class="stage" id="stage">
-  <div class="bg-layer active" id="bg-a"></div>
-  <div class="bg-layer" id="bg-b"></div>
-  <canvas id="rain-canvas"></canvas>
-  <div class="vignette"></div>
-
-  <div class="portraits">
-    <div class="portrait-slot" id="portrait-left"><img alt="" id="portrait-left-img"><span class="portrait-tag" id="portrait-left-name"></span></div>
-    <div class="portrait-slot" id="portrait-right"><img alt="" id="portrait-right-img"><span class="portrait-tag" id="portrait-right-name"></span></div>
-  </div>
-
-  <header class="hud-top">
-    <div class="brand-block">
+  <aside class="artwork" id="artwork" aria-label="场景插画">
+    <div class="bg-layer active" id="bg-a"></div>
+    <div class="bg-layer" id="bg-b"></div>
+    <canvas id="rain-canvas" aria-hidden="true"></canvas>
+    <div class="vignette"></div>
+    <header class="art-top">
       <div class="brand-title" id="hud-work-title">{page_title}</div>
-      <div class="brand-sub" id="hud-chapter-sub">{work_subtitle} · {work_author}</div>
-    </div>
-    <div class="hud-actions">
-      <button class="hud-btn" id="btn-audio" type="button">雨夜氛围音：关</button>
-      <button class="hud-btn" id="btn-speed" type="button">语速：中</button>
-      <button class="hud-btn" id="btn-auto" type="button">自动播放</button>
-      <button class="hud-btn" id="btn-dossier" type="button">羁绊与线索</button>
-      <button class="hud-btn" id="btn-worldline" type="button">世界线进度</button>
-      <button class="hud-btn" id="btn-saves" type="button">S/L 存档</button>
-      <button class="hud-btn" id="btn-hide" type="button">观景 (H)</button>
-    </div>
-  </header>
-
-  <div class="toast-stack" id="toast-stack"></div>
-
-  <div class="title-card" id="title-card">
-    <div class="title-card-eyebrow" id="tc-eyebrow">CHAPTER</div>
-    <div class="title-card-main" id="tc-title">{page_title}</div>
-    <div class="title-card-sub" id="tc-sub">{work_subtitle}</div>
-  </div>
-
-  <section class="dialogue-wrap">
-    <div class="choices-panel hidden" id="choices-panel"></div>
-    <div class="dialogue-box" id="dialogue-box">
-      <div class="dialogue-header">
-        <div class="speaker-badge" id="speaker-name">旁白</div>
-        <div class="dialogue-meta">
-          <span id="line-counter">1 / 1</span>
-          <span id="clue-counter">线索 0</span>
-          <button class="hud-btn" id="btn-skip-end" type="button">快进至抉择</button>
+      <button class="art-button" id="btn-hide" title="完整欣赏场景（H）"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg>观景</button>
+    </header>
+    <div class="art-caption">
+      <div>
+        <div class="chapter-number" id="chapter-number"></div>
+        <h1 id="hud-chapter-sub"></h1>
+      </div>
+      <div class="cast-row">
+        <div class="portraits">
+          <div class="portrait-slot" id="portrait-left"><img alt="" id="portrait-left-img"><span id="portrait-left-name"></span></div>
+          <div class="portrait-slot" id="portrait-right"><img alt="" id="portrait-right-img"><span id="portrait-right-name"></span></div>
         </div>
-      </div>
-      <div class="dialogue-text" id="dialogue-text"></div>
-      <div class="dialogue-footer">
-        <span id="node-branch-label">离线互动影游</span>
-        <span class="advance-hint" id="advance-hint">点击或按 Space 继续 ▸</span>
+        <button class="art-button" id="btn-skip-end" title="快进至本幕抉择">抉择<svg viewBox="0 0 24 24"><path d="m5 6 6 6-6 6m8-12 6 6-6 6"/></svg></button>
       </div>
     </div>
-  </section>
+  </aside>
+  <main class="dialogue-box" id="dialogue-box" aria-label="阅读正文">
+    <nav class="hud-top" aria-label="阅读工具">
+      <div class="hud-actions">
+        <button class="tool" id="btn-worldline" title="目录与世界线" aria-label="目录与世界线"><svg viewBox="0 0 24 24"><path d="M3 5q5-2 9 1v14q-4-3-9-1ZM21 5q-5-2-9 1v14q4-3 9-1Z"/></svg><span>目录</span></button>
+        <button class="tool" id="btn-dossier" title="羁绊与线索" aria-label="羁绊与线索"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3Z M7 12h8"/></svg><span>档案</span></button>
+        <button class="tool" id="btn-saves" title="保存与读取进度" aria-label="存档"><svg viewBox="0 0 24 24"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/></svg><span>存档</span></button>
+      </div>
+      <div class="hud-actions">
+        <button class="tool" id="btn-audio" title="背景音乐" aria-label="背景音乐" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 18V6l11-3v12M9 10l11-3"/><ellipse cx="6" cy="18" rx="3" ry="2.4"/><ellipse cx="17" cy="15" rx="3" ry="2.4"/></svg><span>配乐</span></button>
+        <button class="tool" id="btn-auto" title="自动翻页" aria-label="自动翻页" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path id="auto-icon" d="M10 8l6 4-6 4Z"/></svg><span>自动</span></button>
+        <button class="tool" id="btn-settings" aria-label="阅读设置" title="阅读设置" aria-expanded="false">A<small>a</small></button>
+      </div>
+    </nav>
+    <div id="read-settings" class="read-settings" hidden>
+      <div class="size-controls"><span>字号</span><button id="font-down" aria-label="减小字号">A−</button><span id="font-value"></span><button id="font-up" aria-label="增大字号">A+</button></div>
+      <button id="btn-speed" type="button">自动翻页 · 15 秒</button>
+      <p>点正文左侧返回，中间或右侧前进。<br>也可左右滑动，或用方向键、滚轮翻页。</p>
+    </div>
+    <article class="dialogue-text" id="dialogue-text" aria-live="polite"></article>
+    <footer class="dialogue-footer">
+      <button id="btn-prev" class="page-button" title="上一页（←）"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>上一页</button>
+      <div class="page-count">
+        <input id="page-progress" type="range" aria-label="本幕页码" min="1" max="1" value="1">
+        <span id="line-counter">1 / 1</span>
+      </div>
+      <button id="btn-next" class="page-button" title="下一页（→）"><span>下一页</span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </footer>
+  </main>
+  <div class="toast-stack" id="toast-stack"></div>
 </div>
 
-<button class="ui-restore-pill" id="btn-restore-ui" type="button">恢复界面 (H)</button>
+<button class="ui-restore-pill art-button" id="btn-restore-ui" type="button">返回阅读</button>
+
+<div class="modal-backdrop" id="choice-dialog" role="dialog" aria-modal="true" aria-label="本幕抉择">
+  <div class="modal-card">
+    <div class="modal-head"><h2>选择接下来的故事</h2><button class="hud-btn" id="close-choices">返回正文</button></div>
+    <div class="choices-panel" id="choices-panel"></div>
+  </div>
+</div>
 
 <div class="modal-backdrop" id="modal-backdrop">
   <div class="modal-card">
@@ -567,22 +627,16 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   const NODES = TREE.nodes || {{}};
   const ANCHORS = (TREE.visual_bible && TREE.visual_bible.character_anchors) || [];
   const SAVE_KEY = "taijian_offline_theater_" + (WORK.work_id || "story");
-  const SPEEDS = [
-    {{ label: "慢", ms: 44 }},
-    {{ label: "中", ms: 24 }},
-    {{ label: "快", ms: 10 }},
-    {{ label: "瞬", ms: 0 }}
-  ];
-
   const state = {{
     nodeId: TREE.root_node_id || Object.keys(NODES)[0] || "",
     lineIndex: 0,
     lines: [],
-    typing: false,
-    typeTimer: null,
+    offset: 0,
+    paragraphs: [],
+    history: [],
     autoTimer: null,
     autoPlay: false,
-    speedIdx: 1,
+    interval: 15,
     activeBg: "a",
     visitedNodes: new Set(),
     unlockedEndings: new Set(),
@@ -638,9 +692,9 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     const el = document.createElement("div");
     el.className = "toast";
     el.textContent = msg;
-    stack.appendChild(el);
-    setTimeout(() => {{ el.style.opacity = "0"; el.style.transition = "opacity 0.4s"; }}, 3400);
-    setTimeout(() => {{ el.remove(); }}, 3900);
+    stack.replaceChildren(el);
+    setTimeout(() => {{ el.style.opacity = "0"; el.style.transition = "opacity 0.4s"; }}, 2000);
+    setTimeout(() => {{ el.remove(); }}, 2500);
   }}
 
   // Web Audio procedural rain ambience (100% offline)
@@ -671,7 +725,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
         this.start();
       }}
       const btn = document.getElementById("btn-audio");
-      btn.textContent = (NODES[state.nodeId]?.media?.music_url ? "配乐" : "雨夜氛围音") + (this.running ? "：开" : "：关");
+      btn.setAttribute("aria-pressed", String(this.running));
       btn.classList.toggle("active", this.running);
     }},
     start() {{
@@ -771,6 +825,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     tick();
   }})();
 
+  // Only for translating page numbers in saves from the fixed-length reader.
   function splitParagraphs(text) {{
     const paras = String(text || "")
       .split(/\\r?\\n+/)
@@ -855,10 +910,25 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     return bestName || "旁白";
   }}
 
-  function setBackground(dataUri) {{
+  // Preserve subjects near the edges when a wide illustration fills a tall column.
+  const sceneFocus = {{
+    81: 40, 82: 32, 86: 66, 88: 56, 89: 26, 92: 36, 93: 64, 95: 39, 98: 37,
+    101: 62, 103: 38, 104: 70, 105: 75, 108: 28, 109: 60, 112: 37, 115: 37, 119: 39,
+    "interlude-83": 64, "interlude-98": 33, "interlude-99": 66, "interlude-100": 36,
+    "interlude-112": 67, "interlude-117": 33, "interlude-118": 60,
+    "tale-84-path": 68, "tale-87-b": 34, "tale-88-path": 39, "tale-103-path": 39,
+    "tale-105-path": 69, "tale-110-path": 38, "tale-112-a": 76, "tale-117-a": 27,
+  }};
+
+  function setBackground(url) {{
+    if (state.lastImage === url) return;
+    state.lastImage = url;
+    const dataUri = resolveAsset(url);
     const nextKey = state.activeBg === "a" ? "b" : "a";
     const nextEl = document.getElementById("bg-" + nextKey);
     const prevEl = document.getElementById("bg-" + state.activeBg);
+    const scene = url.split("hl-scene-").pop().split(".")[0];
+    nextEl.style.setProperty("--focus", (sceneFocus[scene] || 50) + "%");
     if (dataUri) {{
       nextEl.style.backgroundImage = "url('" + dataUri + "')";
     }} else {{
@@ -889,7 +959,8 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
       }}
       const uri = resolveAsset(node.portrait_overrides?.[anchor.name] || anchor.portrait_url);
       if (!uri) {{ slot.classList.remove("visible", "speaking"); return; }}
-      document.getElementById(imgId).src = uri;
+      const image = document.getElementById(imgId);
+      if (image.getAttribute("src") !== uri) image.src = uri;
       document.getElementById(tagId).textContent = anchor.name;
       slot.classList.add("visible");
       slot.classList.toggle("speaking", speaker === anchor.name);
@@ -908,17 +979,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
         }}
       }}
     }}
-    setBackground(resolveAsset(chosenUrl));
-  }}
-
-  function showTitleCard(node) {{
-    const tc = document.getElementById("title-card");
-    document.getElementById("tc-eyebrow").textContent = node.chapter_subtitle || ("第 " + (node.chapter_number || 1) + " 章");
-    document.getElementById("tc-title").textContent = node.title || WORK.title || "";
-    document.getElementById("tc-sub").textContent = node.summary || "";
-    tc.classList.add("show");
-    clearTimeout(tc._hideTimer);
-    tc._hideTimer = setTimeout(() => tc.classList.remove("show"), 1650);
+    setBackground(chosenUrl);
   }}
 
   function getReadyOfflineChoices(node) {{
@@ -936,7 +997,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     panel.innerHTML = "";
     const ready = getReadyOfflineChoices(node);
     if (!ready.length) {{
-      panel.classList.add("hidden");
+      choiceDialog.classList.remove("open");
       return;
     }}
     for (const item of ready) {{
@@ -952,6 +1013,13 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
         '</div>' +
         '<div class="choice-title"></div>' +
         '<div class="choice-hook"></div>';
+      const preview = resolveAsset(choice.preview_image_url || NODES[targetId].media?.image_url);
+      if (preview) {{
+        const img = new Image();
+        img.alt = "";
+        img.src = preview;
+        btn.prepend(img);
+      }}
       btn.querySelector(".choice-tone").textContent = choice.tone_tag || "剧情抉择";
       btn.querySelector(".choice-meta").textContent = locked
         ? "🔒 需收集关键线索解锁"
@@ -970,7 +1038,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
       }});
       panel.appendChild(btn);
     }}
-    panel.classList.remove("hidden");
+    choiceDialog.classList.add("open");
   }}
 
   function countEndings() {{
@@ -997,7 +1065,10 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     if (entry) {{
       resume.textContent = "续读全本第 " + (node.chapter_number + 1) + " 回";
       resume.onclick = () => enterNode(entry.converges_to_node_id, 0, true);
-      choose.onclick = () => enterNode(node.parent_id, Number.MAX_SAFE_INTEGER, false);
+      choose.onclick = () => {{
+        enterNode(node.parent_id, Number.MAX_SAFE_INTEGER, false);
+        renderChoices(NODES[node.parent_id]);
+      }};
     }}
     const allClues = new Set();
     Object.values(NODES).forEach(n => (n.clues || []).forEach(c => allClues.add(c.clue_id)));
@@ -1019,96 +1090,162 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     document.getElementById("ending-curtain").classList.add("open");
   }}
 
-  function finishTyping(fullText) {{
-    clearInterval(state.typeTimer);
-    state.typing = false;
-    document.getElementById("dialogue-text").textContent = fullText;
-    const node = NODES[state.nodeId];
-    const atLast = state.lineIndex >= state.lines.length - 1;
-    if (atLast && node) {{
-      const ready = getReadyOfflineChoices(node);
-      if (node.ending) {{
-        document.getElementById("advance-hint").textContent = "抵达终章 · 点击查看结局谢幕 ✦";
-      }} else if (ready.length === 1 && !ready[0].locked) {{
-        const nextNode = NODES[ready[0].targetId];
-        document.getElementById("advance-hint").textContent = "点击进入下一章：" + (nextNode?.title || "下一幕") + " ▸";
-      }} else if (ready.length > 1) {{
-        document.getElementById("advance-hint").textContent = "请在上方做出你的抉择";
-        renderChoices(node);
+  const textEl = document.getElementById("dialogue-text");
+  const prevBtn = document.getElementById("btn-prev");
+  const nextBtn = document.getElementById("btn-next");
+  const progress = document.getElementById("page-progress");
+  const settings = document.getElementById("read-settings");
+  const choiceDialog = document.getElementById("choice-dialog");
+
+  function appendParagraph(value, continued) {{
+    const p = document.createElement("p");
+    if (continued) p.className = "continued";
+    p.textContent = value;
+    textEl.appendChild(p);
+    return p;
+  }}
+
+  // Measure in the real reading column, with its exact fonts, indents and line breaks.
+  // Offsets count Unicode code points, independent of page width and paragraph spacing.
+  function paginate(offset) {{
+    if (!textEl.clientHeight || !textEl.clientWidth) return;
+    state.layout = [textEl.clientWidth, textEl.clientHeight, getComputedStyle(textEl).fontSize].join("/");
+    const pages = [];
+    let position = 0;
+    textEl.replaceChildren();
+    for (const [index, paragraph] of state.paragraphs.entries()) {{
+      const chars = Array.from(paragraph);
+      let start = 0;
+      while (start < chars.length) {{
+        if (!textEl.childElementCount) {{
+          pages.push({{ offset: position, paragraph: index, continued: start > 0, parts: [] }});
+        }}
+        const page = pages[pages.length - 1];
+        const p = appendParagraph(chars.slice(start).join(""), start > 0);
+        let end = chars.length;
+        if (textEl.scrollHeight > textEl.clientHeight) {{
+          let lo = start, hi = end;
+          while (lo + 1 < hi) {{
+            const mid = Math.floor((lo + hi) / 2);
+            p.textContent = chars.slice(start, mid).join("");
+            if (textEl.scrollHeight <= textEl.clientHeight) lo = mid;
+            else hi = mid;
+          }}
+          if (lo === start && page.parts.length) {{
+            textEl.replaceChildren();
+            continue;
+          }}
+          end = Math.max(start + 1, lo);
+          // Prefer a nearby sentence boundary over a mid-word break.
+          const floor = Math.max(start + 1, end - 25, start + Math.floor((end - start) * .75));
+          for (let cut = end; cut >= floor; cut--) {{
+            if (/[。！？；…”」!?]/.test(chars[cut - 1]) && !/[”」』]/.test(chars[cut])) {{
+              end = cut;
+              break;
+            }}
+          }}
+          textEl.replaceChildren();
+        }}
+        page.parts.push(chars.slice(start, end).join(""));
+        position += end - start;
+        start = end;
       }}
-    }} else {{
-      document.getElementById("advance-hint").textContent = "点击或按 Space 继续 ▸";
-      if (state.autoPlay) {{
-        clearTimeout(state.autoTimer);
-        state.autoTimer = setTimeout(() => advanceLine(), 1500);
-      }}
+    }}
+    state.lines = pages;
+    state.lineIndex = pages.findLastIndex(page => page.offset <= offset);
+    if (state.lineIndex < 0) state.lineIndex = 0;
+    state.offset = offset === Number.MAX_SAFE_INTEGER ? pages[state.lineIndex].offset : offset;
+    renderLine();
+  }}
+
+  function setAuto(enabled) {{
+    clearTimeout(state.autoTimer);
+    state.autoPlay = enabled;
+    const btn = document.getElementById("btn-auto");
+    btn.classList.toggle("active", enabled);
+    btn.setAttribute("aria-pressed", String(enabled));
+    btn.querySelector("span").textContent = enabled ? "暂停" : "自动";
+    document.getElementById("auto-icon").setAttribute("d", enabled ? "M10 9v6m4-6v6" : "M10 8l6 4-6 4Z");
+    if (enabled && !document.hidden) {{
+      state.autoTimer = setTimeout(() => {{
+        if (state.lineIndex + 1 >= state.lines.length) setAuto(false);
+        else goToPage(state.lineIndex + 1);
+      }}, state.interval * 1000);
     }}
   }}
 
   function renderLine() {{
     const node = NODES[state.nodeId];
-    if (!node) return;
-    const line = state.lines[state.lineIndex] || node.summary || "";
-    const speaker = detectSpeaker(line);
-    document.getElementById("speaker-name").textContent = speaker;
-    document.getElementById("line-counter").textContent = (state.lineIndex + 1) + " / " + Math.max(1, state.lines.length);
-    document.getElementById("clue-counter").textContent = "线索 " + state.collectedClues.size;
-    document.getElementById("node-branch-label").textContent = node.branch_label || node.chapter_subtitle || "互动影游";
-    document.getElementById("choices-panel").classList.add("hidden");
-    updatePortraits(speaker, node, line);
-    updateBeatBackground(node, state.lineIndex);
-
-    clearInterval(state.typeTimer);
-    clearTimeout(state.autoTimer);
-    const speedMs = SPEEDS[state.speedIdx].ms;
-    const textEl = document.getElementById("dialogue-text");
-    textEl.scrollTop = 0;
-    if (speedMs <= 0 || line.length > 140) {{
-      finishTyping(line);
-      return;
-    }}
-    state.typing = true;
-    let cursor = 0;
-    textEl.textContent = "";
-    state.typeTimer = setInterval(() => {{
-      cursor += 1;
-      textEl.textContent = line.slice(0, cursor);
-      if (cursor >= line.length) {{
-        finishTyping(line);
-      }}
-    }}, speedMs);
+    const page = state.lines[state.lineIndex];
+    if (!page) return;
+    textEl.replaceChildren();
+    page.parts.forEach((text, idx) => appendParagraph(text, page.continued && idx === 0));
+    const line = page.parts.join(" ");
+    updatePortraits(detectSpeaker(line), node, line);
+    updateBeatBackground(node, Math.max(0, page.paragraph + state.heading - state.echoCount));
+    const count = state.lines.length;
+    const number = state.lineIndex + 1;
+    document.getElementById("line-counter").textContent = number + " / " + count;
+    progress.max = count;
+    progress.value = number;
+    progress.disabled = count <= 1;
+    progress.style.setProperty("--pct", (count > 1 ? state.lineIndex * 100 / (count - 1) : 100) + "%");
+    progress.setAttribute("aria-valuetext", "第 " + number + " 页，共 " + count + " 页");
+    prevBtn.disabled = number === 1 && !state.history.length;
+    const ready = getReadyOfflineChoices(node);
+    const last = number === count;
+    document.getElementById("btn-auto").disabled = last;
+    const direct = ready.length === 1 && !ready[0].locked;
+    nextBtn.querySelector("span").textContent = !last ? "下一页" : node.ending ? "看结局"
+      : direct ? "下一幕" : ready.length ? "做选择" : "目录";
+    nextBtn.title = nextBtn.textContent + "（→）";
+    document.getElementById("btn-skip-end").hidden = Boolean(node.ending) || !ready.length;
+    if (state.autoPlay) setAuto(!last);
+    autoSave();
   }}
 
-  function advanceLine() {{
+  function goToPage(index) {{
+    if (!state.lines[index]) return;
+    state.lineIndex = index;
+    state.offset = state.lines[index].offset;
+    renderLine();
+  }}
+
+  function turn(direction) {{
+    setAuto(false);
+    if (direction < 0) {{
+      if (state.lineIndex > 0) goToPage(state.lineIndex - 1);
+      else if (state.history.length) {{
+        const previous = state.history.pop();
+        enterNode(previous.nodeId, previous.offset, false);
+      }}
+      return;
+    }}
+    if (state.lineIndex + 1 < state.lines.length) {{
+      goToPage(state.lineIndex + 1);
+      return;
+    }}
     const node = NODES[state.nodeId];
-    if (!node) return;
-    const line = state.lines[state.lineIndex] || "";
-    if (state.typing) {{
-      finishTyping(line);
-      return;
-    }}
-    if (state.lineIndex < state.lines.length - 1) {{
-      state.lineIndex += 1;
-      autoSave();
-      renderLine();
-      return;
-    }}
+    const ready = getReadyOfflineChoices(node);
     if (node.ending) {{
       renderEndingCurtain(node);
+    }} else if (ready.length === 1 && !ready[0].locked) {{
+      applyOfflineFlags(ready[0].choice.grants_flags, ready[0].choice.clears_flags);
+      enterNode(ready[0].targetId, 0, true);
+    }} else if (ready.length) {{
+      renderChoices(node);
     }} else {{
-      const ready = getReadyOfflineChoices(node);
-      if (ready.length === 1 && !ready[0].locked) {{
-        applyOfflineFlags(ready[0].choice.grants_flags, ready[0].choice.clears_flags);
-        enterNode(ready[0].targetId, 0, true);
-      }} else if (ready.length > 0) {{
-        renderChoices(node);
-      }}
+      openWorldlineModal();
     }}
   }}
 
-  function enterNode(nodeId, lineIndex, showCard) {{
+  function enterNode(nodeId, offset, remember, legacyIndex = 0) {{
     const node = NODES[nodeId];
     if (!node) return;
+    setAuto(false);
+    if (remember && state.lines.length && nodeId !== state.nodeId) {{
+      state.history.push({{ nodeId: state.nodeId, offset: state.offset }});
+    }}
     state.nodeId = nodeId;
     state.visitedNodes.add(nodeId);
     applyOfflineFlags(node.grants_flags, []);
@@ -1122,28 +1259,40 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     const effEnding = resolveOfflineEnding(node);
     window.honglouAtmosphere?.(document.getElementById("rain-canvas"), effEnding ? {{ ...node, ending: effEnding }} : node);
     if (audioEngine.running) audioEngine.updateScore();
-    else if (node.media?.music_url) document.getElementById("btn-audio").textContent = "配乐：关";
+    document.querySelector("#btn-audio span").textContent = node.media?.music_url ? "配乐" : "声景";
     if (effEnding) {{
       state.unlockedEndings.add(effEnding.ending_code || nodeId);
     }}
     const echoes = (node.butterfly_echoes || []).filter(e => state.fateFlags.has(e.flag_id));
-    state.lines = splitParagraphs([...echoes.map(e => "✦ " + e.title + "　" + e.note), node.text].join("\\n\\n"));
-    document.getElementById("btn-skip-end").hidden = Boolean(node.ending) || state.lines.length <= 1;
-    if (!state.lines.length) state.lines = [node.summary || node.title || ""];
-    state.lineIndex = Math.max(0, Math.min(lineIndex || 0, state.lines.length - 1));
-
-    document.getElementById("hud-chapter-sub").textContent = (node.chapter_subtitle || ("第 " + node.chapter_number + " 章")) + " · " + node.title;
-    document.getElementById("ending-curtain").classList.remove("open");
-
-    if (showCard) {{
-      showTitleCard(node);
-      (node.consequence_notices || []).slice(0, 2).forEach(notice => showToast(notice));
-      if (newlyFound.length) {{
-        showToast("获得新线索：" + newlyFound.join("、"));
-      }}
+    const text = [...echoes.map(e => "✦ " + e.title + "　" + e.note), node.text || node.summary || node.title].join("\\n\\n");
+    const paragraphs = text.split(/\\r?\\n+/).map(p => p.trim().replace(/^#{{1,6}}\\s+/, "")).filter(Boolean);
+    state.echoCount = echoes.length;
+    state.heading = 0;
+    const honglou = WORK.work_id === "honglou_dream";
+    const heading = paragraphs[state.echoCount];
+    if (honglou && paragraphs.length > state.echoCount + 1 && /^(第[零一二三四五六七八九十百0-9]+回|因果插幕 )/.test(heading)) {{
+      paragraphs.splice(state.echoCount, 1);
+      state.heading = 1;
     }}
-    autoSave();
-    renderLine();
+    state.paragraphs = paragraphs.length ? paragraphs : ["本幕暂无正文。"];
+    if (legacyIndex) {{
+      const read = splitParagraphs(text).slice(0, legacyIndex).join("").replace(/\\n/g, "");
+      offset = Math.max(0, Array.from(read).length - (state.heading ? Array.from(heading).length : 0));
+    }}
+
+    const chapter = node.title.match(/^(第[^ ]+回)\\s*·\\s*(.+)$/);
+    const label = honglou ? (chapter ? chapter[1] : "第 " + node.chapter_number + " 回 · 外篇")
+      : (node.branch_label || "第 " + node.chapter_number + " 章");
+    document.getElementById("chapter-number").textContent = label;
+    document.getElementById("hud-chapter-sub").textContent = chapter ? chapter[2].split(/\\s+/).join("\\n")
+      : node.title.replace(/^因果插幕 · /, "").replace("，", "\\n");
+    document.getElementById("ending-curtain").classList.remove("open");
+    choiceDialog.classList.remove("open");
+    if (remember && state.history.length) {{
+      const notice = (node.consequence_notices || [])[0];
+      if (notice || newlyFound.length) showToast(notice || "新收录线索 " + newlyFound.length + " 条");
+    }}
+    paginate(offset);
   }}
 
   function snapshotState() {{
@@ -1151,6 +1300,8 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     return {{
       nodeId: state.nodeId,
       lineIndex: state.lineIndex,
+      offset: state.offset,
+      history: state.history.slice(),
       nodeTitle: node.title || "",
       visitedNodes: Array.from(state.visitedNodes),
       unlockedEndings: Array.from(state.unlockedEndings),
@@ -1166,17 +1317,21 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
     state.unlockedEndings = new Set(snap.unlockedEndings || []);
     state.collectedClues = new Set(snap.collectedClues || []);
     state.fateFlags = new Set(snap.fateFlags || []);
-    enterNode(snap.nodeId, snap.lineIndex || 0, false);
+    state.history = (snap.history || []).filter(item => NODES[item.nodeId]);
+    enterNode(snap.nodeId, snap.offset || 0, false, snap.offset == null ? snap.lineIndex : 0);
   }}
 
   function autoSave() {{
     const store = readStore();
     store.auto = snapshotState();
+    store.fontSize = parseInt(textEl.style.fontSize) || null;
+    store.interval = state.interval;
     if (!Array.isArray(store.slots)) store.slots = [null, null, null];
     writeStore(store);
   }}
 
   function openModal(title, renderFn) {{
+    setAuto(false);
     document.getElementById("modal-title").textContent = title;
     const body = document.getElementById("modal-body");
     body.innerHTML = "";
@@ -1260,7 +1415,7 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   }}
 
   function openWorldlineModal() {{
-    openModal("世界线进度与节点回溯", (body) => {{
+    openModal("目录与世界线", (body) => {{
       const allNodes = Object.values(NODES);
       const totalEndings = countEndings();
       const pct = Math.round((state.visitedNodes.size / Math.max(1, allNodes.length)) * 100);
@@ -1272,18 +1427,26 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
         '<div class="stat-box"><div class="stat-num">' + state.unlockedEndings.size + '/' + totalEndings + '</div><div class="stat-cap">已解锁结局</div></div>';
       body.appendChild(grid);
 
-      const label = document.createElement("div");
-      label.className = "section-label";
-      label.textContent = "点击任意节点瞬间回溯";
-      body.appendChild(label);
+      const search = document.createElement("input");
+      search.type = "search";
+      search.className = "chapter-search";
+      search.placeholder = "查找回目、外篇或输入回数";
+      search.setAttribute("aria-label", search.placeholder);
+      body.appendChild(search);
+      search.oninput = () => {{
+        const q = search.value.trim();
+        for (const row of body.querySelectorAll(".node-jump-item")) {{
+          row.hidden = /^\\d+$/.test(q) ? row.dataset.chapter !== q : !row.textContent.includes(q);
+        }}
+      }};
 
       allNodes.sort((a, b) => a.chapter_number - b.chapter_number ||
         Number(Boolean(a.grants_flags?.length)) - Number(Boolean(b.grants_flags?.length)));
       allNodes.forEach(n => {{
         const visited = state.visitedNodes.has(n.node_id);
-        const row = document.createElement("div");
+        const row = document.createElement("button");
+        row.dataset.chapter = n.chapter_number;
         row.className = "node-jump-item" + (n.node_id === state.nodeId ? " current" : "");
-        row.style.opacity = visited ? "1" : "0.52";
         row.innerHTML =
           '<div><strong></strong><div style="font-size:12px;color:#a6aab7;margin-top:2px;"></div></div>' +
           '<span style="font-size:12px;color:#dda872;"></span>';
@@ -1356,7 +1519,8 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
         state.collectedClues = new Set();
         state.fateFlags.clear();
         closeModal();
-        enterNode(TREE.root_node_id || Object.keys(NODES)[0], 0, true);
+        state.history = [];
+        enterNode(TREE.root_node_id || Object.keys(NODES)[0], 0, false);
         showToast("已重新开始旅途");
       }});
       body.appendChild(resetBtn);
@@ -1364,30 +1528,102 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   }}
 
   // Wire controls
-  document.getElementById("dialogue-box").addEventListener("click", () => advanceLine());
-  document.getElementById("btn-skip-end").addEventListener("click", (e) => {{
-    e.stopPropagation();
-    state.lineIndex = state.lines.length - 1;
-    autoSave();
-    renderLine();
-    if (state.typing) finishTyping(state.lines[state.lineIndex]);
+  function blocked() {{
+    return document.body.classList.contains("ui-hidden") || document.querySelector(".modal-backdrop.open, .ending-curtain.open");
+  }}
+
+  prevBtn.addEventListener("click", () => turn(-1));
+  nextBtn.addEventListener("click", () => turn(1));
+  progress.addEventListener("input", () => {{
+    setAuto(false);
+    goToPage(Number(progress.value) - 1);
   }});
-  document.getElementById("title-card").addEventListener("click", (e) => e.currentTarget.classList.remove("show"));
+  document.getElementById("btn-skip-end").addEventListener("click", () => {{
+    setAuto(false);
+    renderChoices(NODES[state.nodeId]);
+  }});
+  document.getElementById("close-choices").onclick = () => choiceDialog.classList.remove("open");
+  choiceDialog.addEventListener("click", e => {{
+    if (e.target === choiceDialog) choiceDialog.classList.remove("open");
+  }});
+
+  let touchStart = null;
+  textEl.addEventListener("touchstart", e => {{
+    touchStart = e.touches.length === 1 ? e.touches[0] : null;
+  }}, {{ passive: true }});
+  textEl.addEventListener("touchend", e => {{
+    if (!touchStart || !window.getSelection().isCollapsed) return;
+    const dx = e.changedTouches[0].clientX - touchStart.clientX;
+    const dy = e.changedTouches[0].clientY - touchStart.clientY;
+    touchStart = null;
+    if (Math.abs(dx) > Math.max(42, Math.abs(dy) * 1.5)) {{
+      e.preventDefault();
+      turn(dx < 0 ? 1 : -1);
+    }}
+  }}, {{ passive: false }});
+  textEl.addEventListener("click", e => {{
+    if (!window.getSelection().isCollapsed || e.detail > 1) return;
+    const rect = textEl.getBoundingClientRect();
+    turn(e.clientX - rect.left < rect.width / 3 ? -1 : 1);
+  }});
+  let wheelSum = 0, lastWheel = 0, lastTurn = -Infinity;
+  document.getElementById("stage").addEventListener("wheel", e => {{
+    if (blocked() || e.ctrlKey || e.target === progress || !settings.hidden) return;
+    const now = performance.now();
+    if (now - lastWheel > 160) wheelSum = 0;
+    lastWheel = now;
+    if (now - lastTurn < 260) return;
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    wheelSum += delta * (e.deltaMode === 0 ? 1 : 40);
+    if (Math.abs(wheelSum) >= 48) {{
+      turn(Math.sign(wheelSum));
+      lastTurn = now;
+      wheelSum = 0;
+    }}
+  }}, {{ passive: true }});
+
+  const settingsBtn = document.getElementById("btn-settings");
+  function toggleSettings(open) {{
+    if (open) setAuto(false);
+    settings.hidden = !open;
+    settingsBtn.setAttribute("aria-expanded", String(open));
+    if (open) document.getElementById("font-value").textContent = Math.round(parseFloat(getComputedStyle(textEl).fontSize));
+  }}
+  settingsBtn.onclick = () => toggleSettings(settings.hidden);
+  document.addEventListener("pointerdown", e => {{
+    if (!settings.hidden && !settings.contains(e.target) && !settingsBtn.contains(e.target)) toggleSettings(false);
+  }});
+  function setFont(size) {{
+    const px = Math.max(15, Math.min(28, size));
+    textEl.style.fontSize = px + "px";
+    document.getElementById("font-value").textContent = px;
+    document.getElementById("font-down").disabled = px === 15;
+    document.getElementById("font-up").disabled = px === 28;
+  }}
+  for (const delta of [-1, 1]) {{
+    document.getElementById(delta < 0 ? "font-down" : "font-up").onclick = () => {{
+      setFont(Math.round(parseFloat(getComputedStyle(textEl).fontSize)) + delta);
+      paginate(state.offset);
+    }};
+  }}
   document.getElementById("btn-audio").addEventListener("click", () => audioEngine.toggle());
   document.getElementById("btn-speed").addEventListener("click", (e) => {{
-    state.speedIdx = (state.speedIdx + 1) % SPEEDS.length;
-    e.currentTarget.textContent = "语速：" + SPEEDS[state.speedIdx].label;
+    const times = [8, 15, 25, 40];
+    state.interval = times[(times.indexOf(state.interval) + 1) % times.length];
+    e.currentTarget.textContent = "自动翻页 · " + state.interval + " 秒";
+    autoSave();
   }});
-  document.getElementById("btn-auto").addEventListener("click", (e) => {{
-    state.autoPlay = !state.autoPlay;
-    e.currentTarget.classList.toggle("active", state.autoPlay);
-    if (state.autoPlay && !state.typing) advanceLine();
-  }});
+  document.getElementById("btn-auto").addEventListener("click", () => setAuto(!state.autoPlay));
+  document.addEventListener("visibilitychange", () => {{ if (state.autoPlay) setAuto(false); }});
   document.getElementById("btn-dossier").addEventListener("click", openDossierModal);
   document.getElementById("btn-worldline").addEventListener("click", openWorldlineModal);
   document.getElementById("btn-saves").addEventListener("click", openSavesModal);
-  document.getElementById("btn-hide").addEventListener("click", () => document.body.classList.toggle("ui-hidden"));
-  document.getElementById("btn-restore-ui").addEventListener("click", () => document.body.classList.remove("ui-hidden"));
+  function toggleArt() {{
+    setAuto(false);
+    document.body.classList.toggle("ui-hidden");
+  }}
+  document.getElementById("btn-hide").addEventListener("click", toggleArt);
+  document.getElementById("btn-restore-ui").addEventListener("click", toggleArt);
   document.getElementById("modal-close").addEventListener("click", closeModal);
   document.getElementById("modal-backdrop").addEventListener("click", (e) => {{
     if (e.target.id === "modal-backdrop") closeModal();
@@ -1399,7 +1635,8 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   document.getElementById("ending-replay").addEventListener("click", () => {{
     document.getElementById("ending-curtain").classList.remove("open");
     state.fateFlags.clear();
-    enterNode(TREE.root_node_id || Object.keys(NODES)[0], 0, true);
+    state.history = [];
+    enterNode(TREE.root_node_id || Object.keys(NODES)[0], 0, false);
   }});
   document.getElementById("ending-close").addEventListener("click", () => {{
     document.getElementById("ending-curtain").classList.remove("open");
@@ -1408,23 +1645,38 @@ body.ui-hidden .ui-restore-pill {{ display: inline-block; }}
   window.addEventListener("keydown", (ev) => {{
     if (ev.key === "Escape") {{
       closeModal();
+      toggleSettings(false);
+      document.body.classList.remove("ui-hidden");
+      choiceDialog.classList.remove("open");
       document.getElementById("ending-curtain").classList.remove("open");
       return;
     }}
-    if (document.getElementById("modal-backdrop").classList.contains("open")) return;
-    if (ev.key === "h" || ev.key === "H") {{
-      document.body.classList.toggle("ui-hidden");
+    if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    if (ev.key.toLowerCase() === "h" && !document.querySelector(".modal-backdrop.open, .ending-curtain.open")) {{
+      toggleArt();
       return;
     }}
-    if (ev.code === "Space" || ev.key === "Enter") {{
+    if (blocked() || !settings.hidden || ev.target === progress) return;
+    if (["Space", "Enter"].includes(ev.code) && ev.target.closest("button")) return;
+    const forward = ["Space", "Enter", "PageDown", "ArrowRight"].includes(ev.code);
+    if (forward || ["PageUp", "ArrowLeft"].includes(ev.code)) {{
       ev.preventDefault();
-      document.getElementById("title-card").classList.remove("show");
-      advanceLine();
+      if (!ev.repeat) turn(forward ? 1 : -1);
     }}
   }});
 
+  function reflow() {{
+    if (document.body.classList.contains("ui-hidden")) return;
+    const layout = [textEl.clientWidth, textEl.clientHeight, getComputedStyle(textEl).fontSize].join("/");
+    if (state.layout !== layout) paginate(state.offset);
+  }}
+  new ResizeObserver(reflow).observe(textEl);
+  window.addEventListener("resize", reflow);
   // Boot from auto-save or root node
   const saved = readStore();
+  if (saved.fontSize) setFont(saved.fontSize);
+  state.interval = saved.interval || 15;
+  document.getElementById("btn-speed").textContent = "自动翻页 · " + state.interval + " 秒";
   if (saved && saved.auto && NODES[saved.auto.nodeId]) {{
     restoreSnapshot(saved.auto);
   }} else if (state.nodeId && NODES[state.nodeId]) {{
