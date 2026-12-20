@@ -413,23 +413,26 @@ class StoryTreeService:
         goal_hint: str = "",
         llm_service: LiteLLMService | None = None,
         model_name: str | None = None,
+        flags: set[str] | None = None,
     ) -> list[StoryChoiceOption]:
         parent = tree.nodes.get(parent_node_id)
         if parent is None:
             raise ValueError(f"找不到分支节点：{parent_node_id}")
 
+        # Refresh suggestions without orphaning scenes already written for a fate tree.
+        written = [c for c in parent.choices if c.child_node_ids] if tree.fate_flags else []
         fallback = _fallback_choices_for_node(
             work_title=tree.work_title,
-            node=parent,
+            node=parent.for_flags(flags or set()),
             work_skill=work_skill,
             goal_hint=goal_hint,
         )
         if llm_service is None or not model_name:
-            parent.choices = fallback
+            parent.choices = written + fallback
             parent.updated_at = datetime.now(timezone.utc)
             return fallback
 
-        recent_story = tree.export_path_text(parent_node_id)[-2600:]
+        recent_story = tree.export_path_text(parent_node_id, flags=flags)[-2600:]
         next_chapter = parent.chapter_number + 1
         characters = [
             f"{card.character_name}（{card.voice_summary}）"
@@ -477,7 +480,7 @@ class StoryTreeService:
         except Exception:
             choices = fallback
 
-        parent.choices = choices
+        parent.choices = written + choices
         parent.updated_at = datetime.now(timezone.utc)
         return choices
 
@@ -630,6 +633,7 @@ class StoryTreeService:
         node_id: str,
         new_text: str,
         new_title: str | None = None,
+        edition_flags: list[str] | None = None,
     ) -> StoryBranchNode:
         node = tree.nodes.get(node_id)
         if node is None:
@@ -637,10 +641,11 @@ class StoryTreeService:
         cleaned = new_text.strip()
         if not cleaned:
             raise ValueError("章节正文不能为空。")
-        node.text = cleaned
+        target = node.edit_target(edition_flags)
+        target.text = cleaned
         if new_title and new_title.strip():
-            node.title = new_title.strip()
-        node.summary = _summarize_text(cleaned, limit=130)
+            target.title = new_title.strip()
+        target.summary = _summarize_text(cleaned, limit=130)
         node.updated_at = datetime.now(timezone.utc)
         tree.updated_at = datetime.now(timezone.utc)
         return node
@@ -665,11 +670,13 @@ class StoryTreeService:
         tree: StoryTree,
         node_id: str,
         beat_count: int = 3,
+        edition_flags: list[str] | None = None,
     ) -> list[StoryVisualBeat]:
         node = tree.nodes.get(node_id)
         if node is None:
             raise ValueError(f"找不到节点：{node_id}")
-        paragraphs = [line.strip() for line in re.split(r"\r?\n\s*\r?\n|\r?\n", node.text or "") if line.strip()]
+        target = node.edit_target(edition_flags)
+        paragraphs = [line.strip() for line in re.split(r"\r?\n\s*\r?\n|\r?\n", target.text or "") if line.strip()]
         if not paragraphs:
             return []
         count = max(1, min(beat_count, len(paragraphs), 4))
@@ -702,10 +709,10 @@ class StoryTreeService:
                     focus_characters=present or anchors[:2],
                     camera_note=camera_presets[idx % len(camera_presets)],
                     audio_note=audio_presets[idx % len(audio_presets)],
-                    media=node.media.model_copy(deep=True) if idx == 0 and node.media.image_url else StoryNodeMedia(),
+                    media=target.media.model_copy(deep=True) if idx == 0 and target.media.image_url else StoryNodeMedia(),
                 )
             )
-        node.beats = beats
+        target.beats = beats
         node.updated_at = datetime.now(timezone.utc)
         tree.updated_at = datetime.now(timezone.utc)
         return beats

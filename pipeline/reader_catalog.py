@@ -158,6 +158,16 @@ def sanitize_story_tree_for_reader(work_id: str, tree: StoryTree) -> StoryTree:
 
     clean_nodes: dict[str, StoryBranchNode] = {}
     for node_id, node in sanitized.nodes.items():
+        for edition in node.editions:
+            if edition.ending:
+                edition.ending.image_url = sanitize_reader_media_url(work_id, edition.ending.image_url)
+            edition.portrait_overrides = {
+                name: url
+                for name, raw in edition.portrait_overrides.items()
+                if (url := sanitize_reader_media_url(work_id, raw))
+            }
+            for beat in edition.beats:
+                beat.media = _sanitize_media_object(work_id, beat.media)
         for ending in [node.ending, *node.ending_variants]:
             if ending:
                 ending.image_url = sanitize_reader_media_url(work_id, ending.image_url)
@@ -312,14 +322,14 @@ def build_builtin_honglou_record() -> PublishedWorkRecord:
         work_id=HONGLOU_WORK_ID,
         run_id="",
         title="红楼梦·后四十回全本",
-        subtitle="第 81–120 回独立续写 · 39 条外篇 · 154 幕 70 种结局 · 免 Key 畅玩",
+        subtitle="第 81–120 回独立续写 · 39 条外篇 · 239 幕 141 种结局 · 免 Key 畅玩",
         author_label="TaiJianICU 长篇续写全本示范",
         genre="古典文学",
         tags=["红楼全本", "后四十回", "多结局", "官方精选"],
         synopsis=(
             "芙蓉花下，宝玉改了一篇诔文。怡红院里，麝月却找出晴雯补雀金裘剩的半截线。"
             "从第八十一回起，每回都可转入园中人的外篇。带着旧事回到全本，或随她们走到各自的结局。"
-            "星图可直达各回，第一百二十回另有十三种收场。"
+            "迎春归来、潇湘立誓、连夜请医、寒夜留灯，四次选择改变后文。第一百二十回共有二十四种收场。"
         ),
         cover_url=_HONGLOU_COVER_URL,
         allow_reader_branching=True,
@@ -631,6 +641,7 @@ class ReaderCatalogService:
         tone: str | None,
         run_settings: AppSettings,
         source_run_id: str = "",
+        flags: set[str] | None = None,
     ) -> StoryBranchNode:
         """Generate and attach a new interactive chapter node using LiteLLMService + StoryTreeService."""
         parent = tree.nodes.get(parent_node_id)
@@ -650,7 +661,8 @@ class ReaderCatalogService:
         draft_model = run_settings.models.draft_model
         plot_model = run_settings.models.plot_model
 
-        recent_story = tree.export_path_text(parent_node_id)[-3200:]
+        parent = parent.for_flags(flags or set())
+        recent_story = tree.export_path_text(parent_node_id, flags=flags)[-3200:]
         next_chapter = parent.chapter_number + 1
         characters = [
             f"{anchor.name}（{anchor.appearance or anchor.costume}）"
@@ -711,6 +723,7 @@ class ReaderCatalogService:
                 tree=tree,
                 parent_node_id=pending.node_id,
                 goal_hint=directive,
+                flags=flags,
                 llm_service=llm_service,
                 model_name=plot_model,
             )

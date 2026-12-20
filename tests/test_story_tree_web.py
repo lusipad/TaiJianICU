@@ -380,7 +380,7 @@ def test_builtin_honglou_dream_studio_bookshelf_preview_and_manuscript_export(tm
     shelf = client.get("/api/theater/bookshelf").json()
     assert [item["example_id"] for item in shelf[:2]] == ["sample_novel", "honglou_dream"]
     assert shelf[1]["is_builtin_sample"] is True
-    assert shelf[1]["unlocked_endings"] == 70
+    assert shelf[1]["unlocked_endings"] == 141
 
     preview = client.post("/api/examples/honglou_dream/preview-run")
     assert preview.status_code == 201
@@ -389,7 +389,7 @@ def test_builtin_honglou_dream_studio_bookshelf_preview_and_manuscript_export(tm
 
     tree = client.get(f"/api/runs/{run_id}/story-tree").json()
     assert tree["work_title"] == "红楼梦·后四十回全本"
-    assert len(tree["nodes"]) == 154
+    assert len(tree["nodes"]) == 239
     assert tree["nodes"]["node_hl_ch120"]["ending"]["tier"] == "true"
 
     first = tree["nodes"]["root"]["beats"][0]
@@ -402,6 +402,28 @@ def test_builtin_honglou_dream_studio_bookshelf_preview_and_manuscript_export(tm
     assert replaced.status_code == 200
     assert replaced.json()["nodes"]["root"]["beats"][0]["media"]["vertical_image_url"] is None
 
+    # A director can replace the shot being viewed without changing the original chapter.
+    ch103 = tree["nodes"]["node_hl_ch103"]
+    flag = "hl_flag_kept_handkerchief"
+    version = next(v for v in ch103["editions"] if v["required_flags"] == [flag])
+    base_url = f"/api/runs/{run_id}/story-tree/nodes/node_hl_ch103"
+    uploaded = client.post(
+        f"{base_url}/media/upload",
+        data={"beat_id": version["beats"][0]["beat_id"], "edition_flags": flag},
+        files={"file": ("south.jpg", b"\xff\xd8\xff\xe0demojpg", "image/jpeg")},
+    )
+    assert uploaded.status_code == 200
+    changed = uploaded.json()["nodes"]["node_hl_ch103"]
+    edition = next(v for v in changed["editions"] if v["required_flags"] == [flag])
+    assert edition["beats"][0]["media"]["source_mode"] == "manual_upload"
+    assert edition["beats"][0]["media"]["vertical_image_url"] is None
+    assert changed["beats"] == ch103["beats"]
+    recut = client.post(f"{base_url}/beats", json={"beat_count": 3, "edition_flags": [flag]})
+    assert recut.status_code == 200
+    edited = recut.json()["nodes"]["node_hl_ch103"]
+    assert len(next(v for v in edited["editions"] if v["required_flags"] == [flag])["beats"]) == 3
+    assert edited["beats"] == ch103["beats"]
+
     # Walk to Chapter 120 full canon spine & export compiled 40-chapter manuscript (~286k chars)
     client.post(f"/api/runs/{run_id}/story-tree/activate", json={"node_id": "node_hl_ch120"})
     exp = client.get(f"/api/runs/{run_id}/story-tree/export?format=md").json()
@@ -409,10 +431,21 @@ def test_builtin_honglou_dream_studio_bookshelf_preview_and_manuscript_export(tm
     assert exp["total_chars"] > 280000
     assert "悼芙蓉痴情再病" in exp["text_content"]
     assert "返青埂顽石完劫" in exp["text_content"]
+    selected = client.get(
+        f"/api/runs/{run_id}/story-tree/export",
+        params={"format": "md", "flags": "hl_flag_kept_handkerchief,hl_flag_return_hearth"},
+    ).json()
+    assert selected["chapter_count"] == 42
+    assert "送回" in selected["text_content"]
+    assert "惜残灯病姝惊夜永" in selected["text_content"]
+    assert "染楼" in selected["text_content"] and "董四娘" in selected["text_content"]
+    assert "二爷迟了" not in selected["text_content"]
+    assert "行薄礼白屋成婚" not in selected["text_content"]
+    assert "二爷迟了" in exp["text_content"]
 
     # Also test Butterfly-Effect convergence interlude off Chapter 89 (grants fate flag & rejoins Ch 90)
     assert len(tree["fate_flags"]) == 39
-    assert len(tree["nodes"]["node_hl_ch120"]["ending_variants"]) == 12
+    assert len(tree["nodes"]["node_hl_ch120"]["ending_variants"]) == 23
     interlude = tree["nodes"]["node_hl_interlude_89"]
     assert interlude["ending"] is None
     assert interlude["converges_to_node_id"] == "node_hl_ch90"

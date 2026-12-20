@@ -44,8 +44,8 @@ def test_illustrated_edition_has_unique_art_and_matching_cast() -> None:
         for choice in node.choices:
             if choice.child_node_ids:
                 assert choice.preview_image_url == tree.nodes[choice.child_node_ids[0]].media.image_url
-    assert len(scenes) == 154
-    assert len(endings) == 70
+    assert len(scenes) == 239
+    assert len(endings) == 141
     assert scenes.isdisjoint(endings)
     assert len(portraits) == 89
     assert len(music) == 3
@@ -93,7 +93,7 @@ def test_opening_art_tracks_the_characters_in_each_passage() -> None:
     assert root.media.vertical_image_url == root.beats[0].media.vertical_image_url
     static = Path(__file__).resolve().parents[1] / "webapp"
     vertical = {b.media.vertical_image_url for b in root.beats if b.media.vertical_image_url}
-    assert len(vertical) == 6
+    assert len(vertical) == 8
     for beat in root.beats:
         assert beat.media.image_url
         assert (static / beat.media.image_url.lstrip("/")).is_file()
@@ -141,7 +141,7 @@ def test_every_prebuilt_route_reaches_a_distinct_ending_without_a_key() -> None:
                 assert code not in endings
                 endings.add(code)
         else:
-            assert len(ready) == 2
+            assert len(ready) in (2, 3)
             forks += 1
         for choice in ready:
             assert not choice.required_clue_ids
@@ -155,15 +155,15 @@ def test_every_prebuilt_route_reaches_a_distinct_ending_without_a_key() -> None:
 
     visit(tree.root_node_id)
     assert visited == set(tree.nodes)
-    assert len(visited) == 154
-    assert forks == 96
-    assert len(endings) == 70
+    assert len(visited) == 239
+    assert forks == 121
+    assert len(endings) == 141
     stories = [
         n.text.partition("\n\n")[2]
         for n in tree.nodes.values()
         if n.node_id.startswith(("node_hl_tale_", "node_hl_interlude_"))
     ]
-    assert len(set(stories)) == 114
+    assert len(set(stories)) == 199
     assert min(map(len, stories)) >= 280
 
 
@@ -185,9 +185,11 @@ def test_all_finale_conditions_can_be_met_without_shadowing() -> None:
         return finale.ending.ending_code
 
     assert resolve() == resolve(81, 82, 83) == "hl_ending_true_120"
-    assert resolve(84, 89, 105) == "hl_ending_grand_harmony"
+    assert resolve(84, 89, 102, 105) == "hl_ending_grand_harmony"
+    assert resolve(84, 89, 105) == "hl_ending_two_schools"
     assert resolve(84, 81, 92, 106) == "hl_ending_alt_reform"
-    assert resolve(89) == resolve(102) == "hl_ending_alt_south"
+    assert resolve(89) == "hl_ending_alt_south"
+    assert resolve(102) == "hl_ending_unsealed"
     assert resolve(105) == "hl_ending_alt_hearth"
     assert resolve(81, 92, 106) == "hl_ending_book_81"
     assert resolve(92, 106, 110) == "hl_ending_true_120"
@@ -217,6 +219,6 @@ def test_upgrade_preserves_saved_edits_and_reader_branches() -> None:
     assert tree.nodes["root"].media.image_url == "/api/runs/preview/media/custom.png"
     assert tree.nodes["node_hl_ch82"].media.image_url == "/static/theater/hl-scene-82.webp"
     assert tree.nodes["root"].choices[-1].child_node_ids == ["custom"]
-    assert len(tree.nodes) == 155
+    assert len(tree.nodes) == 240
     assert len(tree.fate_flags) == 39
-    assert len(tree.nodes["node_hl_ch120"].ending_variants) == 12
+    assert len(tree.nodes["node_hl_ch120"].ending_variants) == 23

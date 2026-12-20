@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Callable
 
 from core.models.published_work import ReaderWorkDetail
+from core.models.story_tree import StoryBranchNode, StoryEdition
 from pipeline.reader_catalog import is_safe_media_filename
 
 MAX_INLINE_IMAGE_BYTES = int(1.2 * 1024 * 1024)  # 1.2 MB per image cap
@@ -114,14 +115,17 @@ def _collect_asset_urls(work: ReaderWorkDetail) -> list[str]:
         _add(node.media.image_url)
         _add(node.media.vertical_image_url)
         _add(node.media.music_url)
-        for portrait in node.portrait_overrides.values():
-            _add(portrait)
-        for ending in [node.ending, *node.ending_variants]:
-            if ending:
-                _add(ending.image_url)
-        for beat in node.beats:
-            _add(beat.media.image_url)
-            _add(beat.media.vertical_image_url)
+        editions: list[StoryBranchNode | StoryEdition] = [node, *node.editions]
+        for edition in editions:
+            for portrait in edition.portrait_overrides.values():
+                _add(portrait)
+            if edition.ending:
+                _add(edition.ending.image_url)
+            for beat in edition.beats:
+                _add(beat.media.image_url)
+                _add(beat.media.vertical_image_url)
+        for ending in node.ending_variants:
+            _add(ending.image_url)
         for choice in node.choices:
             _add(choice.preview_image_url)
     return urls
@@ -155,16 +159,22 @@ def export_playable_theater_html(
         if anchor.get("portrait_url") not in asset_map:
             anchor["portrait_url"] = ""
     for node in tree_payload.get("nodes", {}).values():
-        node["portrait_overrides"] = {
-            name: url for name, url in node["portrait_overrides"].items() if url in asset_map
-        }
-        for ending in [node.get("ending"), *node.get("ending_variants", [])]:
+        shots = [node["media"]]
+        for edition in [node, *node.get("editions", [])]:
+            edition["portrait_overrides"] = {
+                name: url for name, url in edition["portrait_overrides"].items() if url in asset_map
+            }
+            ending = edition.get("ending")
+            if ending and ending.get("image_url") not in asset_map:
+                ending["image_url"] = ""
+            shots.extend(beat["media"] for beat in edition["beats"])
+        for ending in node.get("ending_variants", []):
             if ending and ending.get("image_url") not in asset_map:
                 ending["image_url"] = ""
         media = node.get("media") or {}
         if media.get("music_url") not in asset_map:
             media["music_url"] = ""
-        for shot in [media, *(beat["media"] for beat in node["beats"])]:
+        for shot in shots:
             for key in ("image_url", "vertical_image_url"):
                 if shot.get(key) not in asset_map:
                     shot[key] = ""
@@ -173,11 +183,14 @@ def export_playable_theater_html(
             if choice.get("preview_image_url") not in asset_map:
                 choice["preview_image_url"] = ""
 
-    bundle = {
-        "work": work_payload,
-        "assets": asset_map,
-    }
+    # Keep large, ASCII-only media outside the Chinese manuscript's JSON.
+    # The browser can read a single shot without copying the whole archive.
+    bundle = {"work": work_payload, "assets": {url: f"art-{i}" for i, url in enumerate(asset_map)}}
     embedded_json = _safe_json_for_script(bundle)
+    media_blocks = "\n".join(
+        f'<script type="application/octet-stream" id="art-{i}">{uri}</script>'
+        for i, uri in enumerate(asset_map.values())
+    )
     safe_title = html.escape(work.title or "互动影游")
     safe_subtitle = html.escape(work.subtitle or "离线单文件互动影游")
     safe_author = html.escape(work.author_label or "TaiJianICU")
@@ -187,6 +200,9 @@ def export_playable_theater_html(
         work_subtitle=safe_subtitle,
         work_author=safe_author,
         embedded_json=embedded_json,
+        media_blocks=media_blocks,
+        route=(static_dir / "story-route.js").read_text(encoding="utf-8")
+        if any(n.editions for n in work.tree.nodes.values()) else "",
         atmosphere=(static_dir / "honglou-atmosphere.js").read_text(encoding="utf-8")
         if work.work_id == "honglou_dream" else "",
     )
@@ -359,6 +375,16 @@ button svg {{ height: 19px; width: 19px; flex: none; fill: none; stroke: current
 @keyframes toastIn {{ from {{ opacity: 0; transform: translateX(18px); }} to {{ opacity: 1; transform: translateX(0); }} }}
 
 .choices-panel {{ display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr)); }}
+.choices-panel.is-trio {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }}
+#choice-dialog .modal-card:has(.is-trio) {{ width: min(960px, 100%); }}
+.is-trio .choice-card:not(.locked) .choice-meta {{ display: none; }}
+.turning-points {{
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px; margin: 0 0 14px;
+}}
+.turning-points button {{ justify-content: center; border-radius: 8px; font-size: 14px; }}
+.turning-points button[aria-pressed=true] {{ color: #ffd795; border-color: #d7a562; }}
+.route-help {{ color: #b9b5ac; font-size: 13px; line-height: 1.6; margin: 8px 0; }}
 #choice-dialog .modal-card {{ background: #f7f3e9; color: #302b25; }}
 #choice-dialog h2 {{ color: #673524; }}
 #choice-dialog .hud-btn {{ background: transparent; color: #673524; border-color: #cfc3ae; }}
@@ -522,8 +548,22 @@ body.ui-hidden .art-controls {{ display: flex; }}
   .toast {{ padding: 5px 9px; }}
   .modal-backdrop {{ padding: 12px; }}
   .modal-card {{ padding: 14px; max-height: 94dvh; }}
+  .stats-grid {{ grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }}
+  .stat-box {{ padding: 10px 2px; }}
+  .stat-num {{ font-size: 20px; }}
+  .stat-cap {{ font-size: 11px; }}
+  .node-jump-item > span {{ flex-shrink: 0; }}
+  .chapter-number:not(:empty) {{ letter-spacing: .08em; }}
   .choice-card img {{ aspect-ratio: 3; }}
   .choice-hook {{ display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }}
+  .choices-panel.is-trio {{ grid-template-columns: 1fr; gap: 10px; }}
+  .is-trio .choice-card {{ position: relative; padding: 12px; }}
+  .is-trio .choice-card:has(img) {{ padding-left: clamp(82px, 25vw, 126px); }}
+  .is-trio .choice-card img {{
+    position: absolute; inset: 0 auto 0 0; width: clamp(70px, calc(25vw - 12px), 114px);
+    height: 100%; margin: 0; object-position: center 35%;
+  }}
+  .is-trio .choice-title {{ font-size: 16px; }}
 }}
 @media (max-width: 370px), (max-height: 510px) {{
   .tool span {{ display: none; }}
@@ -645,7 +685,9 @@ body.ui-hidden .art-controls {{ display: flex; }}
 </div>
 
 <script id="theater-data" type="application/json">{embedded_json}</script>
+{media_blocks}
 <script>{atmosphere}</script>
+<script>{route}</script>
 <script>
 (function () {{
   "use strict";
@@ -653,7 +695,7 @@ body.ui-hidden .art-controls {{ display: flex; }}
   const WORK = payload.work || {{}};
   const TREE = WORK.tree || {{ nodes: {{}} }};
   const ASSETS = payload.assets || {{}};
-  const NODES = TREE.nodes || {{}};
+  let NODES = TREE.nodes || {{}};
   const ANCHORS = (TREE.visual_bible && TREE.visual_bible.character_anchors) || [];
   const artwork = document.getElementById("artwork");
   if (WORK.work_id === "honglou_dream") {{
@@ -661,6 +703,7 @@ body.ui-hidden .art-controls {{ display: flex; }}
     document.querySelector(".hud-top").insertBefore(document.querySelector(".portraits"), document.querySelector(".hud-actions:last-child"));
   }}
   const SAVE_KEY = "taijian_offline_theater_" + (WORK.work_id || "story");
+  const PAGE_KEY = SAVE_KEY + "_page";
   const state = {{
     nodeId: TREE.root_node_id || Object.keys(NODES)[0] || "",
     lineIndex: 0,
@@ -704,7 +747,11 @@ body.ui-hidden .art-controls {{ display: flex; }}
       const raw = window.localStorage.getItem(SAVE_KEY);
       if (raw) {{
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") return parsed;
+        if (parsed && typeof parsed === "object") {{
+          const cursor = JSON.parse(localStorage.getItem(PAGE_KEY) || "null");
+          if (parsed.auto && cursor?.nodeId === parsed.auto.nodeId) parsed.auto.offset = cursor.offset;
+          return parsed;
+        }}
       }}
     }} catch (_err) {{}}
     return state.memorySaves;
@@ -713,12 +760,23 @@ body.ui-hidden .art-controls {{ display: flex; }}
     state.memorySaves = data;
     try {{
       window.localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      window.localStorage.removeItem(PAGE_KEY);
     }} catch (_err) {{}}
   }}
 
   function resolveAsset(url) {{
-    if (!url) return "";
-    return ASSETS[url] || "";
+    if (!url || !ASSETS[url]) return "";
+    const block = document.getElementById(ASSETS[url]);
+    const src = block?.textContent || "";
+    if (!src.startsWith("data:")) return src;
+    // Decode once on demand. Keep long base64 strings out of the CSS and
+    // img attributes during rapid page turns. Object URLs live with this book.
+    const binary = atob(src.slice(src.indexOf(",") + 1));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const type = src.slice(5, src.indexOf(";"));
+    block.textContent = URL.createObjectURL(new Blob([bytes], {{ type }}));
+    return block.textContent;
   }}
 
   function showToast(msg) {{
@@ -976,13 +1034,13 @@ body.ui-hidden .art-controls {{ display: flex; }}
   function updatePortraits(speaker, node, line, beat) {{
     const leftSlot = document.getElementById("portrait-left");
     const rightSlot = document.getElementById("portrait-right");
-    const withPortrait = ANCHORS.filter(a => a && resolveAsset(a.portrait_url));
+    const withPortrait = ANCHORS.filter(a => a && ASSETS[a.portrait_url]);
     let leftAnchor = withPortrait[0] || null;
     let rightAnchor = withPortrait.find(a => a !== leftAnchor && a.name === speaker) || withPortrait[1] || null;
     if (WORK.work_id === "honglou_dream") {{
       const mainCast = beat?.focus_characters || [];
       const mentioned = withPortrait.filter(a => getCharAliases(a.name).some(alias => line.includes(alias)));
-      const focus = beat?.beat_id?.startsWith("hl_ch81_") ? mainCast
+      const focus = mainCast.length && node.beats.length > 1 ? mainCast
         : new Set([...(node.grants_flags?.length ? mainCast : []), speaker, ...mentioned.map(a => a.name), ...mainCast]);
       [leftAnchor, rightAnchor] = Array.from(focus).map(name => withPortrait.find(a => a.name === name)).filter(Boolean);
     }}
@@ -1029,6 +1087,7 @@ body.ui-hidden .art-controls {{ display: flex; }}
     const panel = document.getElementById("choices-panel");
     panel.innerHTML = "";
     const ready = getReadyOfflineChoices(node);
+    panel.classList.toggle("is-trio", ready.length >= 3);
     if (!ready.length) {{
       choiceDialog.classList.remove("open");
       return;
@@ -1046,11 +1105,13 @@ body.ui-hidden .art-controls {{ display: flex; }}
         '</div>' +
         '<div class="choice-title"></div>' +
         '<div class="choice-hook"></div>';
-      const preview = resolveAsset(choice.preview_image_url || NODES[targetId].media?.image_url);
+      const target = NODES[targetId];
+      const preview = resolveAsset(choice.preview_image_url || target.media?.image_url);
       if (preview) {{
         const img = new Image();
         img.alt = "";
-        img.src = preview;
+        const narrow = ready.length >= 3 && window.matchMedia("(max-width: 680px)").matches;
+        img.src = (narrow && resolveAsset(target.media?.vertical_image_url)) || preview;
         btn.prepend(img);
       }}
       btn.querySelector(".choice-tone").textContent = choice.tone_tag || "剧情抉择";
@@ -1096,7 +1157,7 @@ body.ui-hidden .art-controls {{ display: flex; }}
     const choose = document.getElementById("ending-choose");
     resume.hidden = choose.hidden = !entry;
     if (entry) {{
-      resume.textContent = "续读全本第 " + (node.chapter_number + 1) + " 回";
+      resume.textContent = "从插幕另读第 " + (node.chapter_number + 1) + " 回";
       resume.onclick = () => enterNode(entry.converges_to_node_id, 0, true);
       choose.onclick = () => {{
         enterNode(node.parent_id, Number.MAX_SAFE_INTEGER, false);
@@ -1146,7 +1207,11 @@ body.ui-hidden .art-controls {{ display: flex; }}
     const pages = [];
     let position = 0;
     textEl.replaceChildren();
+    const cuts = new Set((NODES[state.nodeId]?.beats || []).slice(1)
+      .filter(b => b.beat_id.startsWith("hl_"))
+      .map(b => b.start_paragraph + state.echoCount - state.heading));
     for (const [index, paragraph] of state.paragraphs.entries()) {{
+      if (cuts.has(index)) textEl.replaceChildren();
       const chars = Array.from(paragraph);
       let start = 0;
       while (start < chars.length) {{
@@ -1189,6 +1254,7 @@ body.ui-hidden .art-controls {{ display: flex; }}
     if (state.lineIndex < 0) state.lineIndex = 0;
     state.offset = offset === Number.MAX_SAFE_INTEGER ? pages[state.lineIndex].offset : offset;
     renderLine();
+    autoSave();
   }}
 
   function setAuto(enabled) {{
@@ -1233,7 +1299,6 @@ body.ui-hidden .art-controls {{ display: flex; }}
     nextBtn.title = nextBtn.textContent + "（→）";
     document.getElementById("btn-skip-end").hidden = Boolean(node.ending) || !ready.length;
     if (state.autoPlay) setAuto(!last);
-    autoSave();
   }}
 
   function goToPage(index) {{
@@ -1241,6 +1306,9 @@ body.ui-hidden .art-controls {{ display: flex; }}
     state.lineIndex = index;
     state.offset = state.lines[index].offset;
     renderLine();
+    // Page turns only change the reading position.
+    if (state.memorySaves.auto) state.memorySaves.auto.offset = state.offset;
+    try {{ localStorage.setItem(PAGE_KEY, JSON.stringify({{ nodeId: state.nodeId, offset: state.offset }})); }} catch {{}}
   }}
 
   function turn(direction) {{
@@ -1249,6 +1317,7 @@ body.ui-hidden .art-controls {{ display: flex; }}
       if (state.lineIndex > 0) goToPage(state.lineIndex - 1);
       else if (state.history.length) {{
         const previous = state.history.pop();
+        if (previous.flags) state.fateFlags = new Set(previous.flags);
         enterNode(previous.nodeId, previous.offset, false);
       }}
       return;
@@ -1272,15 +1341,24 @@ body.ui-hidden .art-controls {{ display: flex; }}
   }}
 
   function enterNode(nodeId, offset, remember, legacyIndex = 0) {{
-    const node = NODES[nodeId];
-    if (!node) return;
+    const source = TREE.nodes[nodeId];
+    if (!source) return;
     setAuto(false);
+    document.getElementById("toast-stack").replaceChildren();
+    window.storyRoute?.rewind(TREE, source, state.fateFlags);
+    applyOfflineFlags(source.grants_flags, []);
     if (remember && state.lines.length && nodeId !== state.nodeId) {{
-      state.history.push({{ nodeId: state.nodeId, offset: state.offset }});
+      const previous = {{ nodeId: state.nodeId, offset: state.offset }};
+      if (state.entryFlags.length !== state.fateFlags.size || state.entryFlags.some(id => !state.fateFlags.has(id))) {{
+        previous.flags = state.entryFlags;
+      }}
+      state.history.push(previous);
     }}
     state.nodeId = nodeId;
     state.visitedNodes.add(nodeId);
-    applyOfflineFlags(node.grants_flags, []);
+    state.entryFlags = Array.from(state.fateFlags);
+    if (window.storyRoute) NODES = window.storyRoute.nodes(TREE, state.fateFlags);
+    const node = NODES[nodeId];
     const newlyFound = [];
     (node.clues || []).forEach(c => {{
       if (c && c.clue_id && !state.collectedClues.has(c.clue_id)) {{
@@ -1314,7 +1392,8 @@ body.ui-hidden .art-controls {{ display: flex; }}
     const chapter = node.title.match(/^(第[^ ]+回)\\s*·\\s*(.+)$/);
     const label = honglou ? (chapter ? chapter[1] : "第 " + node.chapter_number + " 回 · 外篇")
       : (node.branch_label || "第 " + node.chapter_number + " 章");
-    document.getElementById("chapter-number").textContent = label;
+    document.getElementById("chapter-number").textContent =
+      chapter && node.required_flags?.length ? label + " · " + node.branch_label : label;
     document.getElementById("hud-chapter-sub").textContent = chapter ? chapter[2].split(/\\s+/).join("\\n")
       : node.title.replace(/^因果插幕 · /, "").replace("，", "\\n");
     document.getElementById("ending-curtain").classList.remove("open");
@@ -1368,6 +1447,7 @@ body.ui-hidden .art-controls {{ display: flex; }}
     body.innerHTML = "";
     renderFn(body);
     document.getElementById("modal-backdrop").classList.add("open");
+    body.closest(".modal-card").scrollTop = 0;
   }}
   function closeModal() {{
     document.getElementById("modal-backdrop").classList.remove("open");
@@ -1457,6 +1537,28 @@ body.ui-hidden .art-controls {{ display: flex; }}
         '<div class="stat-box"><div class="stat-num">' + state.visitedNodes.size + '/' + allNodes.length + '</div><div class="stat-cap">已抵达幕数</div></div>' +
         '<div class="stat-box"><div class="stat-num">' + state.unlockedEndings.size + '/' + totalEndings + '</div><div class="stat-cap">已解锁结局</div></div>';
       body.appendChild(grid);
+
+      if (WORK.work_id === "honglou_dream") {{
+        const help = document.createElement("p");
+        help.className = "route-help";
+        help.textContent = "四处改命　·　回到旧章会撤销从该回起的选择。想保留当前走向，请先存档。";
+        const links = document.createElement("div");
+        links.className = "turning-points";
+        for (const f of TREE.fate_flags.filter(f => [84, 89, 102, 105].includes(f.source_chapter))) {{
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "hud-btn";
+          const picked = state.fateFlags.has(f.flag_id);
+          button.setAttribute("aria-pressed", String(picked));
+          button.textContent = (picked ? "✓ " : "") + f.source_chapter + " · " + f.label.split(" · ")[0];
+          button.onclick = () => {{
+            closeModal();
+            enterNode(f.source_node_id, 0, true);
+          }};
+          links.appendChild(button);
+        }}
+        body.append(help, links);
+      }}
 
       const search = document.createElement("input");
       search.type = "search";

@@ -43,7 +43,7 @@ from core.models.revival import (
     WorkSkill,
 )
 from core.models.story_state import StoryThread
-from core.models.story_tree import StoryBranchNode, StoryChoiceOption, StoryTree, VisualBible
+from core.models.story_tree import StoryBranchNode, StoryChoiceOption, StoryNodeMedia, StoryTree, VisualBible
 from core.models.style_profile import ExtractionSnapshot
 from core.models.world_model import WorldModel
 from pipeline.html_exporter import export_playable_theater_html
@@ -2371,6 +2371,7 @@ class WebRunManager:
         await self._story_tree_service.generate_next_choices(
             tree=tree,
             parent_node_id=request.parent_node_id,
+            flags=set(request.fate_flags),
             work_skill=current.work_skill,
             goal_hint=request.goal_hint.strip(),
             llm_service=llm_service,
@@ -2424,6 +2425,7 @@ class WebRunManager:
         self._schedule_story_branch_jobs(
             run_id=run_id,
             parent_node_id=request.parent_node_id,
+            flags=set(request.fate_flags),
             jobs=jobs,
             user_note=request.user_note.strip(),
             auto_generate_image=request.auto_generate_image,
@@ -2437,6 +2439,7 @@ class WebRunManager:
         *,
         run_id: str,
         parent_node_id: str,
+        flags: set[str],
         jobs: list[tuple[str, StoryChoiceOption]],
         user_note: str,
         auto_generate_image: bool,
@@ -2449,6 +2452,7 @@ class WebRunManager:
             self._execute_story_branch_jobs_async(
                 run_id=run_id,
                 parent_node_id=parent_node_id,
+                flags=flags,
                 jobs=jobs,
                 user_note=user_note,
                 auto_generate_image=auto_generate_image,
@@ -2475,6 +2479,7 @@ class WebRunManager:
         *,
         run_id: str,
         parent_node_id: str,
+        flags: set[str],
         jobs: list[tuple[str, StoryChoiceOption]],
         user_note: str,
         auto_generate_image: bool,
@@ -2484,8 +2489,8 @@ class WebRunManager:
         current = self.get_run(run_id)
         session_dir = self._session_dir(current.session_name)
         tree = self.get_story_tree(run_id)
-        prefix_text = tree.export_path_text(parent_node_id)
-        parent = tree.nodes[parent_node_id]
+        prefix_text = tree.export_path_text(parent_node_id, flags=flags)
+        parent = tree.nodes[parent_node_id].for_flags(flags)
         target_chapter = parent.chapter_number + 1
         branches_dir = session_dir / "branches"
         branches_dir.mkdir(parents=True, exist_ok=True)
@@ -2617,6 +2622,7 @@ class WebRunManager:
                     next_choices = await self._story_tree_service.generate_next_choices(
                         tree=temp_tree,
                         parent_node_id=node_id,
+                        flags=flags,
                         work_skill=current.work_skill,
                         llm_service=llm_service,
                         model_name=model_name,
@@ -2667,6 +2673,21 @@ class WebRunManager:
                             error_message=str(exc),
                         )
                         self._story_tree_store.save(session_dir, fresh_tree)
+
+    @staticmethod
+    def _shot_media(
+        node: StoryBranchNode, beat_id: str | None, edition_flags: list[str] | None
+    ) -> StoryNodeMedia:
+        try:
+            target = node.edit_target(edition_flags)
+        except ValueError as exc:
+            raise ApiError(str(exc), 404, "Not Found") from exc
+        if not beat_id:
+            return target.media
+        beat = next((b for b in target.beats if b.beat_id == beat_id), None)
+        if not beat:
+            raise ApiError(f"找不到镜头节拍：{beat_id}", 404, "Not Found")
+        return beat.media
 
     async def generate_story_node_media(
         self,
@@ -2721,6 +2742,8 @@ class WebRunManager:
                 self._story_tree_store.save(session_dir, fresh)
                 return fresh
 
+        source_media = self._shot_media(node, request.beat_id, request.edition_flags)
+        node = node.for_flags(set(request.edition_flags))
         if request.kind == "image":
             prompt = VisualPromptComposer.compose_scene_prompt(
                 visual_bible=tree.visual_bible,
@@ -2746,18 +2769,15 @@ class WebRunManager:
             except Exception as exc:
                 with self._story_tree_lock:
                     fresh = self._story_tree_store.load(session_dir) or tree
-                    fresh.nodes[node_id].media.image_status = "failed"
-                    fresh.nodes[node_id].media.image_error = str(exc)
+                    media = self._shot_media(fresh.nodes[node_id], request.beat_id, request.edition_flags)
+                    media.image_status = "failed"
+                    media.image_error = str(exc)
                     self._story_tree_store.save(session_dir, fresh)
                 raise ApiError(str(exc), 422, "Image Generation Failed") from exc
 
             with self._story_tree_lock:
                 fresh = self._story_tree_store.load(session_dir) or tree
-                media = fresh.nodes[node_id].media
-                if request.beat_id:
-                    beat = next((b for b in fresh.nodes[node_id].beats if b.beat_id == request.beat_id), None)
-                    if beat is not None:
-                        media = beat.media
+                media = self._shot_media(fresh.nodes[node_id], request.beat_id, request.edition_flags)
                 media.image_filename = result.filename
                 media.image_url = self._media_url(run_id, result.filename)
                 media.vertical_image_url = None
@@ -2779,8 +2799,8 @@ class WebRunManager:
             custom_prompt=request.custom_prompt,
         )
         ref_image_path = (
-            media_dir / node.media.image_filename
-            if node.media.image_filename and (media_dir / node.media.image_filename).is_file()
+            media_dir / source_media.image_filename
+            if source_media.image_filename and (media_dir / source_media.image_filename).is_file()
             else None
         )
         try:
@@ -2794,18 +2814,15 @@ class WebRunManager:
         except Exception as exc:
             with self._story_tree_lock:
                 fresh = self._story_tree_store.load(session_dir) or tree
-                fresh.nodes[node_id].media.video_status = "failed"
-                fresh.nodes[node_id].media.video_error = str(exc)
+                media = self._shot_media(fresh.nodes[node_id], request.beat_id, request.edition_flags)
+                media.video_status = "failed"
+                media.video_error = str(exc)
                 self._story_tree_store.save(session_dir, fresh)
             raise ApiError(str(exc), 422, "Video Generation Failed") from exc
 
         with self._story_tree_lock:
             fresh = self._story_tree_store.load(session_dir) or tree
-            target_media = fresh.nodes[node_id].media
-            if request.beat_id:
-                beat = next((b for b in fresh.nodes[node_id].beats if b.beat_id == request.beat_id), None)
-                if beat is not None:
-                    target_media = beat.media
+            target_media = self._shot_media(fresh.nodes[node_id], request.beat_id, request.edition_flags)
             target_media.video_filename = result.filename
             target_media.video_url = self._media_url(run_id, result.filename)
             target_media.video_prompt = result.prompt
@@ -2823,11 +2840,13 @@ class WebRunManager:
         run_id: str,
         node_id: str,
         custom_prompt: str = "",
+        flags: set[str] | None = None,
     ) -> DirectorStoryboardPack:
         tree = self.get_story_tree(run_id)
         node = tree.nodes.get(node_id)
         if node is None:
             raise ApiError(f"找不到剧情节点：{node_id}", 404, "Not Found")
+        node = node.for_flags(flags or set())
         return DirectorStoryboardPackBuilder.build(
             work_title=tree.work_title,
             node_id=node.node_id,
@@ -2856,6 +2875,7 @@ class WebRunManager:
                 tree=fresh,
                 node_id=node_id,
                 beat_count=request.beat_count,
+                edition_flags=request.edition_flags,
             )
             self._story_tree_store.save(session_dir, fresh)
             return fresh
@@ -2868,6 +2888,7 @@ class WebRunManager:
         filename: str,
         content: bytes,
         beat_id: str | None = None,
+        edition_flags: list[str] | None = None,
         choice_id: str | None = None,
         character_name: str | None = None,
     ) -> StoryTree:
@@ -2889,6 +2910,8 @@ class WebRunManager:
         tree = self.get_story_tree(run_id)
         if not character_name and node_id not in tree.nodes:
             raise ApiError(f"找不到剧情节点：{node_id}", 404, "Not Found")
+        if not character_name and not choice_id:
+            self._shot_media(tree.nodes[node_id], beat_id, edition_flags)
 
         saved_name = f"upload_{uuid4().hex[:10]}{ext}"
         (media_dir / saved_name).write_bytes(content)
@@ -2924,12 +2947,7 @@ class WebRunManager:
                 self._story_tree_store.save(session_dir, fresh)
                 return fresh
 
-            target_media = node.media
-            if beat_id:
-                beat = next((b for b in node.beats if b.beat_id == beat_id), None)
-                if beat is None:
-                    raise ApiError(f"找不到镜头节拍：{beat_id}", 404, "Not Found")
-                target_media = beat.media
+            target_media = self._shot_media(node, beat_id, edition_flags)
 
             if ext in image_exts:
                 target_media.image_filename = saved_name
@@ -2977,6 +2995,7 @@ class WebRunManager:
             run_id,
             WebStoryTreeBranchRequest(
                 parent_node_id=request.parent_node_id,
+                fate_flags=request.fate_flags,
                 choice_ids=[choice.id],
                 user_note=request.action_text,
                 candidate_count=1,
@@ -3004,6 +3023,7 @@ class WebRunManager:
                 node_id=node_id,
                 new_text=request.text,
                 new_title=request.title,
+                edition_flags=request.edition_flags,
             )
             self._story_tree_store.save(session_dir, fresh)
             return fresh
@@ -3044,13 +3064,13 @@ class WebRunManager:
                     run_id=None,
                     example_id="honglou_dream",
                     work_title="红楼梦·后四十回全本 · 互动影游",
-                    subtitle="第 81–120 回全本 · 39 条外篇 · 57 种外篇结局与 13 种全本结局",
+                    subtitle="第 81–120 回全本 · 39 条外篇 · 117 种外篇结局与 24 种全本结局",
                     cover_url="/static/theater/scene-honglou-xiaoxiang.jpg",
                     is_builtin_sample=True,
                     status="ready",
-                    node_count=154,
+                    node_count=239,
                     exploration_percent=100,
-                    unlocked_endings=70,
+                    unlocked_endings=141,
                     active_clues=8,
                 )
             )
@@ -3061,7 +3081,7 @@ class WebRunManager:
             matched_example_id = builtin_run_map.get(run.id)
             is_builtin = matched_example_id is not None
             if tree is not None:
-                if run.id == honglou_run_id and "node_hl_interlude_81" not in tree.nodes:
+                if run.id == honglou_run_id and "node_hl_tale_82_turn" not in tree.nodes:
                     tree = self.get_story_tree(run.id)
                 stats = tree.exploration_stats()
                 active = tree.nodes.get(tree.active_node_id)
@@ -3111,9 +3131,9 @@ class WebRunManager:
                         cover_url=default_cover,
                         is_builtin_sample=is_builtin,
                         status=run.status,
-                        node_count=154 if run.id == honglou_run_id else 8 if run.id == sample_run_id else 1,
+                        node_count=239 if run.id == honglou_run_id else 8 if run.id == sample_run_id else 1,
                         exploration_percent=100 if is_builtin else 0,
-                        unlocked_endings=70 if run.id == honglou_run_id else 4 if run.id == sample_run_id else 0,
+                        unlocked_endings=141 if run.id == honglou_run_id else 4 if run.id == sample_run_id else 0,
                         active_clues=8 if run.id == honglou_run_id else 4 if run.id == sample_run_id else 0,
                         updated_at=run.updated_at,
                     )
@@ -3125,6 +3145,7 @@ class WebRunManager:
         run_id: str,
         node_id: str | None = None,
         fmt: str = "txt",
+        flags: set[str] | None = None,
     ) -> WebStoryTreeExport:
         from webapp.models import WebStoryTreeExportChapter
 
@@ -3133,8 +3154,8 @@ class WebRunManager:
         if target not in tree.nodes:
             raise ApiError(f"找不到剧情节点：{target}", 404, "Not Found")
         normalized_fmt = "md" if str(fmt).lower() in {"md", "markdown"} else "txt"
-        path = tree.path_to(target)
-        compiled = tree.compile_manuscript(target, fmt=normalized_fmt)
+        path = tree.path_to(target, flags=flags)
+        compiled = tree.compile_manuscript(target, fmt=normalized_fmt, flags=flags)
         chapters = [
             WebStoryTreeExportChapter(
                 node_id=node.node_id,
@@ -3464,6 +3485,7 @@ class WebRunManager:
             new_node = await self._reader_catalog.generate_reader_branch_node(
                 tree=working_tree,
                 parent_node_id=request.node_id,
+                flags=set(request.fate_flags),
                 choice=chosen_option,
                 action_text=cleaned_action or None,
                 tone=request.tone,

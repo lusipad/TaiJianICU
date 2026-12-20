@@ -305,11 +305,12 @@
 
   function buildReadingPages(
     paragraphs,
-    { targetChars = 185, maxChars = 240, minTailChars = 65, maxParas = 4 } = {}
+    { targetChars = 185, maxChars = 240, minTailChars = 65, maxParas = 4, beats = [] } = {}
   ) {
     if (!Array.isArray(paragraphs) || !paragraphs.length) return [];
     const totalChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
-    if (totalChars <= 245 && paragraphs.length <= maxParas) {
+    const cuts = new Set(beats.slice(1).filter(b => b.beat_id.startsWith("hl_")).map(b => b.start_paragraph));
+    if (!cuts.size && totalChars <= 245 && paragraphs.length <= maxParas) {
       return [{ startIdx: 0, endIdx: paragraphs.length - 1, paragraphs: paragraphs.slice(), chars: totalChars }];
     }
     const pages = [];
@@ -318,6 +319,7 @@
       let end = start;
       let chars = paragraphs[start].length;
       while (end + 1 < paragraphs.length) {
+        if (cuts.has(end + 1)) break;
         const nextLen = paragraphs[end + 1].length;
         const nextCount = end - start + 2;
         if (nextCount > maxParas) break;
@@ -330,7 +332,8 @@
         let remaining = 0;
         for (let i = end + 1; i < paragraphs.length; i += 1) remaining += paragraphs[i].length;
         const tailCount = paragraphs.length - start;
-        if (remaining <= minTailChars && chars + remaining <= maxChars + 25 && tailCount <= maxParas) {
+        if (remaining <= minTailChars && chars + remaining <= maxChars + 25 && tailCount <= maxParas &&
+            !Array.from(cuts).some(i => i > end)) {
           end = paragraphs.length - 1;
           chars += remaining;
         }
@@ -409,6 +412,14 @@
     }
   }
 
+  function presentTree(tree) {
+    const active = tree.nodes[tree.active_node_id];
+    const flags = getRunFateFlags();
+    if (window.storyRoute.rewind(tree, active, flags)) persistRunFateFlags();
+    if (active?.grants_flags?.length) applyTheaterFateFlags(active.grants_flags);
+    return { ...tree, nodes: window.storyRoute.nodes(tree, flags) };
+  }
+
   function resolveTheaterEnding(node, flagSet = getRunFateFlags()) {
     if (!node || !node.ending) return null;
     const variants = node.ending_variants || [];
@@ -434,6 +445,7 @@
         if (v?.ending_code) endingCodes.add(v.ending_code);
       }
       for (const c of n.choices || []) {
+        if (c.is_custom_action && !c.child_node_ids?.length) continue;
         totalChoices += 1;
         if ((c.child_node_ids || []).length) exploredChoices += 1;
       }
@@ -462,7 +474,14 @@
       path.push(node);
       cursor = node.parent_id;
     }
-    return path.reverse();
+    const detours = new Map();
+    const flags = getRunFateFlags();
+    for (const node of Object.values(tree.nodes)) {
+      if (node.converges_to_node_id && node.grants_flags?.some(id => flags.has(id))) {
+        detours.set(node.converges_to_node_id, node);
+      }
+    }
+    return path.reverse().flatMap(n => detours.has(n.node_id) ? [detours.get(n.node_id), n] : [n]);
   }
 
   function getSiblings(tree, node) {
@@ -476,8 +495,8 @@
     const beats = node?.beats || [];
     if (!beats.length) return null;
     return (
-      beats.find(
-        (b) => paragraphIndex >= Number(b.start_paragraph || 0) && paragraphIndex <= Number(b.end_paragraph ?? 9999)
+      beats.findLast(
+        (b) => paragraphIndex >= Number(b.start_paragraph || 0) && (!b.end_paragraph || paragraphIndex <= b.end_paragraph)
       ) || beats[0]
     );
   }
@@ -724,7 +743,7 @@
     theaterState.pollTimer = window.setTimeout(async () => {
       try {
         const latest = await apiJson(`/api/runs/${encodeURIComponent(theaterState.runId)}/story-tree`);
-        theaterState.tree = latest;
+        theaterState.tree = presentTree(latest);
         renderTheater();
         schedulePollIfGenerating();
       } catch {}
@@ -839,7 +858,7 @@
       const { speaker, mentioned } = detectSpeaker(currentParagraph, anchors);
       const cast = activeBeat?.focus_characters || [];
       const focusNames = [
-        ...(activeNode.grants_flags?.length || activeBeat?.beat_id?.startsWith("hl_ch81_") ? cast : []),
+        ...(activeNode.grants_flags?.length || activeBeat?.beat_id?.startsWith("hl_") ? cast : []),
         ...(speaker ? [speaker] : []),
         ...mentioned,
         ...cast,
@@ -999,7 +1018,7 @@
     const totalChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
     const clamped = Math.max(0, Math.min(theaterState.beatIndex, paragraphs.length - 1));
     theaterState.beatIndex = clamped;
-    const pages = buildReadingPages(paragraphs);
+    const pages = buildReadingPages(paragraphs, activeNode);
     const pageIdx = findPageIndexForParagraph(pages, clamped);
     const currentPage = pages[pageIdx] || { startIdx: 0, endIdx: paragraphs.length - 1, paragraphs, chars: totalChars };
 
@@ -2275,7 +2294,7 @@
                 </label>
                 <label class="writer-edit-field">
                   <span>章节正文（直接修改并实时保存回当前世界线）</span>
-                  <textarea id="writer-inline-edit-text" rows="14">${esc(node.text || "")}</textarea>
+                  <textarea id="writer-inline-edit-text" rows="14">${esc(node.manuscriptText || node.text || "")}</textarea>
                 </label>
                 <div class="writer-inline-editor-actions">
                   <button type="button" class="cinema-btn" data-writer-edit-cancel="1">取消</button>
@@ -2750,7 +2769,7 @@
       const pack = await apiJson(
         `/api/runs/${encodeURIComponent(theaterState.runId)}/story-tree/nodes/${encodeURIComponent(
           nodeId
-        )}/storyboard-pack?custom_prompt=${encodeURIComponent(customPrompt)}`
+        )}/storyboard-pack?custom_prompt=${encodeURIComponent(customPrompt)}&flags=${encodeURIComponent(Array.from(getRunFateFlags()).join(","))}`
       );
       theaterState.storyboardPack = pack;
       renderProducerDrawer(theaterState.tree, theaterState.tree.nodes[nodeId]);
@@ -2765,7 +2784,7 @@
     try {
       const tree = await apiJson(`/api/runs/${encodeURIComponent(runId)}/story-tree`);
       const activeChanged = theaterState.tree?.active_node_id !== tree.active_node_id;
-      theaterState.tree = tree;
+      theaterState.tree = presentTree(tree);
       if (resetBeat || activeChanged) {
         const keepPublishOpen = theaterState.publishOpen;
         theaterState.beatIndex = 0;
@@ -2776,7 +2795,7 @@
       }
       renderTheater();
       void refreshPublishStatus(runId, { silent: true });
-      const activeNode = tree.nodes?.[tree.active_node_id];
+      const activeNode = theaterState.tree.nodes?.[tree.active_node_id];
       if (showCeremony && activeNode && theaterState.lastPresentedNodeId !== activeNode.node_id) {
         theaterState.lastPresentedNodeId = activeNode.node_id;
         showTitleCard(activeNode);
@@ -2798,23 +2817,18 @@
         method: "POST",
         body: JSON.stringify({ node_id: nodeId }),
       });
-      theaterState.tree = tree;
       theaterState.beatIndex = 0;
       closeAllModals();
       theaterState.selectedChoiceIds.clear();
       theaterState.lastBackdropKey = "";
       theaterState.storyboardPack = null;
-      const activeNode = tree.nodes[nodeId];
-      if (activeNode) {
-        applyTheaterFateFlags(activeNode.grants_flags || [], []);
-        const prevNode = theaterState.lastPresentedNodeId ? tree.nodes[theaterState.lastPresentedNodeId] : null;
-        if (prevNode) {
-          const matchingChoice = (prevNode.choices || []).find((c) => (c.child_node_ids || []).includes(nodeId));
-          if (matchingChoice) {
-            applyTheaterFateFlags(matchingChoice.grants_flags || [], matchingChoice.clears_flags || []);
-          }
-        }
+      const prevNode = tree.nodes[theaterState.tree?.active_node_id];
+      const matchingChoice = prevNode?.choices?.find(c => c.child_node_ids?.includes(nodeId));
+      if (matchingChoice) {
+        applyTheaterFateFlags(matchingChoice.grants_flags || [], matchingChoice.clears_flags || []);
       }
+      theaterState.tree = presentTree(tree);
+      const activeNode = theaterState.tree.nodes[nodeId];
       theaterState.lastPresentedNodeId = nodeId;
       renderTheater({ animateType: true });
       if (activeNode) {
@@ -2862,6 +2876,7 @@
         method: "POST",
         body: JSON.stringify({
           parent_node_id: theaterState.tree.active_node_id,
+          fate_flags: Array.from(getRunFateFlags()),
           action_text: actionText,
           auto_generate_image: Boolean(el("theater-auto-image")?.checked ?? true),
           runtime_connection: getRuntimeConnectionFromSettings(),
@@ -2869,7 +2884,7 @@
         }),
       });
       if (input) input.value = "";
-      theaterState.tree = tree;
+      theaterState.tree = presentTree(tree);
       theaterState.beatIndex = 0;
       closeAllModals();
       theaterState.lastBackdropKey = "";
@@ -2898,10 +2913,13 @@
         `/api/runs/${encodeURIComponent(theaterState.runId)}/story-tree/nodes/${encodeURIComponent(nodeId)}/edit-text`,
         {
           method: "POST",
-          body: JSON.stringify({ title: title || null, text }),
+          body: JSON.stringify({
+            title: title || null, text,
+            edition_flags: theaterState.tree.nodes[nodeId]?.required_flags || [],
+          }),
         }
       );
-      theaterState.tree = tree;
+      theaterState.tree = presentTree(tree);
       theaterState.editOpen = false;
       renderTheater();
       showToast("章节精修已保存并立即生效。", "ok");
@@ -2920,11 +2938,12 @@
         method: "POST",
         body: JSON.stringify({
           parent_node_id: theaterState.tree.active_node_id,
+          fate_flags: Array.from(getRunFateFlags()),
           goal_hint: goalHint,
           runtime_connection: getRuntimeConnectionFromSettings(),
         }),
       });
-      theaterState.tree = tree;
+      theaterState.tree = presentTree(tree);
       theaterState.selectedChoiceIds.clear();
       showToast("已更新 3 条新分岔。", "ok");
     } catch (error) {
@@ -2947,6 +2966,7 @@
         method: "POST",
         body: JSON.stringify({
           parent_node_id: theaterState.tree.active_node_id,
+          fate_flags: Array.from(getRunFateFlags()),
           choice_ids: choiceIds,
           user_note: userNote,
           candidate_count: candidateCount,
@@ -2955,7 +2975,7 @@
           media_override: getMediaOverrideFromSettings(),
         }),
       });
-      theaterState.tree = tree;
+      theaterState.tree = presentTree(tree);
       theaterState.beatIndex = 0;
       closeAllModals();
       theaterState.selectedChoiceIds.clear();
@@ -2986,12 +3006,13 @@
             kind,
             choice_id: choiceId,
             beat_id: beatId,
+            edition_flags: theaterState.tree.nodes[nodeId].required_flags || [],
             custom_prompt: customPrompt,
             media_override: getMediaOverrideFromSettings(),
           }),
         }
       );
-      theaterState.tree = tree;
+      theaterState.tree = presentTree(tree);
       theaterState.lastBackdropKey = "";
       showToast(kind === "video" ? "动态镜头已渲染完成并上线剧场！" : "场景视觉画面已更新。", "ok");
     } catch (error) {
@@ -3008,6 +3029,7 @@
     const form = new FormData();
     form.append("file", file);
     if (beatId) form.append("beat_id", beatId);
+    form.append("edition_flags", (theaterState.tree.nodes[nodeId].required_flags || []).join(","));
     if (characterName) form.append("character_name", characterName);
     try {
       theaterState.busy = true;
@@ -3018,7 +3040,7 @@
         )}/media/upload`,
         { method: "POST", body: form }
       );
-      theaterState.tree = tree;
+      theaterState.tree = presentTree(tree);
       theaterState.lastBackdropKey = "";
       showToast(`素材 ${file.name} 已绑定到当前剧场！`, "ok");
     } catch (error) {
@@ -3035,9 +3057,9 @@
     try {
       const tree = await apiJson(
         `/api/runs/${encodeURIComponent(theaterState.runId)}/story-tree/nodes/${encodeURIComponent(nodeId)}/beats`,
-        { method: "POST", body: JSON.stringify({ beat_count: 3 }) }
+        { method: "POST", body: JSON.stringify({ beat_count: 3, edition_flags: theaterState.tree.nodes[nodeId].required_flags || [] }) }
       );
-      theaterState.tree = tree;
+      theaterState.tree = presentTree(tree);
       renderTheater();
       showToast("已将本章自动拆分为多幕镜头节拍。", "ok");
     } catch (error) {
@@ -3081,7 +3103,7 @@
         method: "POST",
         body: JSON.stringify(payload),
       });
-      theaterState.tree = tree;
+      theaterState.tree = presentTree(tree);
       theaterState.storyboardPack = null;
       renderTheater();
       showToast("全书视觉圣经与人物锚点已保存。", "ok");
@@ -3097,7 +3119,7 @@
       const data = await apiJson(
         `/api/runs/${encodeURIComponent(theaterState.runId)}/story-tree/export?node_id=${encodeURIComponent(
           theaterState.tree.active_node_id
-        )}&format=${fmt}`
+        )}&format=${fmt}&flags=${encodeURIComponent(Array.from(getRunFateFlags()).join(","))}`
       );
       const mime = fmt === "md" ? "text/markdown;charset=utf-8" : "text/plain;charset=utf-8";
       const blob = new Blob([data.text_content], { type: mime });
@@ -3160,10 +3182,14 @@
         `/api/runs/${encodeURIComponent(theaterState.runId)}/story-tree/nodes/${encodeURIComponent(nodeId)}/edit-text`,
         {
           method: "POST",
-          body: JSON.stringify({ title: String(title || "").trim() || null, text: cleanText }),
+          body: JSON.stringify({
+            title: String(title || "").trim() || null,
+            text: cleanText,
+            edition_flags: theaterState.tree.nodes[nodeId]?.required_flags || [],
+          }),
         }
       );
-      theaterState.tree = tree;
+      theaterState.tree = presentTree(tree);
       theaterState.writerEditingNodeId = null;
       renderTheater();
       showToast("本节正文已保存并同步到当前世界线！", "ok");
@@ -3208,7 +3234,7 @@
       return;
     }
     if (theaterState.readMode === "page") {
-      const pages = buildReadingPages(paragraphs);
+        const pages = buildReadingPages(paragraphs, node);
       const pageIdx = findPageIndexForParagraph(pages, theaterState.beatIndex);
       if (pageIdx >= pages.length - 1) {
         openEnd();
@@ -3231,7 +3257,7 @@
     if (!theaterState.tree || theaterState.readMode === "full") return;
     if (theaterState.readMode === "page") {
       const node = theaterState.tree.nodes?.[theaterState.tree.active_node_id];
-      const pages = buildReadingPages(splitParagraphs(node?.text || ""));
+        const pages = buildReadingPages(splitParagraphs(node?.text || ""), node);
       const pageIdx = findPageIndexForParagraph(pages, theaterState.beatIndex);
       if (pageIdx > 0) {
         theaterState.beatIndex = pages[pageIdx - 1].startIdx;
@@ -3779,7 +3805,7 @@
       const node = theaterState.tree.nodes?.[theaterState.tree.active_node_id];
       if (!node) return;
       el("theater-edit-title").value = node.title || "";
-      el("theater-edit-text").value = node.text || "";
+      el("theater-edit-text").value = node.manuscriptText || node.text || "";
       closeAllModals();
       theaterState.editOpen = true;
       renderTheater();

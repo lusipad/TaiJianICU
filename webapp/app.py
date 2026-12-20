@@ -583,6 +583,7 @@ def create_app(
         node_id: str,
         file: UploadFile = File(...),
         beat_id: str = Form(""),
+        edition_flags: str = Form(""),
         choice_id: str = Form(""),
         character_name: str = Form(""),
     ) -> StoryTree:
@@ -593,6 +594,7 @@ def create_app(
             filename=file.filename or "upload.png",
             content=content,
             beat_id=beat_id.strip() or None,
+            edition_flags=edition_flags.split(",") if edition_flags else [],
             choice_id=choice_id.strip() or None,
             character_name=character_name.strip() or None,
         )
@@ -605,11 +607,13 @@ def create_app(
         run_id: str,
         node_id: str,
         custom_prompt: str = "",
+        flags: str = "",
     ) -> DirectorStoryboardPack:
         return app.state.run_manager.get_story_node_storyboard_pack(
             run_id,
             node_id,
             custom_prompt=custom_prompt,
+            flags=set(flags.split(",")) if flags else None,
         )
 
     @app.post("/api/runs/{run_id}/story-tree/nodes/{node_id}/beats", response_model=StoryTree)
@@ -625,8 +629,11 @@ def create_app(
         run_id: str,
         node_id: str | None = None,
         format: str = "txt",
+        flags: str = "",
     ) -> WebStoryTreeExport:
-        return app.state.run_manager.export_story_tree_text(run_id, node_id=node_id, fmt=format)
+        return app.state.run_manager.export_story_tree_text(
+            run_id, node_id=node_id, fmt=format, flags=set(flags.split(",")) if flags else None
+        )
 
     @app.get("/api/runs/{run_id}/media/{filename}")
     async def get_run_media(run_id: str, filename: str) -> FileResponse:

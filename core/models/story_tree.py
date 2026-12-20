@@ -97,6 +97,14 @@ class StoryEndingVariant(StoryEndingInfo):
     min_flags: int = 0
     counted_flags: list[str] = Field(default_factory=list)
 
+    def matches(self, flags: set[str]) -> bool:
+        count = len(flags.intersection(self.counted_flags)) if self.counted_flags else len(flags)
+        return (
+            flags.issuperset(self.required_flags)
+            and (not self.any_flags or not flags.isdisjoint(self.any_flags))
+            and count >= self.min_flags
+        )
+
 
 class StoryFateFlagDef(_StrictTreeModel):
     flag_id: str
@@ -110,6 +118,7 @@ class StoryButterflyEcho(_StrictTreeModel):
     flag_id: str
     title: str
     note: str
+    passage: str = ""
 
 
 class StoryChoiceOption(_StrictTreeModel):
@@ -133,6 +142,25 @@ class StoryChoiceOption(_StrictTreeModel):
     is_secret: bool = False
     is_custom_action: bool = False
     child_node_ids: list[str] = Field(default_factory=list)
+
+
+class StoryEdition(_StrictTreeModel):
+    """A reading of the same chapter under an earlier set of decisions."""
+
+    required_flags: list[str]
+    title: str
+    text: str
+    summary: str
+    branch_label: str
+    choice_title: str = ""
+    beats: list[StoryVisualBeat] = Field(min_length=1)
+    portrait_overrides: dict[str, str] = Field(default_factory=dict)
+    relationships: list[StoryRelationshipState] = Field(default_factory=list)
+    ending: StoryEndingInfo | None = None
+
+    @property
+    def media(self) -> StoryNodeMedia:
+        return self.beats[0].media
 
 
 class StoryBranchNode(_StrictTreeModel):
@@ -169,11 +197,53 @@ class StoryBranchNode(_StrictTreeModel):
     converges_to_node_id: str | None = None
     ending: StoryEndingInfo | None = None
     ending_variants: list[StoryEndingVariant] = Field(default_factory=list)
+    editions: list[StoryEdition] = Field(default_factory=list)
     choices: list[StoryChoiceOption] = Field(default_factory=list)
     beats: list[StoryVisualBeat] = Field(default_factory=list)
     media: StoryNodeMedia = Field(default_factory=StoryNodeMedia)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    def edit_target(self, edition_flags: list[str] | None) -> StoryBranchNode | StoryEdition:
+        if not edition_flags:
+            return self
+        for version in self.editions:
+            if version.required_flags == edition_flags:
+                return version
+        raise ValueError("找不到所选世界线的正文")
+
+    def for_flags(self, flags: set[str]) -> StoryBranchNode:
+        """Prefer the most specific edition and leave the shared manuscript intact."""
+        version = next((v for v in self.editions if flags.issuperset(v.required_flags)), None)
+        node = self
+        if version:
+            node = self.model_copy(update={
+                "title": version.title,
+                "chapter_subtitle": version.title.partition(" · ")[2] or version.title,
+                "text": version.text,
+                "summary": version.summary,
+                "branch_label": version.branch_label,
+                "choice_title": version.choice_title or self.choice_title,
+                "beats": version.beats,
+                "media": version.beats[0].media.model_copy(update={"music_url": self.media.music_url}),
+                "portrait_overrides": version.portrait_overrides,
+                "relationships": version.relationships,
+                "ending": version.ending or self.ending,
+            })
+        ending = next((v for v in self.ending_variants if v.matches(flags)), None)
+        if ending:
+            node = node.model_copy(update={"ending": ending})
+        passages = [e.passage for e in self.butterfly_echoes if e.passage and e.flag_id in flags]
+        if not passages:
+            return node
+        paragraphs = [line.strip() for line in node.text.splitlines() if line.strip()]
+        paragraphs[1:1] = passages
+        shift = len(passages)
+        beats = [beat.model_copy(update={
+            "start_paragraph": beat.start_paragraph + shift if beat.start_paragraph else 0,
+            "end_paragraph": beat.end_paragraph + shift if beat.end_paragraph else 0,
+        }) for beat in node.beats]
+        return node.model_copy(update={"text": "\n\n".join(paragraphs), "beats": beats})
 
 
 _CHAPTER_HEADING_PREFIX_RE = re.compile(
@@ -187,6 +257,8 @@ def _format_chapter_block(node: StoryBranchNode) -> str:
         return ""
     if node.parent_id is None:
         return body
+    if node.converges_to_node_id and body.startswith("因果插幕 "):
+        return f"第{node.chapter_number}回插幕　{body.removeprefix('因果插幕 ')}"
     if _CHAPTER_HEADING_PREFIX_RE.match(body):
         return body
     heading = f"第{node.chapter_number}章 {node.title}".strip()
@@ -208,7 +280,7 @@ class StoryTree(_StrictTreeModel):
     def active_path(self) -> list[StoryBranchNode]:
         return self.path_to(self.active_node_id)
 
-    def path_to(self, node_id: str) -> list[StoryBranchNode]:
+    def path_to(self, node_id: str, *, flags: set[str] | None = None) -> list[StoryBranchNode]:
         path: list[StoryBranchNode] = []
         visited: set[str] = set()
         cursor = node_id
@@ -220,6 +292,18 @@ class StoryTree(_StrictTreeModel):
             path.append(node)
             cursor = node.parent_id or ""
         path.reverse()
+        if flags:
+            detours = {
+                node.converges_to_node_id: node
+                for node in self.nodes.values()
+                if node.converges_to_node_id and flags.intersection(node.grants_flags)
+            }
+            return [
+                step.for_flags(flags)
+                for node in path
+                for step in (detours.get(node.node_id), node)
+                if step
+            ]
         return path
 
     def children_of(self, node_id: str) -> list[StoryBranchNode]:
@@ -233,19 +317,21 @@ class StoryTree(_StrictTreeModel):
             return []
         return self.children_of(current.parent_id)
 
-    def export_path_text(self, node_id: str | None = None) -> str:
+    def export_path_text(self, node_id: str | None = None, *, flags: set[str] | None = None) -> str:
         target = node_id or self.active_node_id
         blocks = [
             block
-            for node in self.path_to(target)
+            for node in self.path_to(target, flags=flags)
             if (block := _format_chapter_block(node))
         ]
         return "\n\n".join(blocks).strip()
 
-    def compile_manuscript(self, node_id: str | None = None, *, fmt: str = "txt") -> str:
+    def compile_manuscript(
+        self, node_id: str | None = None, *, fmt: str = "txt", flags: set[str] | None = None
+    ) -> str:
         """Compile the chosen canon path into a clean publishable manuscript (txt or md)."""
         target = node_id or self.active_node_id
-        path = self.path_to(target)
+        path = self.path_to(target, flags=flags)
         blocks = [
             (node, block)
             for node in path
@@ -253,6 +339,9 @@ class StoryTree(_StrictTreeModel):
         ]
         if not blocks:
             return ""
+        last = path[-1]
+        if self.fate_flags and last.ending and last.ending.epilogue:
+            blocks.append((last, f"尾声　{last.ending.title}\n\n{last.ending.epilogue}"))
         if fmt == "md":
             parts = [f"# 《{self.work_title}》"]
             for idx, (node, block) in enumerate(blocks):
@@ -278,7 +367,11 @@ class StoryTree(_StrictTreeModel):
     def exploration_stats(self) -> dict[str, int]:
         nodes = list(self.nodes.values())
         completed_nodes = sum(1 for item in nodes if item.status in {"root", "completed", "completed_with_warnings"})
-        total_choices = sum(len(item.choices) for item in nodes)
+        # Open-ended writing prompts have no expected destination until someone uses them.
+        total_choices = sum(
+            1 for item in nodes for choice in item.choices
+            if choice.child_node_ids or not choice.is_custom_action
+        )
         explored_choices = sum(
             1 for item in nodes for choice in item.choices if choice.child_node_ids
         )

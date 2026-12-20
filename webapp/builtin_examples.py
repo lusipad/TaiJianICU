@@ -239,7 +239,7 @@ BUILT_IN_EXAMPLES: dict[str, BuiltInExample] = {
     "honglou_dream": BuiltInExample(
         id="honglou_dream",
         title="红楼梦·后四十回全本（互动影游）",
-        description="第 81 至 120 回独立续写全本，另收 39 条外篇。共 154 幕、70 种结局，免 Key 畅读。",
+        description="第 81 至 120 回独立续写全本，另收 39 条外篇。共 239 幕、141 种结局，免 Key 畅读。",
         input_filename="honglou_dream.txt",
         recommended_goal_hint="承接第八十回末迎春哭辞与晴雯夭亡，按原著白描声口推进第 81 至 120 回全本或于关键节点改写分岔。",
         usage_hint="从第 81 至 119 回任选一回，读完插幕可回到全本或深入外篇。星图可回溯分岔，探索其余结局。",
@@ -251,7 +251,7 @@ BUILT_IN_EXAMPLES: dict[str, BuiltInExample] = {
             output_label="honglou_dream-demo · 第八十一回 悼芙蓉痴情再病 归紫菱弱女重离",
             output_excerpt=_HONGLOU_DREAM_SHOWCASE_EXCERPT,
             chapter_goal="完整呈现第 81 至 120 回 28.6 万字长篇连续续写与关键节点多线改写。",
-            evaluation_summary="收录第 81–120 回全本、57 种外篇结局和 13 种全本结局，支持任意回目自由分岔。",
+            evaluation_summary="收录第 81–120 回全本、117 种外篇结局和 24 种全本结局，支持任意回目自由分岔。",
             chapter_number=81,
             scores=BuiltInShowcaseScore(
                 continuity_score=0.93,

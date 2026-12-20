@@ -6,23 +6,26 @@
   const tau = Math.PI * 2;
   const wrap = (value) => value - Math.floor(value);
 
-  function season(node) {
-    const chapter = node.chapter_number;
-    if (node.ending) {
-      const code = node.ending.ending_code;
-      if (code === "hl_ending_true_120" || node.ending.tier === "bad") return "snow";
-      if (/一舟|渡口|泛舟/.test(node.ending.title)) return "lanterns";
-      if (/花|春色|海棠|迎亲|同春/.test(node.ending.title)) return "petals";
-      return node.ending.tier === "true" ? "fireflies" : "gold";
-    }
-    if (node.converges_to_node_id) return chapter === 109 ? "rain" : "gold";
-    if ([81, 88, 101, 102, 113].includes(chapter)) return "petals";
-    if ([85, 90, 107, 114, 117].includes(chapter)) return "fireflies";
-    if ([87, 100].includes(chapter)) return "lanterns";
-    if ([83, 84, 86, 97, 98, 111, 112].includes(chapter)) return "rain";
-    if ([116, 119, 120].includes(chapter)) return "snow";
-    return "gold";
+  // Only outdoor and dream shots have weather. A chapter can cross several rooms.
+  const effects = new Map();
+  const scenes = {
+    petals: ["scene-81", "opening-manuscript", "opening-corridor",
+      "cut-tale-102-b", "scene-tale-89-a", "cut-113-102", "south-120-2"],
+    rain: ["scene-83", "scene-84", "scene-97", "scene-98", "cut-97-39", "cut-98-34",
+      "cut-109-127", "south-109-4", "hearth-114-3", "scene-interlude-109"],
+    snow: ["scene-116", "scene-119", "scene-120", "cut-116-13", "cut-116-43", "cut-119-43",
+      "cut-119-55", "cut-119-71", "cut-120-39", "scene-interlude-115", "saved-120-2",
+      "saved-120-4", "hearth-112-3", "hearth-120-2", "south-112-1", "south-112-2",
+      "south-113-1", "south-116-1", "south-120-1"],
+    lanterns: ["scene-87", "cut-87-9", "scene-tale-89-fork", "cut-tale-89-fork"],
+    fireflies: ["scene-85", "cut-83-164", "cut-85-45", "scene-117", "cut-117-40", "south-117-2"],
+    gold: ["scene-90", "scene-114", "cut-90-47", "cut-90-64", "cut-114-38",
+      "cut-117-142", "cut-120-31", "south-114-1", "hearth-114-1"],
+  };
+  for (const [kind, shots] of Object.entries(scenes)) {
+    for (const shot of shots) effects.set("hl-" + shot + ".webp", kind);
   }
+  effects.set("scene-honglou-ziling.jpg", "petals");
 
   const petal = new Path2D("M0 0 C-10 -6 -10 -18 -4 -16 Q0 -14 3 -18 C10 -18 9 -5 0 0Z");
   const fold = new Path2D("M0 0 Q-4 -8 3 -18 C10 -18 9 -5 0 0Z");
@@ -115,8 +118,8 @@
 
   window.honglouAtmosphere = function (canvas, node, enabled = true, media) {
     if (!canvas) return;
-    const indoors = /hl-opening-(dawn|return|chess|sickbed)\.webp$/.test(media?.image_url || "");
-    const kind = enabled && !indoors && node && node.ambience_preset !== "silent" ? season(node) : null;
+    const shot = (media?.image_url || node?.media?.image_url || "").split("/").pop();
+    const kind = enabled && node && node.ambience_preset !== "silent" ? effects.get(shot) : null;
     const old = layers.get(canvas);
     if (old?.kind === kind) return;
     old?.stop();

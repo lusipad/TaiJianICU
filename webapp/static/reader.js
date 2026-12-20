@@ -208,11 +208,12 @@
 
   function buildReadingPages(
     paragraphs,
-    { targetChars = 185, maxChars = 240, minTailChars = 65, maxParas = 4 } = {}
+    { targetChars = 185, maxChars = 240, minTailChars = 65, maxParas = 4, beats = [] } = {}
   ) {
     if (!Array.isArray(paragraphs) || !paragraphs.length) return [];
     const totalChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
-    if (totalChars <= 245 && paragraphs.length <= maxParas) {
+    const cuts = new Set(beats.slice(1).filter(b => b.beat_id.startsWith("hl_")).map(b => b.start_paragraph));
+    if (!cuts.size && totalChars <= 245 && paragraphs.length <= maxParas) {
       return [{ startIdx: 0, endIdx: paragraphs.length - 1, paragraphs: paragraphs.slice(), chars: totalChars }];
     }
     const pages = [];
@@ -221,6 +222,7 @@
       let end = start;
       let chars = paragraphs[start].length;
       while (end + 1 < paragraphs.length) {
+        if (cuts.has(end + 1)) break;
         const nextLen = paragraphs[end + 1].length;
         const nextCount = end - start + 2;
         if (nextCount > maxParas) break;
@@ -233,7 +235,8 @@
         let remaining = 0;
         for (let i = end + 1; i < paragraphs.length; i += 1) remaining += paragraphs[i].length;
         const tailCount = paragraphs.length - start;
-        if (remaining <= minTailChars && chars + remaining <= maxChars + 25 && tailCount <= maxParas) {
+        if (remaining <= minTailChars && chars + remaining <= maxChars + 25 && tailCount <= maxParas &&
+            !Array.from(cuts).some(i => i > end)) {
           end = paragraphs.length - 1;
           chars += remaining;
         }
@@ -868,8 +871,8 @@
       const beats = node?.beats || [];
       if (!beats.length) return null;
       return (
-        beats.find(
-          (b) => paragraphIndex >= Number(b.start_paragraph || 0) && paragraphIndex <= Number(b.end_paragraph ?? 9999)
+        beats.findLast(
+          (b) => paragraphIndex >= Number(b.start_paragraph || 0) && (!b.end_paragraph || paragraphIndex <= b.end_paragraph)
         ) || beats[0]
       );
     }
@@ -1215,7 +1218,7 @@
       const { speaker, mentioned } = detectSpeaker(currentParagraph, anchors);
       const cast = activeBeat?.focus_characters || [];
       const focusNames = [
-        ...(node.grants_flags?.length || activeBeat?.beat_id?.startsWith("hl_ch81_") ? cast : []),
+        ...(node.grants_flags?.length || activeBeat?.beat_id?.startsWith("hl_") ? cast : []),
         ...(speaker ? [speaker] : []),
         ...mentioned,
         ...cast,
@@ -1374,7 +1377,7 @@
       const totalChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
       const clamped = Math.max(0, Math.min(state.beatIndex, paragraphs.length - 1));
       state.beatIndex = clamped;
-      const pages = buildReadingPages(paragraphs);
+      const pages = buildReadingPages(paragraphs, node);
       const pageIdx = findPageIndexForParagraph(pages, clamped);
       const currentPage = pages[pageIdx] || { startIdx: 0, endIdx: paragraphs.length - 1, paragraphs, chars: totalChars };
 
@@ -2625,7 +2628,7 @@
           <span class="r-badge">线索收集 ${stats.collectedClues} / ${stats.totalClues}</span>
         </div>
         <div class="ending-actions">
-          ${entry ? `<button type="button" class="r-btn is-primary" data-jump-node="${esc(entry.converges_to_node_id)}">续读全本第 ${node.chapter_number + 1} 回 →</button>
+          ${entry ? `<button type="button" class="r-btn is-primary" data-jump-node="${esc(entry.converges_to_node_id)}">从插幕另读第 ${node.chapter_number + 1} 回 →</button>
               <button type="button" class="r-btn" data-jump-node="${esc(node.parent_id)}" data-rechoose>回到上一处抉择</button>` : ""}
           ${(() => {
             const firstChoice = (node.choices || [])[0] || null;
@@ -2786,8 +2789,12 @@
     }
 
     function enterNode(nodeId, { beatIndex = 0, showCeremony = true, animateType = true } = {}) {
+      const source = state.work.tree;
+      if (!source.nodes[nodeId]) return;
+      window.storyRoute.rewind(source, source.nodes[nodeId], state.fateFlags);
+      const newlyGrantedFlags = applyFlagMutations(source.nodes[nodeId].grants_flags || [], []);
+      state.tree = { ...source, nodes: window.storyRoute.nodes(source, state.fateFlags) };
       const node = getNodesMap()[nodeId];
-      if (!node) return;
 
       stopAutoPlay();
       stopTyping();
@@ -2801,7 +2808,6 @@
         }
       }
 
-      const newlyGrantedFlags = applyFlagMutations(node.grants_flags || [], []);
       const resolvedEnding = resolveEffectiveEnding(node, state.fateFlags);
       const endingCodeKey = resolvedEnding ? resolvedEnding.ending_code || resolvedEnding.title : "";
       const wasEndingUnlocked = endingCodeKey ? state.unlockedEndingCodes.has(endingCodeKey) : false;
@@ -2895,6 +2901,7 @@
 
         const body = {
           node_id: state.currentNodeId,
+          fate_flags: Array.from(state.fateFlags),
           generate_media: false,
           ...payload,
         };
@@ -2983,7 +2990,7 @@
         return;
       }
       if (state.readMode === "page") {
-        const pages = buildReadingPages(paragraphs);
+        const pages = buildReadingPages(paragraphs, node);
         const pageIdx = findPageIndexForParagraph(pages, state.beatIndex);
         if (pageIdx >= pages.length - 1) {
           stopAutoPlay();
@@ -3010,7 +3017,7 @@
       const node = getCurrentNode();
       if (!node || state.readMode === "full") return;
       if (state.readMode === "page") {
-        const pages = buildReadingPages(splitParagraphs(node.text));
+        const pages = buildReadingPages(splitParagraphs(node.text), node);
         const pageIdx = findPageIndexForParagraph(pages, state.beatIndex);
         if (pageIdx > 0) {
           state.beatIndex = pages[pageIdx - 1].startIdx;
@@ -3042,8 +3049,12 @@
 
       const chapters = path
         .map((n) => {
-          const titleLine = n.parent_id ? `第 ${n.chapter_number} 章 ${n.title}` : `序幕 · ${n.title}`;
           const body = String(n.text || "").trim();
+          if (state.workId === "honglou_dream") {
+            if (/^第[零一二三四五六七八九十百0-9]+回/.test(body)) return body;
+            if (body.startsWith("因果插幕 ")) return `第${n.chapter_number}回插幕　${body.slice(5)}`;
+          }
+          const titleLine = n.parent_id ? `第 ${n.chapter_number} 章 ${n.title}` : `序幕 · ${n.title}`;
           return `${titleLine}\n\n${body}`;
         })
         .join("\n\n" + "-".repeat(28) + "\n\n");
@@ -3186,7 +3197,7 @@
         enterNode(startNodeId, { beatIndex: startBeat, showCeremony: true, animateType: true });
 
         if (!startFresh && saved && saved.currentNodeId && saved.currentNodeId !== rootId) {
-          showToast(`已续播上次进度：「${nodes[startNodeId]?.title || ""}」`, "ok", 3200);
+          showToast(`已续播上次进度：「${getCurrentNode()?.title || ""}」`, "ok", 3200);
         }
       } catch (error) {
         bootSpinner?.classList.add("hidden");

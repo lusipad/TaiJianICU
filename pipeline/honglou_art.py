@@ -108,6 +108,12 @@ _OPENING = (
 )
 
 
+def _opening_vertical(filename: str) -> str:
+    if filename == "scene-honglou-ziling.jpg":
+        return _PREFIX + "hl-opening-islet-tall.webp"
+    return _PREFIX + filename.replace(".webp", "-tall.webp")
+
+
 def _illustrate_opening(node: StoryBranchNode) -> bool:
     # Only upgrade the bundled two-shot opening, never a director's custom cut.
     if node.media.image_url != _PREFIX + "hl-scene-81.webp" or node.media.video_url or node.media.vertical_image_url:
@@ -124,7 +130,6 @@ def _illustrate_opening(node: StoryBranchNode) -> bool:
             return False
         if beats:
             beats[-1].end_paragraph = start - 1
-        vertical = filename.replace(".webp", "-tall.webp") if filename.startswith("hl-opening-") else None
         beats.append(
             StoryVisualBeat(
                 beat_id=f"hl_ch81_{filename.rsplit('.', 1)[0]}",
@@ -134,7 +139,7 @@ def _illustrate_opening(node: StoryBranchNode) -> bool:
                 focus_characters=cast,
                 media=StoryNodeMedia(
                     image_url=_PREFIX + filename,
-                    vertical_image_url=_PREFIX + vertical if vertical else None,
+                    vertical_image_url=_opening_vertical(filename),
                     image_status="ready",
                     source_mode="builtin_asset",
                     image_provider="builtin:imagegen" if filename.endswith(".webp") else "builtin:nano-banana",
@@ -177,6 +182,12 @@ def apply_honglou_art(tree: StoryTree) -> bool:
                     changed = True
         if key == "root" and _illustrate_opening(node):
             changed = True
+        if key == "root" and len(node.beats) == len(_OPENING):
+            for beat, (_, _, image, _) in zip(node.beats, _OPENING):
+                if (beat.media.image_url == _PREFIX + image and not beat.media.vertical_image_url
+                        and beat.media.source_mode == "builtin_asset" and not beat.media.video_url):
+                    beat.media.vertical_image_url = _opening_vertical(image)
+                    changed = True
         if not node.media.music_url:
             parting = ch in {84, 85, 88, 90, 91, 95, 96, 97, 98, 99, 100, 101, 102, 103, 106, 107, 109, 116, 118, 119}
             track = "finale" if node.ending else "parting" if parting else "garden"

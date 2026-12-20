@@ -379,12 +379,14 @@ class WebStoryTreeActivateRequest(BaseModel):
 
 class WebStoryTreeChoicesRequest(BaseModel):
     parent_node_id: str
+    fate_flags: list[str] = Field(default_factory=list)
     goal_hint: str = ""
     runtime_connection: WebRuntimeApiOverride | None = None
 
 
 class WebStoryTreeBranchRequest(BaseModel):
     parent_node_id: str
+    fate_flags: list[str] = Field(default_factory=list)
     choice_ids: list[str] = Field(min_length=1, max_length=3)
     user_note: str = ""
     candidate_count: int = Field(default=1, ge=1, le=3)
@@ -394,6 +396,7 @@ class WebStoryTreeBranchRequest(BaseModel):
 
 
 class WebStoryNodeMediaRequest(BaseModel):
+    edition_flags: list[str] = Field(default_factory=list)
     kind: Literal["image", "video"] = "image"
     choice_id: str | None = None
     beat_id: str | None = None
@@ -402,11 +405,13 @@ class WebStoryNodeMediaRequest(BaseModel):
 
 
 class WebStoryNodeBeatsRequest(BaseModel):
+    edition_flags: list[str] = Field(default_factory=list)
     beat_count: int = Field(default=3, ge=1, le=4)
 
 
 class WebStoryTreeFreeActionRequest(BaseModel):
     parent_node_id: str
+    fate_flags: list[str] = Field(default_factory=list)
     action_text: str = Field(min_length=2, max_length=600)
     title: str = ""
     auto_generate_image: bool = True
@@ -417,6 +422,7 @@ class WebStoryTreeFreeActionRequest(BaseModel):
 class WebStoryNodeTextUpdateRequest(BaseModel):
     text: str = Field(min_length=1)
     title: str | None = None
+    edition_flags: list[str] = Field(default_factory=list)
 
 
 class WebTheaterBookshelfItem(BaseModel):
@@ -456,6 +462,7 @@ class WebStoryTreeExport(BaseModel):
 
 class ReaderExploreRequest(BaseModel):
     node_id: str = Field(min_length=1, max_length=120)
+    fate_flags: list[str] = Field(default_factory=list)
     choice_id: str | None = Field(default=None, max_length=120)
     action_text: str | None = Field(default=None, max_length=600)
     tone: str | None = Field(default=None, max_length=60)

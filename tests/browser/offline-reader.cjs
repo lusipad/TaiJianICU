@@ -155,6 +155,27 @@ test("重载与宽度变化时保留阅读位置", async (t) => {
   assert.ok(start >= 0 && start <= anchor && anchor < start + after.length);
 });
 
+test("快速翻页只记阅读位置，不反复重写整本履历", async (t) => {
+  const page = await openReader(t);
+  const writes = await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    const sizes = [];
+    Storage.prototype.setItem = function (key, value) {
+      sizes.push(value.length);
+      return setItem.call(this, key, value);
+    };
+    for (let i = 0; i < 51; i++) {
+      document.getElementById(i % 2 ? "btn-prev" : "btn-next").click();
+    }
+    return sizes;
+  });
+  assert.ok(writes.length > 0 && Math.max(...writes) < 120);
+  const text = page.locator("#dialogue-text");
+  const before = await text.innerText();
+  await page.reload();
+  assert.equal(await text.innerText(), before);
+});
+
 test("旧版按段分页的存档恢复到同一段，放大字号后仍能看到该段开头", async (t) => {
   const page = await openReader(t);
   // The legacy reader placed the last short paragraph on page two after
