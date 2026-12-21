@@ -183,13 +183,14 @@ def create_app(
 
     app = FastAPI(
         title="TaiJianICU Web",
-        version="0.3.0",
+        version="0.4.0",
         docs_url="/api/docs",
         redoc_url="/api/redoc",
         openapi_url="/api/openapi.json",
     )
     app.state.settings = app_settings
     app.state.run_manager = manager
+    app.state.honglou_focus_html = None
     app.state.example_rate_limiter = _ExampleRunRateLimiter(
         app_settings.web_example_runs_per_ip,
         app_settings.web_example_window_seconds,
@@ -673,8 +674,31 @@ def create_app(
     ) -> ReaderExploreResponse:
         return await _reader_delegate().explore_reader_work(work_id, request)
 
+    def _render_honglou_focus_html() -> str:
+        cached = app.state.honglou_focus_html
+        if isinstance(cached, str) and cached:
+            return cached
+        from pipeline.honglou_focus import build_honglou_focus
+        from pipeline.html_exporter import export_playable_theater_html
+
+        book = build_honglou_focus(_reader_delegate().get_reader_work("honglou_dream"), static_dir)
+        rendered = export_playable_theater_html(book, static_dir)
+        app.state.honglou_focus_html = rendered
+        return rendered
+
     @app.get("/api/reader/works/{work_id}/export-html")
-    async def export_reader_work_html(work_id: str) -> Response:
+    async def export_reader_work_html(work_id: str, focus: bool = False) -> Response:
+        if work_id == "honglou_dream" and focus:
+            html_content = _render_honglou_focus_html()
+            safe_ascii = "honglou-focus"
+            utf8_name = quote("红楼梦·五折连映.html")
+            return HTMLResponse(
+                content=html_content,
+                headers={
+                    "Content-Disposition": f"attachment; filename=\"{safe_ascii}.html\"; filename*=UTF-8''{utf8_name}",
+                    "Cache-Control": "no-store",
+                },
+            )
         detail, html_content = _reader_delegate().export_reader_work_html(
             work_id,
             static_dir=static_dir,
@@ -813,7 +837,9 @@ def create_app(
         )
 
     @app.get("/play/{work_id}", include_in_schema=False)
-    async def play_work(work_id: str) -> Response:
+    async def play_work(work_id: str, focus: bool = False) -> Response:
+        if work_id == "honglou_dream" and focus:
+            return HTMLResponse(_render_honglou_focus_html())
         page = static_dir / "reader.html"
         if page.is_file():
             return FileResponse(page)

@@ -16,6 +16,7 @@
   const theaterState = {
     runId: null,
     tree: null,
+    filmSource: null,
     bookshelf: [],
     viewMode: "cinema", // "cinema" | "writer"
     writerFocusCurrentOnly: false,
@@ -413,6 +414,7 @@
   }
 
   function presentTree(tree) {
+    theaterState.filmSource = tree.nodes.node_hl_interlude_81 ? tree : null;
     const active = tree.nodes[tree.active_node_id];
     const flags = getRunFateFlags();
     if (window.storyRoute.rewind(tree, active, flags)) persistRunFateFlags();
@@ -2138,6 +2140,7 @@
     const activeNode = tree.nodes[tree.active_node_id];
     const canvas = el("theater-atmosphere");
     const illustrated = tree.tree_id.includes("honglou_dream");
+    el("theater-film")?.classList.toggle("hidden", !illustrated || !theaterState.filmSource);
     if (illustrated !== shell.classList.contains("is-honglou")) {
       shell.classList.toggle("is-honglou", illustrated);
       const cast = el("theater-cast-stage");
@@ -2807,7 +2810,7 @@
     }
   }
 
-  async function activateNode(nodeId) {
+  async function activateNode(nodeId, film = false) {
     if (!theaterState.runId || !nodeId) return;
     stopAutoPlay();
     window.theaterAudio?.stopSpeech();
@@ -2830,6 +2833,7 @@
       theaterState.tree = presentTree(tree);
       const activeNode = theaterState.tree.nodes[nodeId];
       theaterState.lastPresentedNodeId = nodeId;
+      if (film) return;
       renderTheater({ animateType: true });
       if (activeNode) {
         showTitleCard(activeNode);
@@ -3539,6 +3543,33 @@
       }
     });
 
+    el("theater-film")?.addEventListener("click", () => window.honglouFilm.open({
+      key: "taijianicu.studio." + theaterState.runId,
+      source: () => theaterState.filmSource,
+      asset: url => url,
+      read() {
+        const tree = theaterState.tree;
+        return {
+          node: tree.nodes[tree.active_node_id], nodes: tree.nodes, flags: getRunFateFlags(),
+          paragraph: theaterState.beatIndex, seen: new Set(getActivePath(tree).map(n => n.node_id)),
+        };
+      },
+      ending: resolveTheaterEnding,
+      enter() {
+        stopAutoPlay();
+        stopTyping();
+        window.theaterAudio?.setEnabled(false);
+        window.theaterAudio?.setTtsEnabled(false);
+      },
+      move: id => activateNode(id, true),
+      seek: paragraph => { theaterState.beatIndex = paragraph; },
+      leave() {
+        window.theaterAudio?.setEnabled(theaterState.soundEnabled);
+        window.theaterAudio?.setTtsEnabled(theaterState.ttsEnabled);
+        renderTheater();
+      },
+      error: showToast,
+    }));
     el("theater-beat-next")?.addEventListener("click", () => advanceBeat({ allowFinishTyping: false }));
     el("theater-beat-prev")?.addEventListener("click", () => stepPreviousBeat());
     el("theater-speed-btn")?.addEventListener("click", () => {

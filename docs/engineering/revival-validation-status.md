@@ -21,6 +21,7 @@
 - Web 支持上传 `.txt`、提交 Revival 分析、编辑导演内部化约束、选择人物走向、轮询进度、查看可信报告、产物路径和历史任务。
 - Studio 互动影游（`/studio/theater`）：新增 `StoryTree` 分支树存储（`story_tree.json`）、多候选并行分支续写、S/L 读档与平行线切换、主线全文 TXT 导出、`VisualBible` 画风与角色外貌锚点编辑、一键发布到阅读者大厅，以及可插拔媒体引擎（`core/media/visual_engine.py`，支持 LibTV / 秘塔 MiniMax H3 / Google Flow (Veo) / OpenAI 兼容生图 / ComfyUI 与零 Key 电影分镜兜底）。
 - 独立阅读者互动影游平台（`/play`、`/play/{work_id}`）：新增 `PublishedWork` 持久化目录（`pipeline/reader_catalog.py`）、脱敏阅读者 API（`/api/reader/works`、`explore`、`media`、`export-html`）、创作者发布/下架链路（`/api/runs/{run_id}/publish`）、纯净阅读者影游放映室（本地 `localStorage` 3 槽位 S/L 存档、线索解锁、世界线星图、BYO 临时 `sessionStorage` 模型探索）与零外部依赖单文件离线可玩 HTML 导出器（`pipeline/html_exporter.py`）。
+- 《红楼梦》后四十回互动电影与五折连映（`/play/honglou_dream`、`/play/honglou_dream?focus=1`、`pipeline/honglou_focus.py`、`webapp/static/honglou-film.js`）：239 幕、39 条外篇、121 处抉择、141 种结局，四处核心改命动态改写后续正文、镜头、肖像与结局；配备 22 段 AI 生成古装视频切片、1190 条 Kokoro 中文多角色合成配音、3 首分岔/转折/终局信号音及精确时间码字幕同步；提供 4 分钟精华互动短片「五折连映」（5 处抉择、16 种结局、独立进度存档，支持工作台/大厅互切与单文件离线 HTML 导出）。
 - 独立盲评对照（`scripts/compare_continuations.py`）：强制写作与评审异模型、等长中段裁切三选一识别与 A/B 互换顺序全文对照。
 - CLI 支持 `taijianicu run`、`taijianicu benchmark`、`taijianicu benchmark-multi`、`taijianicu web`、`taijianicu inspect`、`taijianicu intervene`；兼容旧命令 `taijian`。
 
@@ -129,14 +130,15 @@ taijianicu benchmark-multi --dataset hongloumeng-111-120-revival-trust --source-
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-当前结果：`225 passed`（已在 `pyproject.toml` 约束 `sentry-sdk<3`、将桌面端 `PySide6` 拆分为 `[desktop]` 可选依赖、延迟加载重型推理栈将 Web 启动内存由 444 MB 降至 ~64 MB，并在 pytest 配置中隔离 `deepeval` 插件）。
+当前结果：`243 passed`（已在 `pyproject.toml` 约束 `sentry-sdk<3`、将桌面端 `PySide6` 拆分为 `[desktop]` 可选依赖、延迟加载重型推理栈将 Web 启动内存由 444 MB 降至 ~64 MB，并在 pytest 配置中隔离 `deepeval` 插件）。
 
 新增验证覆盖：
 - `tests/test_story_tree.py`：分支树初始化、多候选并行变体、S/L 读档切换、主线导出、无 Key 分岔兜底与 VisualBible 更新。
 - `tests/test_visual_engine.py`：角色锚点 Prompt 合成、零 Key 电影分镜 SVG、OpenAI 兼容生图、I2V 图生视频轮询及无 Endpoint 降级提示。
 - `tests/test_story_tree_web.py`：`/studio/theater` 页面、16 幕 6 章 6 结局《雨夜追魂》剧本加载、媒体文件安全读取、多分支异步生成、统一工作台模式切换、`/api/theater/runs` 互动任务直启、**创作者沉浸流写与任意选择点回溯改选 + TXT/Markdown 成文编译导出**。
-- `tests/test_reader_platform.py`：内置作品脱敏与 `/play` 路由、创作者发布/更新/下架闭环、媒体防路径穿越、prebuilt 零 Key 探索、403/422 边界、BYO 临时 Key 绝不落盘、单文件离线影游 HTML 导出与 XSS 防护。
-- `tests/browser/studio-theater.cjs`：Chromium 互动影游回归（逐段推进、多选分支派发、平行线 S/L 切换）。
+- `tests/test_reader_platform.py`：内置作品脱敏与 `/play` 路由、创作者发布/更新/下架闭环、媒体防路径穿越、prebuilt 零 Key 探索、403/422 边界、BYO 临时 Key 绝不落盘、单文件离线影游 HTML 导出与 XSS 防护、红楼五折连映缓存与附件导出。
+- `tests/test_honglou_focus.py`、`tests/test_honglou_tales.py`、`tests/test_honglou_worldlines.py`：红楼 39 条外篇、16 组改命组合、24 种卷末收场与五折连映 32 走法 16 结局全路径校验。
+- `tests/browser/*.cjs`（25 项 Chromium 端到端回归）：互动影游分支与 S/L、红楼互动电影全本/窄屏/五折连映/工作台入口、离线单文件翻页与观景、本机稿本断网重开与工作台评审链路。
 
 小规模 fixture 版连续可信回归：
 

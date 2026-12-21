@@ -116,6 +116,8 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     # Built-in Dream of the Red Chamber detail, media assets, and offline HTML export
     hl_play_resp = client.get("/play/honglou_dream")
     assert hl_play_resp.status_code == 200
+    assert 'id="reader-btn-film"' in hl_play_resp.text
+    assert hl_play_resp.text.index("honglou-film.js") < hl_play_resp.text.index("/static/reader.js")
     hl_detail_resp = client.get("/api/reader/works/honglou_dream")
     assert hl_detail_resp.status_code == 200
     hl_tree = hl_detail_resp.json()["tree"]
@@ -189,6 +191,12 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert "node_hl_tale_105_c" in hl_export_resp.text
     assert "node_hl_interlude_119" in hl_export_resp.text
     assert "data:audio/mpeg;base64," in hl_export_resp.text
+    assert "data:audio/ogg;base64," in hl_export_resp.text
+    assert "data:video/webm;base64," in hl_export_resp.text
+    assert "hl-film-garden.webm" in hl_export_resp.text
+    assert "hl-voice-hl-opening-dawn.ogg" in hl_export_resp.text
+    assert "hl-south-103-1@both" in hl_export_resp.text
+    assert "我去叫他来罢？" in hl_export_resp.text
     assert "data:image/webp;base64," in hl_export_resp.text
     assert "honglouAtmosphere" in hl_export_resp.text
     assert "hl-ending-book-81.webp" in hl_export_resp.text
@@ -224,6 +232,30 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
 
     # Unknown work returns 404
     assert client.get("/api/reader/works/does-not-exist").status_code == 404
+
+
+def test_honglou_focus_download_has_its_own_scenes_and_voice_tracks(tmp_path: Path) -> None:
+    client = TestClient(create_app(settings=_make_settings(tmp_path)))
+    response = client.get("/play/honglou_dream?focus=1")
+    assert response.status_code == 200
+    assert "红楼梦·五折连映" in response.text
+    assert '"tree_id":"honglou_focus"' in response.text
+    assert "hl-voice-spot-hl-opening-dawn.ogg" in response.text
+    assert "hl-film-silk.webm" in response.text
+    assert "hl-voice-hl-cut-92-" not in response.text
+    assert "data:video/webm;base64," in response.text
+    assert "data:audio/ogg;base64," in response.text
+
+    # Repeated visit uses cached focus HTML and export-html?focus=1 returns downloadable attachment
+    cached_resp = client.get("/play/honglou_dream?focus=1")
+    assert cached_resp.status_code == 200
+    assert cached_resp.text == response.text
+
+    export_focus = client.get("/api/reader/works/honglou_dream/export-html?focus=1")
+    assert export_focus.status_code == 200
+    assert "attachment" in export_focus.headers.get("content-disposition", "")
+    assert "honglou-focus.html" in export_focus.headers.get("content-disposition", "")
+    assert export_focus.text == response.text
 
 
 def test_creator_publish_unpublish_loop_media_rewrite_and_security(tmp_path: Path) -> None:
@@ -462,6 +494,8 @@ def test_offline_single_file_html_export_inlines_assets_and_escapes_script_tags(
     assert "ending-curtain" in html_text
     # Built-in images are inlined as base64 Data URIs
     assert "data:image/jpeg;base64," in html_text
+    assert "hl-voice-hl-opening-dawn.ogg" not in html_text
+    assert "data:video/webm;base64," not in html_text
 
     # Test XSS / </script> escaping + >1.2MB image skip safety
     detail = manager.get_reader_work("sample_novel")

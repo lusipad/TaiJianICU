@@ -47,3 +47,34 @@
 @media (max-width: 720px) {
   .is-honglou :is(.stage-cast, .cinema-cast-stage) { display: none; }
 }
+
+/* Keep the manuscript navigation on screen even when the passage is long. */
+.stage-viewport.is-honglou .stage-dialogue-card {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  max-height: 65dvh;
+}
+.stage-viewport.is-honglou .stage-dialogue-body {
+  min-height: 0;
+  max-height: none;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.stage-viewport.is-honglou .stage-dialogue-body p:not(.is-chapter-heading) { text-indent: 2em; }
+@media (max-width: 900px), (max-height: 540px) {
+  .stage-viewport.is-honglou .stage-hud-bar { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .stage-viewport.is-honglou :is(.stage-hud-bar > .stage-hud-group, .stage-mini-tools) {
+    flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none;
+  }
+  .stage-viewport.is-honglou .stage-hud-bar > .stage-hud-group > * { flex: none; }
+  .stage-viewport.is-honglou :is(.stage-sep-dot, .stage-work-title, .stage-progress-caption) { display: none; }
+  .stage-viewport.is-honglou .stage-title-capsule { max-width: 62vw; }
+  .stage-viewport.is-honglou .stage-nav-actions { width: 100%; justify-content: space-between; }
+  .stage-viewport.is-honglou .stage-mini-tools { max-width: 100%; }
+}
+@media (max-height: 500px) {
+  .stage-viewport.is-honglou .stage-hud { padding: 5px 12px; }
+  .stage-viewport.is-honglou .stage-hud-bar { display: flex; flex-wrap: nowrap; }
+  .stage-viewport.is-honglou :is(.stage-title-capsule, .stage-speaker-plate, .stage-hud-badges) { display: none; }
+  .stage-viewport.is-honglou .stage-dialogue-card { padding: 8px 14px; gap: 8px; max-height: 70dvh; }
+}

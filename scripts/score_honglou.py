@@ -52,6 +52,14 @@ SCORES = {
 }
 
 
+# 分岔前收住乐句，落子后再回到本章配乐。
+SIGNALS = {
+    "fork": ("未落子", 0.28, "a.....-.....  ..e.d...-...  ............  ............"),
+    "turn": ("挑灯", 0.23, "d..-......  .a.d..-...  ..........  ...g......"),
+    "end": ("掩卷", 0.39, "g...d...-...  ..b....g.-..  ............  e.....g....."),
+}
+
+
 def note(rng, voice, hz, seconds):
     t = np.arange(round(seconds * RATE)) / RATE
     if voice == 3:
@@ -120,10 +128,10 @@ def render(pulse, score):
     return 0.69 * np.tanh(mix * (0.155 / mix.std()))
 
 
-if __name__ == "__main__":
-    for name, (title, pulse, score) in SCORES.items():
+def write_tracks(prefix, tracks):
+    for name, (title, pulse, score) in tracks.items():
         audio = render(pulse, score)
-        path = THEATER / f"hl-music-{name}.mp3"
+        path = THEATER / f"hl-{prefix}-{name}.mp3"
         subprocess.run(
             [
                 os.environ.get("FFMPEG_BINARY", "ffmpeg"), "-loglevel", "error", "-y",
@@ -134,3 +142,8 @@ if __name__ == "__main__":
             check=True,
         )
         print(f"{title}  {len(audio) / RATE:.2f}s  {path.stat().st_size:,} bytes")
+
+
+if __name__ == "__main__":
+    write_tracks("music", SCORES)
+    write_tracks("signal", SIGNALS)

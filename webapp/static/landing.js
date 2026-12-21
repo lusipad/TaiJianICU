@@ -27,12 +27,12 @@ const FALLBACK_WORKS = [
   {
     work_id: "honglou_dream",
     title: "红楼梦·后四十回全本",
-    subtitle: "第 81–120 回独立续写 · 39 条外篇 · 239 幕 141 种结局",
+    subtitle: "第 81–120 回独立续写 · 互动电影与全本阅读 · 39 条外篇 · 239 幕 141 种结局 · 免 Key 畅玩",
     author_label: "TaiJianICU 长篇续写全本示范",
     genre: "古典文学",
-    tags: ["红楼全本", "后四十回", "多结局", "官方精选"],
+    tags: ["互动电影", "红楼全本", "后四十回", "多结局", "官方精选"],
     synopsis:
-      "随麝月辨雀金裘上的针脚，或替迎春递进一颗白棋子。第 81 至 119 回回回可分岔，读完插幕可回到全本，或走向独立结局。",
+      "芙蓉花下，宝玉改了一篇诔文。怡红院里，麝月却找出晴雯补雀金裘剩的半截线。从第八十一回起，每回都可转入园中人的外篇。带着旧事回到全本，或随她们走到各自的结局。",
     cover_url: "/static/theater/scene-honglou-xiaoxiang.jpg",
     allow_reader_branching: true,
     is_builtin: true,

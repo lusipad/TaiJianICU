@@ -8,6 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
     <link rel="stylesheet" href="/static/reader.css?v=art-v1" />
     <link rel="stylesheet" href="/static/honglou-view.css" />
+    <link rel="stylesheet" href="/static/honglou-film.css?v=1" />
   </head>
   <body class="reader-play-body" data-reader-page="play">
     <main class="stage-viewport" id="reader-stage" aria-label="互动影游放映舞台">
@@ -54,6 +55,7 @@
           </div>
 
           <div class="stage-hud-group">
+            <button type="button" class="r-pill is-gold hidden" id="reader-btn-film">▷ 互动电影</button>
             <button type="button" class="r-pill" id="reader-btn-sound" title="切换环境氛围音">🔇 氛围音</button>
             <button type="button" class="r-pill" id="reader-btn-tts" title="切换中文语音朗读">🗣 朗读</button>
             <button type="button" class="r-pill is-gold" id="reader-btn-starmap" title="打开世界线星图">❖ 星图</button>
@@ -355,6 +357,7 @@
     <script src="/static/theater-audio.js?v=score-v1" defer></script>
     <script src="/static/honglou-atmosphere.js?v=3" defer></script>
     <script src="/static/story-route.js?v=1" defer></script>
-    <script src="/static/reader.js?v=routes-v1" defer></script>
+    <script src="/static/honglou-film.js?v=1" defer></script>
+    <script src="/static/reader.js?v=film-v1" defer></script>
   </body>
 </html>

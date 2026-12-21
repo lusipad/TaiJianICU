@@ -458,11 +458,16 @@
         }
       }
       if (heroActions) {
+        const focusLink =
+          featured.work_id === "honglou_dream"
+            ? `<a class="r-btn is-lg" href="${esc(playUrl)}?focus=1" title="约四分钟精华互动短片，五处抉择十六种结局">🎬 五折连映（4分钟）</a>`
+            : "";
         const freshLink = prog.hasSaved
           ? `<a class="r-btn is-lg" href="${esc(playUrl)}?fresh=1">从序幕重开</a>`
           : "";
         heroActions.innerHTML = `
           <a class="r-btn is-primary is-lg" href="${esc(playUrl)}">${prog.hasSaved ? "继续上次进度 →" : "立即开演 →"}</a>
+          ${focusLink}
           <a class="r-btn is-lg" href="${esc(exportUrl)}" download>📦 下载离线影游包</a>
           ${freshLink}
         `;
@@ -643,6 +648,11 @@
                 </div>
                 <div class="work-card-actions">
                   <a class="r-btn is-primary" href="${esc(playUrl)}">${prog.hasSaved ? "继续进度 →" : "步入剧场 →"}</a>
+                  ${
+                    work.work_id === "honglou_dream"
+                      ? `<a class="r-btn" href="${esc(playUrl)}?focus=1" title="约四分钟精华互动短片">五折连映</a>`
+                      : ""
+                  }
                   <a class="r-btn" href="${esc(exportUrl)}" download title="下载单文件离线可玩影游 HTML">离线包 ↓</a>
                 </div>
               </div>
@@ -3149,6 +3159,41 @@
        Bootstrap Work Detail from API
        ---------------------------------------------------------------------- */
 
+    function openFilm(auto = false, fresh = false) {
+      return window.honglouFilm.open({
+        key: getWorkProgressKey(workId),
+        fresh,
+        source: () => state.work.tree,
+        asset: url => url,
+        read: () => ({
+          node: getCurrentNode(), nodes: getNodesMap(), flags: state.fateFlags,
+          seen: state.visitedNodeIds, endings: state.unlockedEndingCodes, paragraph: state.beatIndex,
+        }),
+        ending: resolveEffectiveEnding,
+        enter() {
+          stopAutoPlay();
+          stopTyping();
+          hideTitleCard();
+          window.theaterAudio?.setEnabled(false);
+          window.theaterAudio?.setTtsEnabled(false);
+        },
+        move(id, choice) {
+          if (choice) applyFlagMutations(choice.grants_flags, choice.clears_flags);
+          enterNode(id, { showCeremony: false, animateType: false });
+        },
+        seek(paragraph) {
+          state.beatIndex = paragraph;
+          persistAutoSave();
+        },
+        leave() {
+          window.theaterAudio?.setEnabled(state.soundEnabled, getCurrentNode().ambience_preset);
+          window.theaterAudio?.setTtsEnabled(state.ttsEnabled);
+          render();
+        },
+        error: showToast,
+      }, auto);
+    }
+
     async function bootWork() {
       const bootScreen = el("reader-boot-screen");
       const bootSpinner = el("reader-boot-spinner");
@@ -3199,6 +3244,10 @@
         if (!startFresh && saved && saved.currentNodeId && saved.currentNodeId !== rootId) {
           showToast(`已续播上次进度：「${getCurrentNode()?.title || ""}」`, "ok", 3200);
         }
+        if (workId === "honglou_dream" && window.honglouFilm && nodes.node_hl_interlude_81) {
+          el("reader-btn-film").classList.remove("hidden");
+          await openFilm(true, startFresh);
+        }
       } catch (error) {
         bootSpinner?.classList.add("hidden");
         bootActions?.classList.remove("hidden");
@@ -3225,13 +3274,18 @@
       advanceBeat({ allowFinishTyping: true });
     });
 
-    el("reader-dialogue-body")?.addEventListener("click", () => {
+    el("reader-dialogue-body")?.addEventListener("click", (event) => {
       if (state.readMode === "full") return;
       const selection = window.getSelection?.()?.toString();
       if (selection && selection.length > 0) return;
+      if (state.workId === "honglou_dream" && state.readMode === "page") {
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < rect.left + rect.width / 3) return stepPrevious();
+      }
       advanceBeat({ allowFinishTyping: true });
     });
 
+    el("reader-btn-film")?.addEventListener("click", () => openFilm());
     el("reader-btn-next")?.addEventListener("click", () => advanceBeat({ allowFinishTyping: true }));
     el("reader-btn-prev")?.addEventListener("click", () => stepPrevious());
     el("reader-btn-open-choices")?.addEventListener("click", () => {

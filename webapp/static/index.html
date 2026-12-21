@@ -8,6 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
     <link rel="stylesheet" href="/static/styles.css?v=studio-workflow-v9" />
     <link rel="stylesheet" href="/static/honglou-view.css" />
+    <link rel="stylesheet" href="/static/honglou-film.css?v=1" />
   </head>
   <body class="studio-body">
     <a class="studio-skip-link" href="#studio-page-title">跳到工作区</a>
@@ -555,6 +556,7 @@
                   <div class="cinema-dialogue-controls">
                     <span id="theater-vn-progress" class="cinema-progress-caption">-</span>
                     <div class="cinema-control-cluster">
+                      <button id="theater-film" type="button" class="cinema-btn is-gold-outline hidden">▷ 互动电影</button>
                       <button id="theater-speed-btn" type="button" class="cinema-btn">语速：中</button>
                       <button id="theater-toggle-readmode" type="button" class="cinema-btn" title="切换阅读模式：舒适翻页 / 整章通读 / 逐句影游">📖 舒适翻页</button>
                       <button id="theater-autoplay-btn" type="button" class="cinema-btn">自动播放</button>
@@ -1638,7 +1640,8 @@
     <script src="/static/theater-audio.js?v=score-v1" defer></script>
     <script src="/static/honglou-atmosphere.js?v=3" defer></script>
     <script src="/static/story-route.js?v=1" defer></script>
-    <script src="/static/story-theater.js?v=routes-v1" defer></script>
+    <script src="/static/honglou-film.js?v=1" defer></script>
+    <script src="/static/story-theater.js?v=film-v1" defer></script>
     <script src="/static/app.js?v=studio-workflow-v10" defer></script>
   </body>
 </html>

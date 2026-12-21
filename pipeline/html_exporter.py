@@ -15,6 +15,8 @@ MAX_INLINE_IMAGE_BYTES = int(1.2 * 1024 * 1024)  # 1.2 MB per image cap
 
 _ASSET_MIME_TYPES: dict[str, str] = {
     ".mp3": "audio/mpeg",
+    ".ogg": "audio/ogg",
+    ".webm": "video/webm",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".png": "image/png",
@@ -78,7 +80,7 @@ def _resolve_asset_path(
     return None
 
 
-def _encode_asset_data_uri(path: Path) -> str | None:
+def _encode_asset_data_uri(path: Path, *, limit: int = MAX_INLINE_IMAGE_BYTES) -> str | None:
     ext = path.suffix.lower()
     mime = _ASSET_MIME_TYPES.get(ext)
     if not mime:
@@ -89,7 +91,7 @@ def _encode_asset_data_uri(path: Path) -> str | None:
             return None
     try:
         size = path.stat().st_size
-        if size <= 0 or size > MAX_INLINE_IMAGE_BYTES:
+        if size <= 0 or size > limit:
             return None
         raw = path.read_bytes()
     except OSError:
@@ -129,6 +131,35 @@ def _collect_asset_urls(work: ReaderWorkDetail) -> list[str]:
         for choice in node.choices:
             _add(choice.preview_image_url)
     return urls
+
+
+def _embed_honglou_film(static_dir: Path, assets: dict[str, str], *, focus: bool) -> dict[str, object]:
+    def read(name: str) -> dict:
+        return json.loads((static_dir / f"honglou-{name}.json").read_text(encoding="utf-8"))
+
+    lines: dict[str, list[str]] = {}
+    if focus:
+        lines = read("focus")
+    else:
+        for script in sorted(static_dir.glob("honglou-film-*.json")):
+            if script.name != "honglou-film-audio.json":
+                lines.update(json.loads(script.read_text(encoding="utf-8")))
+    audio = read("focus-audio" if focus else "film-audio")
+    clips = {key: shots for key, shots in read("clips").items() if key in lines}
+    prefix = "spot-" if focus else ""
+    filenames = {f"hl-voice-{prefix}{key.replace('@', '-')}.ogg" for key in audio}
+    filenames.update(f"hl-film-{cut[0]}.webm" for cuts in clips.values() for cut in cuts)
+    filenames.update(f"hl-signal-{cue}.mp3" for cue in ("fork", "turn", "end"))
+    # Only the built-in shot list can opt in to video. Manuscript URLs stay untrusted.
+    for name in sorted(filenames):
+        url = f"/static/theater/{name}"
+        path = _resolve_asset_path(url, work_id="honglou_dream", static_dir=static_dir, media_resolver=None)
+        if path is not None:
+            limit = 16 * 1024 * 1024 if path.suffix == ".webm" else MAX_INLINE_IMAGE_BYTES
+            src = _encode_asset_data_uri(path, limit=limit)
+            if src:
+                assets[url] = src
+    return {"focus": focus, "lines": lines, "audio": audio, "clips": clips, "decisions": read("decisions")}
 
 
 def export_playable_theater_html(
@@ -185,7 +216,10 @@ def export_playable_theater_html(
 
     # Keep large, ASCII-only media outside the Chinese manuscript's JSON.
     # The browser can read a single shot without copying the whole archive.
-    bundle = {"work": work_payload, "assets": {url: f"art-{i}" for i, url in enumerate(asset_map)}}
+    film = None
+    if work.work_id == "honglou_dream" and "node_hl_interlude_81" in work.tree.nodes:
+        film = _embed_honglou_film(static_dir, asset_map, focus=work.tree.tree_id == "honglou_focus")
+    bundle = {"work": work_payload, "film": film, "assets": {url: f"art-{i}" for i, url in enumerate(asset_map)}}
     embedded_json = _safe_json_for_script(bundle)
     media_blocks = "\n".join(
         f'<script type="application/octet-stream" id="art-{i}">{uri}</script>'
@@ -201,6 +235,8 @@ def export_playable_theater_html(
         work_author=safe_author,
         embedded_json=embedded_json,
         media_blocks=media_blocks,
+        film_js=(static_dir / "honglou-film.js").read_text(encoding="utf-8") if film else "",
+        film_css=(static_dir / "honglou-film.css").read_text(encoding="utf-8") if film else "",
         route=(static_dir / "story-route.js").read_text(encoding="utf-8")
         if any(n.editions for n in work.tree.nodes.values()) else "",
         atmosphere=(static_dir / "honglou-atmosphere.js").read_text(encoding="utf-8")
@@ -587,6 +623,8 @@ body.ui-hidden .art-controls {{ display: flex; }}
 @media (prefers-reduced-motion: reduce) {{
   .bg-layer {{ transition: none; }}
 }}
+#btn-film {{ margin: 0 8px 0 auto; white-space: nowrap; }}
+{film_css}
 </style>
 </head>
 <body>
@@ -598,6 +636,7 @@ body.ui-hidden .art-controls {{ display: flex; }}
     <div class="vignette"></div>
     <header class="art-top">
       <div class="brand-title" id="hud-work-title">{page_title}</div>
+      <button class="art-button" id="btn-film" type="button" hidden><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8Z"/></svg>互动电影</button>
       <button class="art-button" id="btn-hide" title="完整欣赏场景（H）"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg>观景</button>
     </header>
     <div class="art-caption">
@@ -688,6 +727,7 @@ body.ui-hidden .art-controls {{ display: flex; }}
 {media_blocks}
 <script>{atmosphere}</script>
 <script>{route}</script>
+<script>{film_js}</script>
 <script>
 (function () {{
   "use strict";
@@ -702,7 +742,7 @@ body.ui-hidden .art-controls {{ display: flex; }}
     artwork.classList.add("illustrated");
     document.querySelector(".hud-top").insertBefore(document.querySelector(".portraits"), document.querySelector(".hud-actions:last-child"));
   }}
-  const SAVE_KEY = "taijian_offline_theater_" + (WORK.work_id || "story");
+  const SAVE_KEY = "taijian_offline_theater_" + (payload.film?.focus ? TREE.tree_id : WORK.work_id || "story");
   const PAGE_KEY = SAVE_KEY + "_page";
   const state = {{
     nodeId: TREE.root_node_id || Object.keys(NODES)[0] || "",
@@ -1840,6 +1880,40 @@ body.ui-hidden .art-controls {{ display: flex; }}
     restoreSnapshot(saved.auto);
   }} else if (state.nodeId && NODES[state.nodeId]) {{
     enterNode(state.nodeId, 0, true);
+  }}
+  if (payload.film) {{
+    const startFilm = auto => window.honglouFilm.open({{
+      key: SAVE_KEY,
+      data: payload.film,
+      source: () => TREE,
+      asset: resolveAsset,
+      read: () => ({{
+        node: NODES[state.nodeId], nodes: NODES, flags: state.fateFlags,
+        seen: state.visitedNodes, endings: state.unlockedEndings,
+        paragraph: Math.max(0, (state.lines[state.lineIndex]?.paragraph || 0) + state.heading - state.echoCount),
+      }}),
+      ending: resolveOfflineEnding,
+      enter() {{
+        setAuto(false);
+        toggleSettings(false);
+        if (audioEngine.running) audioEngine.toggle();
+      }},
+      move(id, choice) {{
+        if (choice) applyOfflineFlags(choice.grants_flags, choice.clears_flags);
+        enterNode(id, 0, true);
+      }},
+      seek(paragraph) {{
+        const target = Math.max(0, paragraph - state.heading + state.echoCount);
+        const i = state.lines.findIndex(line => line.paragraph >= target);
+        if (i !== -1 && i !== state.lineIndex) goToPage(i);
+      }},
+      leave() {{ renderLine(); }},
+      error: showToast,
+    }}, auto);
+    const filmBtn = document.getElementById("btn-film");
+    filmBtn.hidden = false;
+    filmBtn.onclick = () => startFilm(false);
+    startFilm(true);
   }}
 }})();
 </script>
