@@ -30,17 +30,17 @@ from webapp.builtin_examples import BUILT_IN_EXAMPLES
 
 BUILTIN_WORK_ID = "sample_novel"
 HONGLOU_WORK_ID = "honglou_dream"
-BUILTIN_WORK_IDS: tuple[str, ...] = (BUILTIN_WORK_ID, HONGLOU_WORK_ID)
+BUILTIN_WORK_IDS: tuple[str, ...] = (HONGLOU_WORK_ID, BUILTIN_WORK_ID)
 _BUILTIN_REQUIRED_NODES: dict[str, str] = {
     BUILTIN_WORK_ID: "node_ch6_grand_truth",
     HONGLOU_WORK_ID: "node_hl_ch120",
 }
 _WORK_ID_SAFE_RE = re.compile(r"[^a-zA-Z0-9_-]+")
 _BUILTIN_PUBLISHED_AT = datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
-_BUILTIN_HONGLOU_PUBLISHED_AT = datetime(2025, 12, 31, 0, 0, 0, tzinfo=timezone.utc)
+_BUILTIN_HONGLOU_PUBLISHED_AT = datetime(2026, 1, 2, 0, 0, 0, tzinfo=timezone.utc)
 _STATIC_THEATER_PREFIX = "/static/theater/"
 _DEFAULT_COVER_URL = "/static/theater/scene-yizhuan.jpg"
-_HONGLOU_COVER_URL = "/static/theater/scene-honglou-xiaoxiang.jpg"
+_HONGLOU_COVER_URL = "/static/theater/hl-opening-manuscript.webp"
 _CREATOR_FALLBACK_COVER_URL = "/static/theater/scene-warehouse.jpg"
 
 

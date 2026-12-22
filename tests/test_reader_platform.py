@@ -84,12 +84,25 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert play_resp.status_code == 200
     assert "text/html" in play_resp.headers["content-type"]
 
-    # Built-in sample_novel and honglou_dream appear in reader catalog out of the box
+    # Built-in honglou_dream (featured first) and sample_novel appear in reader catalog out of the box
     works_resp = client.get("/api/reader/works")
     assert works_resp.status_code == 200
     works = works_resp.json()
-    assert [item["work_id"] for item in works] == ["sample_novel", "honglou_dream"]
-    sample = works[0]
+    assert [item["work_id"] for item in works] == ["honglou_dream", "sample_novel"]
+    honglou = works[0]
+    assert honglou["work_id"] == "honglou_dream"
+    assert honglou["is_builtin"] is True
+    assert honglou["title"] == "红楼梦·后四十回全本"
+    assert honglou["cover_url"] == "/static/theater/hl-opening-manuscript.webp"
+    assert honglou["total_nodes"] == 239
+    assert honglou["completed_nodes"] == 239
+    assert honglou["total_endings"] == 141
+    assert honglou["total_clues"] >= 8
+    assert honglou["play_url"] == "/play/honglou_dream"
+    assert honglou["export_html_url"] == "/api/reader/works/honglou_dream/export-html"
+    assert "run_id" not in honglou
+
+    sample = works[1]
     assert sample["work_id"] == "sample_novel"
     assert sample["is_builtin"] is True
     assert sample["title"] == "雨夜追魂"
@@ -101,17 +114,11 @@ def test_builtin_sample_work_list_detail_sanitization_and_play_routes(tmp_path: 
     assert sample["export_html_url"] == "/api/reader/works/sample_novel/export-html"
     assert "run_id" not in sample
 
-    honglou = works[1]
-    assert honglou["work_id"] == "honglou_dream"
-    assert honglou["is_builtin"] is True
-    assert honglou["title"] == "红楼梦·后四十回全本"
-    assert honglou["total_nodes"] == 239
-    assert honglou["completed_nodes"] == 239
-    assert honglou["total_endings"] == 141
-    assert honglou["total_clues"] >= 8
-    assert honglou["play_url"] == "/play/honglou_dream"
-    assert honglou["export_html_url"] == "/api/reader/works/honglou_dream/export-html"
-    assert "run_id" not in honglou
+    # Homepage features Hongloumeng first with the upgraded cover art
+    home_resp = client.get("/")
+    assert home_resp.status_code == 200
+    assert "/static/theater/hl-opening-manuscript.webp" in home_resp.text
+    assert "/play/honglou_dream" in home_resp.text
 
     # Built-in Dream of the Red Chamber detail, media assets, and offline HTML export
     hl_play_resp = client.get("/play/honglou_dream")
@@ -323,7 +330,7 @@ def test_creator_publish_unpublish_loop_media_rewrite_and_security(tmp_path: Pat
 
     # Appears in reader catalog with builtin works pinned first
     catalog = client.get("/api/reader/works").json()
-    assert [item["work_id"] for item in catalog] == ["sample_novel", "honglou_dream", work_id]
+    assert [item["work_id"] for item in catalog] == ["honglou_dream", "sample_novel", work_id]
 
     # Detail rewrites media URL from /api/runs/... to /api/reader/works/{work_id}/media/...
     detail = client.get(f"/api/reader/works/{work_id}").json()
@@ -361,8 +368,8 @@ def test_creator_publish_unpublish_loop_media_rewrite_and_security(tmp_path: Pat
     assert unpub.json() == {"published": False, "work": None}
     assert client.get(f"/api/reader/works/{work_id}").status_code == 404
     assert [item["work_id"] for item in client.get("/api/reader/works").json()] == [
-        "sample_novel",
         "honglou_dream",
+        "sample_novel",
     ]
 
 

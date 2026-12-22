@@ -428,9 +428,9 @@
   inset: 0;
   z-index: 0;
   background:
-    linear-gradient(102deg, rgba(5, 7, 11, 0.96) 0%, rgba(5, 7, 11, 0.86) 44%, rgba(5, 7, 11, 0.56) 76%, rgba(5, 7, 11, 0.72) 100%),
-    linear-gradient(180deg, rgba(5, 7, 11, 0.55) 0%, transparent 25%, rgba(5, 7, 11, 0.92) 100%),
-    url("/static/theater/scene-yizhuan.jpg") center 36% / cover no-repeat;
+    linear-gradient(102deg, rgba(5, 7, 11, 0.95) 0%, rgba(5, 7, 11, 0.84) 44%, rgba(5, 7, 11, 0.46) 76%, rgba(5, 7, 11, 0.64) 100%),
+    linear-gradient(180deg, rgba(5, 7, 11, 0.5) 0%, transparent 28%, rgba(5, 7, 11, 0.92) 100%),
+    url("/static/theater/hl-opening-manuscript.webp") center 30% / cover no-repeat;
   transform: scale(1.03);
 }
 
@@ -556,14 +556,17 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 5px 11px;
+  padding: 5px 12px;
   border-radius: 999px;
-  background: rgba(5, 7, 11, 0.78);
+  background: rgba(5, 7, 11, 0.8);
   border: 1px solid var(--portal-border-strong);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: var(--portal-gold-bright);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 
 .screening-card-body {
@@ -719,6 +722,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.work-poster-badges .meta-chip {
+  background: rgba(6, 9, 15, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.work-poster-badges .meta-chip.gold {
+  background: rgba(16, 12, 8, 0.82);
+  border-color: rgba(221, 168, 114, 0.5);
 }
 
 .work-poster-body {

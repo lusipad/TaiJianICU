@@ -5,6 +5,26 @@ const headerWrap = document.querySelector(".site-header-wrap");
 
 const FALLBACK_WORKS = [
   {
+    work_id: "honglou_dream",
+    title: "红楼梦·后四十回全本",
+    subtitle: "第 81–120 回独立续写 · 互动电影与全本阅读 · 39 条外篇 · 239 幕 141 种结局 · 免 Key 畅玩",
+    author_label: "TaiJianICU 长篇续写全本示范",
+    genre: "古典文学",
+    tags: ["互动电影", "红楼全本", "后四十回", "多结局", "官方精选"],
+    synopsis:
+      "芙蓉花下，宝玉改了一篇诔文。怡红院里，麝月却找出晴雯补雀金裘剩的半截线。从第八十一回起，每回都可转入园中人的外篇。带着旧事回到全本，或随她们走到各自的结局。",
+    cover_url: "/static/theater/hl-opening-manuscript.webp",
+    allow_reader_branching: true,
+    is_builtin: true,
+    total_nodes: 239,
+    completed_nodes: 239,
+    total_endings: 141,
+    total_clues: 8,
+    estimated_minutes: 120,
+    play_url: "/play/honglou_dream",
+    export_html_url: "/api/reader/works/honglou_dream/export-html",
+  },
+  {
     work_id: "sample_novel",
     title: "雨夜追魂",
     subtitle: "官方互动影游 · 零配置开箱试玩",
@@ -23,26 +43,6 @@ const FALLBACK_WORKS = [
     estimated_minutes: 25,
     play_url: "/play/sample_novel",
     export_html_url: "/api/reader/works/sample_novel/export-html",
-  },
-  {
-    work_id: "honglou_dream",
-    title: "红楼梦·后四十回全本",
-    subtitle: "第 81–120 回独立续写 · 互动电影与全本阅读 · 39 条外篇 · 239 幕 141 种结局 · 免 Key 畅玩",
-    author_label: "TaiJianICU 长篇续写全本示范",
-    genre: "古典文学",
-    tags: ["互动电影", "红楼全本", "后四十回", "多结局", "官方精选"],
-    synopsis:
-      "芙蓉花下，宝玉改了一篇诔文。怡红院里，麝月却找出晴雯补雀金裘剩的半截线。从第八十一回起，每回都可转入园中人的外篇。带着旧事回到全本，或随她们走到各自的结局。",
-    cover_url: "/static/theater/scene-honglou-xiaoxiang.jpg",
-    allow_reader_branching: true,
-    is_builtin: true,
-    total_nodes: 239,
-    completed_nodes: 239,
-    total_endings: 141,
-    total_clues: 8,
-    estimated_minutes: 120,
-    play_url: "/play/honglou_dream",
-    export_html_url: "/api/reader/works/honglou_dream/export-html",
   },
 ];
 
@@ -121,7 +121,8 @@ function renderWorkCard(work) {
         <p class="work-poster-synopsis">${escapeHtml(work.synopsis || "翻开剧情树，在电影画面与声景中亲手决定人物命运。")}</p>
         <div class="work-poster-meta">${metaChips.join("")}</div>
         <div class="work-poster-actions">
-          <a class="button primary small" href="${escapeHtml(playUrl)}">立即入场试玩 <span aria-hidden="true">→</span></a>
+          <a class="button primary small" href="${escapeHtml(playUrl)}">${work.work_id === "honglou_dream" ? "立即入场放映" : "立即入场试玩"} <span aria-hidden="true">→</span></a>
+          ${work.work_id === "honglou_dream" ? `<a class="button secondary small" href="${escapeHtml(playUrl)}?focus=1" title="约四分钟精华互动短片">五折连映</a>` : ""}
           <a class="button secondary small" href="${escapeHtml(exportUrl)}" title="下载零依赖离线单文件 HTML">离线版</a>
         </div>
       </div>
