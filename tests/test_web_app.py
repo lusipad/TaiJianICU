@@ -509,7 +509,7 @@ def test_studio_static_assets_support_workflow_home() -> None:
     assert 'data-page-section="start"' in html
     assert 'id="bring-your-own-api"' in html
     assert 'data-page-section="settings"' in html
-    assert html.index('story-route.js?v=1') < html.index('honglou-film.js?v=1') < html.index('story-theater.js?v=film-v1')
+    assert html.index('story-route.js?v=1') < html.index('honglou-film.js?v=audio-v2') < html.index('story-theater.js?v=film-v1')
     assert 'theater-film' in html and 'honglou-film.css' in html
     assert 'honglou-view.css' in html
     assert 'theater-audio.js?v=score-v1' in html

@@ -257,16 +257,33 @@ window.honglouFilm = (() => {
       ctrl("speed").textContent = rate + "×";
       speech.playbackRate = rate;
     }
+    let musicFade;
+    function fadeMusic(target) {
+      clearInterval(musicFade);
+      const start = music.volume;
+      if (Math.abs(start - target) < 0.01) { music.volume = target; return; }
+      const steps = 10;
+      let step = 0;
+      musicFade = setInterval(() => {
+        step += 1;
+        music.volume = clamp(start + (target - start) * (step / steps), 1);
+        if (step >= steps) clearInterval(musicFade);
+      }, 45);
+    }
     function score() {
-      music.volume = page === "pick" ? .085 : .19;
+      const targetVol = page === "pick" ? .15 : .24;
       const url = node.media.music_url;
       if (music.dataset.url !== url) {
         music.dataset.url = url;
         const track = host.asset(url);
-        if (track) music.src = track;
-        else music.removeAttribute("src");
+        if (track) {
+          music.src = track;
+          music.volume = 0;
+        } else music.removeAttribute("src");
       }
-      if (music.src && !document.hidden) music.play().catch(() => {});
+      if (music.src && !document.hidden) {
+        music.play().then(() => fadeMusic(targetVol)).catch(() => {});
+      }
     }
     function cue(name) {
       const src = host.asset("/static/theater/hl-signal-" + name + ".mp3");
@@ -726,6 +743,7 @@ window.honglouFilm = (() => {
       save();
       put(host.key + ".mode", "read");
       clearInterval(countdown);
+      clearInterval(musicFade);
       clearTimeout(feedback);
       window.honglouAtmosphere?.(canvas, null, false);
       clearClip();
